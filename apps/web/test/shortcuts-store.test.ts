@@ -175,6 +175,18 @@ test('uses made just before leaving, while the learning is still arriving, are s
   })
 })
 
+test('signing out after leaving, while the stored learning is still being read, saves nothing', async ({ admin }) => {
+  setSession(admin.token!, { row_id: admin.user!, email: null, full_name: null })
+  await admin.put(`/api/user_settings/${SHORTCUT_SETTINGS}`, { use: {}, quietUntil: 0, quiets: 0, lastTip: 0 })
+  const page = renderHook(() => useShortcutTeaching())
+  noteShortcutUse('sidebar', 'key')
+  page.unmount() // leaving queues the read of what is stored, then the save
+  localStorage.clear() // signed out before that read answers
+  await flushShortcutLearning()
+  const stored = await admin.get<{ settings: { use?: { sidebar?: unknown } } | null }>(`/api/user_settings/${SHORTCUT_SETTINGS}`)
+  expect(stored.settings?.use?.sidebar).toBeUndefined()
+})
+
 test('signing out before the learning arrives saves nothing for anyone', async ({ admin }) => {
   setSession(admin.token!, { row_id: admin.user!, email: null, full_name: null })
   await admin.put(`/api/user_settings/${SHORTCUT_SETTINGS}`, { use: {}, quietUntil: 0, quiets: 0, lastTip: 0 })

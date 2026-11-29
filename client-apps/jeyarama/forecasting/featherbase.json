@@ -3,12 +3,12 @@
   "platformVersion": "2026-10",
   "name": "forecasting",
   "title": "Forecasting",
-  "summary": "Forecasts, the numbers people put on them, and how each did",
+  "summary": "Review each month's forecast, section by section",
   "icon": "report",
   "accent": "blue",
   "server": "dist/server.mjs",
   "client": "dist/client",
-  "entryTable": "forecasting.number",
+  "entryTable": "forecasting.change_reason",
   "migrations": [
     {
       "id": "month_picker_and_daily_sales",
@@ -1106,501 +1106,838 @@
           }
         }
       ]
+    },
+    {
+      "id": "managers_writes_and_signed_in",
+      "fromVersion": "0.13.0",
+      "toVersion": "0.13.1",
+      "operations": []
+    },
+    {
+      "id": "scoped_reads",
+      "fromVersion": "0.13.1",
+      "toVersion": "0.14.0",
+      "operations": [
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_change",
+          "column": {
+            "column_name": "subcategory_code",
+            "label": "Subcategory code",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_line_review",
+          "column": {
+            "column_name": "subcategory_code",
+            "label": "Subcategory code",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "column": {
+            "column_name": "subcategory_code",
+            "label": "Subcategory code",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.day_explanation",
+          "column": {
+            "column_name": "subcategory_code",
+            "label": "Subcategory code",
+            "column_type": "Data"
+          }
+        }
+      ]
+    },
+    {
+      "id": "roles_from_org_chart",
+      "fromVersion": "0.14.0",
+      "toVersion": "0.15.0",
+      "operations": []
+    },
+    {
+      "id": "no_made_up_fallback",
+      "fromVersion": "0.15.0",
+      "toVersion": "0.15.1",
+      "operations": []
+    },
+    {
+      "id": "declared_sidebar",
+      "fromVersion": "0.15.1",
+      "toVersion": "0.15.2",
+      "operations": []
+    },
+    {
+      "id": "remove_legacy_prototype_tables",
+      "fromVersion": "0.15.2",
+      "toVersion": "0.16.0",
+      "operations": [
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.decision",
+            "label": "Number history",
+            "module": "Forecasting",
+            "id_pattern": "FD-.######",
+            "columns": [
+              {
+                "column_name": "number",
+                "label": "Number",
+                "column_type": "Reference",
+                "reference_table": "forecasting.number",
+                "in_list_view": true
+              },
+              {
+                "column_name": "month",
+                "label": "Month",
+                "column_type": "Data",
+                "reqd": true
+              },
+              {
+                "column_name": "store",
+                "label": "Store",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "scope_name",
+                "label": "For",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "decision",
+                "label": "What happened",
+                "column_type": "Choice",
+                "choices": "Sent for approval\nSent up\nApproved and applied\nMade the applied number\nKept as reference\nNot approved\nWithdrawn\nEdited\nComment\nThis is wrong",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "decided_by",
+                "label": "By",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "decided_by_role",
+                "label": "Their job",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "note",
+                "label": "Note",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "decided_on",
+                "label": "On",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "scope_level",
+                "label": "Level",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "weeks",
+                "label": "Weeks (blank = the whole month)",
+                "column_type": "Data"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.idea_history",
+            "label": "Idea history",
+            "module": "Forecasting",
+            "id_pattern": "FH-.######",
+            "columns": [
+              {
+                "column_name": "idea",
+                "label": "Idea",
+                "column_type": "Reference",
+                "reference_table": "forecasting.idea",
+                "in_list_view": true
+              },
+              {
+                "column_name": "changed_by",
+                "label": "By",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "changed_on",
+                "label": "On",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "change",
+                "label": "What changed",
+                "column_type": "Text",
+                "in_list_view": true
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.review_note",
+            "label": "Review thread",
+            "module": "Forecasting",
+            "id_pattern": "FR-.######",
+            "columns": [
+              {
+                "column_name": "question",
+                "label": "Question",
+                "column_type": "Reference",
+                "reference_table": "forecasting.review_question",
+                "in_list_view": true
+              },
+              {
+                "column_name": "kind",
+                "label": "What",
+                "column_type": "Choice",
+                "choices": "Reply\nAnswer\nOutcome changed\nFollow-up",
+                "in_list_view": true
+              },
+              {
+                "column_name": "by",
+                "label": "By",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "on",
+                "label": "On",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "text",
+                "label": "Text",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "from_outcome",
+                "label": "Outcome before",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "to_outcome",
+                "label": "Outcome after",
+                "column_type": "Data"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.number",
+            "label": "Forecast number",
+            "module": "Forecasting",
+            "id_pattern": "FN-.#####",
+            "title_column": "scope_name",
+            "columns": [
+              {
+                "column_name": "month",
+                "label": "Month",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "run",
+                "label": "Engine Run",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "store",
+                "label": "Store",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "section",
+                "label": "Section",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "scope_level",
+                "label": "Level",
+                "column_type": "Choice",
+                "choices": "Store\nDivision\nCategory\nSubcategory",
+                "reqd": true
+              },
+              {
+                "column_name": "weeks",
+                "label": "Weeks (1–5; blank = the whole month)",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "scope_name",
+                "label": "For",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "kind",
+                "label": "How",
+                "column_type": "Choice",
+                "choices": "Engine\nSet a total\nChange by a percent\nClosure or event\nChange the weights",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "value",
+                "label": "Figure, before tax",
+                "column_type": "Currency",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "weights_json",
+                "label": "Weights (%, by basis)",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "entered_by",
+                "label": "Entered by",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "entered_by_role",
+                "label": "Their job",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "entered_on",
+                "label": "Entered on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "reason",
+                "label": "Why",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "status",
+                "label": "Status",
+                "column_type": "Choice",
+                "choices": "Waiting\nApplied\nReference\nNot approved\nWithdrawn",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "waiting_on",
+                "label": "Waiting on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "changed_by",
+                "label": "Last changed by",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "percent",
+                "label": "Percent (a percent change or a closure)",
+                "column_type": "Float"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.review_question",
+            "label": "Review question",
+            "module": "Forecasting",
+            "id_pattern": "FQ-.####",
+            "title_column": "question",
+            "columns": [
+              {
+                "column_name": "ref",
+                "label": "Ref",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "month",
+                "label": "Month reviewed",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "scope",
+                "label": "About",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "question",
+                "label": "Question",
+                "column_type": "Text",
+                "reqd": true
+              },
+              {
+                "column_name": "detail",
+                "label": "What they saw",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "asked_by",
+                "label": "Asked by",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "asked_on",
+                "label": "Asked on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "answer",
+                "label": "Answer",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "answered_by",
+                "label": "Answered by",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "answered_on",
+                "label": "Answered on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "outcome",
+                "label": "Outcome",
+                "column_type": "Choice",
+                "choices": "Open\nBeing worked on\nForecast changed\nNo change\nWaiting on the asker\nParked",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "impact",
+                "label": "Effect on the forecast",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "follow_up",
+                "label": "Follow-up",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "idea_ref",
+                "label": "Idea",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "follow_up_on",
+                "label": "Follow up on",
+                "column_type": "Data"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.idea",
+            "label": "Idea",
+            "module": "Forecasting",
+            "id_pattern": "FI-.####",
+            "title_column": "title",
+            "columns": [
+              {
+                "column_name": "ref",
+                "label": "Ref",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "label",
+                "label": "Short name",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "title",
+                "label": "Idea",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "kind",
+                "label": "Came from",
+                "column_type": "Choice",
+                "choices": "Engine trial\nBusiness suggestion\nModel comparison\nMonth check",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "raised_by",
+                "label": "Raised by",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "raised_on",
+                "label": "Raised on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "why",
+                "label": "Why it came up",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "tried",
+                "label": "What we tried",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "found",
+                "label": "What we found",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "verdict",
+                "label": "Verdict",
+                "column_type": "Choice",
+                "choices": "Raised\nBeing tested\nKept\nRejected\nWaiting\nAlready in the model\nNot tested",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "outcome",
+                "label": "In a few words",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "status_note",
+                "label": "Where it stands",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "decided_on",
+                "label": "Decided on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "revisit",
+                "label": "Look again when",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "areas",
+                "label": "Areas",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "evidence",
+                "label": "Evidence",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "decided_by",
+                "label": "Decided by",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "reason",
+                "label": "Why that verdict",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "revisit_on",
+                "label": "Look again on",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "related",
+                "label": "Related ideas",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "question_ref",
+                "label": "Review question",
+                "column_type": "Data"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.run_line",
+            "label": "Run line",
+            "module": "Forecasting",
+            "description": "One store × subcategory of a month's engine Run under review: the forecast, the AOP, its days and what each basis adds. Loaded in bulk (psql COPY) from the engine's output; people only read it.",
+            "title_column": "subcategory",
+            "columns": [
+              {
+                "column_name": "run",
+                "label": "Run",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "month",
+                "label": "Month",
+                "column_type": "Data",
+                "reqd": true
+              },
+              {
+                "column_name": "store",
+                "label": "Store",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "region",
+                "label": "Region",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "division",
+                "label": "Division",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "subdivision",
+                "label": "Sub-division",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "category",
+                "label": "Category",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "section",
+                "label": "Section",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "subcategory",
+                "label": "Subcategory",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "code",
+                "label": "SAP subcategory code",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "forecast",
+                "label": "Forecast, after GST (₹)",
+                "column_type": "Float",
+                "in_list_view": true
+              },
+              {
+                "column_name": "aop",
+                "label": "AOP, after GST (₹)",
+                "column_type": "Float",
+                "in_list_view": true
+              },
+              {
+                "column_name": "band",
+                "label": "Band against the AOP",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "days_json",
+                "label": "The forecast for each day (₹, JSON list)",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "parts_json",
+                "label": "Each basis: its share and value (JSON)",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "other",
+                "label": "Other steps (₹)",
+                "column_type": "Float"
+              },
+              {
+                "column_name": "qty",
+                "label": "Forecast quantity (the item's own unit)",
+                "column_type": "Float",
+                "in_list_view": true
+              },
+              {
+                "column_name": "aop_qty",
+                "label": "AOP quantity (the item's own unit)",
+                "column_type": "Float",
+                "in_list_view": true
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.reach",
+            "label": "Reach",
+            "module": "Forecasting",
+            "description": "Who reviews what: each person's job, manager and the stores and subcategories they cover, worked out from the org chart and merchandise assignments as Dash's reach is. Loaded in bulk; people only read it.",
+            "title_column": "full_name",
+            "columns": [
+              {
+                "column_name": "full_name",
+                "label": "Name",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "code",
+                "label": "Employee code",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "role",
+                "label": "Job",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "place",
+                "label": "Place",
+                "column_type": "Data",
+                "in_list_view": true
+              },
+              {
+                "column_name": "reports_to",
+                "label": "Reports to",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "places_json",
+                "label": "Stores and subcategories covered (JSON)",
+                "column_type": "Long Text"
+              }
+            ]
+          },
+          "destructive": true
+        },
+        {
+          "kind": "dropTable",
+          "table": {
+            "name": "forecasting.explanation",
+            "label": "Explanation",
+            "module": "Forecasting",
+            "id_pattern": "FX-.######",
+            "description": "Why a day sold more or less than its forecast: the causes picked and a note, for a store (or every store) and a level of the hierarchy.",
+            "title_column": "scope_name",
+            "columns": [
+              {
+                "column_name": "month",
+                "label": "Month",
+                "column_type": "Data",
+                "reqd": true
+              },
+              {
+                "column_name": "store",
+                "label": "Store",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "scope_level",
+                "label": "Level",
+                "column_type": "Data",
+                "reqd": true
+              },
+              {
+                "column_name": "scope_name",
+                "label": "For",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "day",
+                "label": "Day of the month",
+                "column_type": "Int",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "causes",
+                "label": "Causes (one a line, Cause › Detail)",
+                "column_type": "Text",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "note",
+                "label": "Note",
+                "column_type": "Text"
+              },
+              {
+                "column_name": "explained_by",
+                "label": "By",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "explained_by_role",
+                "label": "Their job",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "explained_on",
+                "label": "On",
+                "column_type": "Data"
+              }
+            ]
+          },
+          "destructive": true
+        }
+      ]
     }
   ],
   "tables": [
-    {
-      "name": "forecasting.number",
-      "label": "Forecast number",
-      "module": "Forecasting",
-      "id_pattern": "FN-.#####",
-      "title_column": "scope_name",
-      "columns": [
-        {
-          "column_name": "month",
-          "label": "Month",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "run",
-          "label": "Engine Run",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "store",
-          "label": "Store",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "section",
-          "label": "Section",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "scope_level",
-          "label": "Level",
-          "column_type": "Choice",
-          "choices": "Store\nDivision\nCategory\nSubcategory",
-          "reqd": true
-        },
-        {
-          "column_name": "weeks",
-          "label": "Weeks (1–5; blank = the whole month)",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "scope_name",
-          "label": "For",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "kind",
-          "label": "How",
-          "column_type": "Choice",
-          "choices": "Engine\nSet a total\nChange by a percent\nClosure or event\nChange the weights",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "value",
-          "label": "Figure, before tax",
-          "column_type": "Currency",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "weights_json",
-          "label": "Weights (%, by basis)",
-          "column_type": "Long Text"
-        },
-        {
-          "column_name": "entered_by",
-          "label": "Entered by",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "entered_by_role",
-          "label": "Their job",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "entered_on",
-          "label": "Entered on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "reason",
-          "label": "Why",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "status",
-          "label": "Status",
-          "column_type": "Choice",
-          "choices": "Waiting\nApplied\nReference\nNot approved\nWithdrawn",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "waiting_on",
-          "label": "Waiting on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "changed_by",
-          "label": "Last changed by",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "percent",
-          "label": "Percent (a percent change or a closure)",
-          "column_type": "Float"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.decision",
-      "label": "Number history",
-      "module": "Forecasting",
-      "id_pattern": "FD-.######",
-      "columns": [
-        {
-          "column_name": "number",
-          "label": "Number",
-          "column_type": "Reference",
-          "reference_table": "forecasting.number",
-          "in_list_view": true
-        },
-        {
-          "column_name": "month",
-          "label": "Month",
-          "column_type": "Data",
-          "reqd": true
-        },
-        {
-          "column_name": "store",
-          "label": "Store",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "scope_name",
-          "label": "For",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "decision",
-          "label": "What happened",
-          "column_type": "Choice",
-          "choices": "Sent for approval\nSent up\nApproved and applied\nMade the applied number\nKept as reference\nNot approved\nWithdrawn\nEdited\nComment\nThis is wrong",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "decided_by",
-          "label": "By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "decided_by_role",
-          "label": "Their job",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "note",
-          "label": "Note",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "decided_on",
-          "label": "On",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "scope_level",
-          "label": "Level",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "weeks",
-          "label": "Weeks (blank = the whole month)",
-          "column_type": "Data"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.review_question",
-      "label": "Review question",
-      "module": "Forecasting",
-      "id_pattern": "FQ-.####",
-      "title_column": "question",
-      "columns": [
-        {
-          "column_name": "ref",
-          "label": "Ref",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "month",
-          "label": "Month reviewed",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "scope",
-          "label": "About",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "question",
-          "label": "Question",
-          "column_type": "Text",
-          "reqd": true
-        },
-        {
-          "column_name": "detail",
-          "label": "What they saw",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "asked_by",
-          "label": "Asked by",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "asked_on",
-          "label": "Asked on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "answer",
-          "label": "Answer",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "answered_by",
-          "label": "Answered by",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "answered_on",
-          "label": "Answered on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "outcome",
-          "label": "Outcome",
-          "column_type": "Choice",
-          "choices": "Open\nBeing worked on\nForecast changed\nNo change\nWaiting on the asker\nParked",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "impact",
-          "label": "Effect on the forecast",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "follow_up",
-          "label": "Follow-up",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "idea_ref",
-          "label": "Idea",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "follow_up_on",
-          "label": "Follow up on",
-          "column_type": "Data"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.idea",
-      "label": "Idea",
-      "module": "Forecasting",
-      "id_pattern": "FI-.####",
-      "title_column": "title",
-      "columns": [
-        {
-          "column_name": "ref",
-          "label": "Ref",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "label",
-          "label": "Short name",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "title",
-          "label": "Idea",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "kind",
-          "label": "Came from",
-          "column_type": "Choice",
-          "choices": "Engine trial\nBusiness suggestion\nModel comparison\nMonth check",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "raised_by",
-          "label": "Raised by",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "raised_on",
-          "label": "Raised on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "why",
-          "label": "Why it came up",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "tried",
-          "label": "What we tried",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "found",
-          "label": "What we found",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "verdict",
-          "label": "Verdict",
-          "column_type": "Choice",
-          "choices": "Raised\nBeing tested\nKept\nRejected\nWaiting\nAlready in the model\nNot tested",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "outcome",
-          "label": "In a few words",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "status_note",
-          "label": "Where it stands",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "decided_on",
-          "label": "Decided on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "revisit",
-          "label": "Look again when",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "areas",
-          "label": "Areas",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "evidence",
-          "label": "Evidence",
-          "column_type": "Long Text"
-        },
-        {
-          "column_name": "decided_by",
-          "label": "Decided by",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "reason",
-          "label": "Why that verdict",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "revisit_on",
-          "label": "Look again on",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "related",
-          "label": "Related ideas",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "question_ref",
-          "label": "Review question",
-          "column_type": "Data"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.idea_history",
-      "label": "Idea history",
-      "module": "Forecasting",
-      "id_pattern": "FH-.######",
-      "columns": [
-        {
-          "column_name": "idea",
-          "label": "Idea",
-          "column_type": "Reference",
-          "reference_table": "forecasting.idea",
-          "in_list_view": true
-        },
-        {
-          "column_name": "changed_by",
-          "label": "By",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "changed_on",
-          "label": "On",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "change",
-          "label": "What changed",
-          "column_type": "Text",
-          "in_list_view": true
-        }
-      ]
-    },
-    {
-      "name": "forecasting.review_note",
-      "label": "Review thread",
-      "module": "Forecasting",
-      "id_pattern": "FR-.######",
-      "columns": [
-        {
-          "column_name": "question",
-          "label": "Question",
-          "column_type": "Reference",
-          "reference_table": "forecasting.review_question",
-          "in_list_view": true
-        },
-        {
-          "column_name": "kind",
-          "label": "What",
-          "column_type": "Choice",
-          "choices": "Reply\nAnswer\nOutcome changed\nFollow-up",
-          "in_list_view": true
-        },
-        {
-          "column_name": "by",
-          "label": "By",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "on",
-          "label": "On",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "text",
-          "label": "Text",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "from_outcome",
-          "label": "Outcome before",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "to_outcome",
-          "label": "Outcome after",
-          "column_type": "Data"
-        }
-      ]
-    },
     {
       "name": "forecasting.forecaster",
       "label": "Forecaster",
@@ -1615,233 +1952,6 @@
         {
           "column_name": "note",
           "label": "Note",
-          "column_type": "Data"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.run_line",
-      "label": "Run line",
-      "module": "Forecasting",
-      "description": "One store × subcategory of a month's engine Run under review: the forecast, the AOP, its days and what each basis adds. Loaded in bulk (psql COPY) from the engine's output; people only read it.",
-      "title_column": "subcategory",
-      "columns": [
-        {
-          "column_name": "run",
-          "label": "Run",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "month",
-          "label": "Month",
-          "column_type": "Data",
-          "reqd": true
-        },
-        {
-          "column_name": "store",
-          "label": "Store",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "region",
-          "label": "Region",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "division",
-          "label": "Division",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "subdivision",
-          "label": "Sub-division",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "category",
-          "label": "Category",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "section",
-          "label": "Section",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "subcategory",
-          "label": "Subcategory",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "code",
-          "label": "SAP subcategory code",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "forecast",
-          "label": "Forecast, after GST (₹)",
-          "column_type": "Float",
-          "in_list_view": true
-        },
-        {
-          "column_name": "aop",
-          "label": "AOP, after GST (₹)",
-          "column_type": "Float",
-          "in_list_view": true
-        },
-        {
-          "column_name": "band",
-          "label": "Band against the AOP",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "days_json",
-          "label": "The forecast for each day (₹, JSON list)",
-          "column_type": "Long Text"
-        },
-        {
-          "column_name": "parts_json",
-          "label": "Each basis: its share and value (JSON)",
-          "column_type": "Long Text"
-        },
-        {
-          "column_name": "other",
-          "label": "Other steps (₹)",
-          "column_type": "Float"
-        },
-        {
-          "column_name": "qty",
-          "label": "Forecast quantity (the item's own unit)",
-          "column_type": "Float",
-          "in_list_view": true
-        },
-        {
-          "column_name": "aop_qty",
-          "label": "AOP quantity (the item's own unit)",
-          "column_type": "Float",
-          "in_list_view": true
-        }
-      ]
-    },
-    {
-      "name": "forecasting.reach",
-      "label": "Reach",
-      "module": "Forecasting",
-      "description": "Who reviews what: each person's job, manager and the stores and subcategories they cover, worked out from the org chart and merchandise assignments as Dash's reach is. Loaded in bulk; people only read it.",
-      "title_column": "full_name",
-      "columns": [
-        {
-          "column_name": "full_name",
-          "label": "Name",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "code",
-          "label": "Employee code",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "role",
-          "label": "Job",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "place",
-          "label": "Place",
-          "column_type": "Data",
-          "in_list_view": true
-        },
-        {
-          "column_name": "reports_to",
-          "label": "Reports to",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "places_json",
-          "label": "Stores and subcategories covered (JSON)",
-          "column_type": "Long Text"
-        }
-      ]
-    },
-    {
-      "name": "forecasting.explanation",
-      "label": "Explanation",
-      "module": "Forecasting",
-      "id_pattern": "FX-.######",
-      "description": "Why a day sold more or less than its forecast: the causes picked and a note, for a store (or every store) and a level of the hierarchy.",
-      "title_column": "scope_name",
-      "columns": [
-        {
-          "column_name": "month",
-          "label": "Month",
-          "column_type": "Data",
-          "reqd": true
-        },
-        {
-          "column_name": "store",
-          "label": "Store",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "scope_level",
-          "label": "Level",
-          "column_type": "Data",
-          "reqd": true
-        },
-        {
-          "column_name": "scope_name",
-          "label": "For",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "day",
-          "label": "Day of the month",
-          "column_type": "Int",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "causes",
-          "label": "Causes (one a line, Cause › Detail)",
-          "column_type": "Text",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "note",
-          "label": "Note",
-          "column_type": "Text"
-        },
-        {
-          "column_name": "explained_by",
-          "label": "By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "explained_by_role",
-          "label": "Their job",
-          "column_type": "Data"
-        },
-        {
-          "column_name": "explained_on",
-          "label": "On",
           "column_type": "Data"
         }
       ]
@@ -1937,6 +2047,11 @@
           "label": "Role",
           "column_type": "Data",
           "description": "Their role when they explained it."
+        },
+        {
+          "column_name": "subcategory_code",
+          "label": "Subcategory code",
+          "column_type": "Data"
         }
       ],
       "title_column": "section_name"
@@ -2159,6 +2274,11 @@
           "column_name": "decision_note",
           "label": "Decision Note",
           "column_type": "Text"
+        },
+        {
+          "column_name": "subcategory_code",
+          "label": "Subcategory code",
+          "column_type": "Data"
         }
       ],
       "title_column": "subcategory_name"
@@ -2249,6 +2369,11 @@
           "column_type": "Currency",
           "read_only": true,
           "description": "Feather Forecast for the subcategory when the answer was given. A later Run that moves it by more than 10% asks for the answer again."
+        },
+        {
+          "column_name": "subcategory_code",
+          "label": "Subcategory code",
+          "column_type": "Data"
         }
       ],
       "title_column": "subcategory_name"
@@ -2352,6 +2477,11 @@
           "column_name": "answer_seen_at",
           "label": "Asker Saw The Answer At",
           "column_type": "Datetime"
+        },
+        {
+          "column_name": "subcategory_code",
+          "label": "Subcategory code",
+          "column_type": "Data"
         }
       ],
       "title_column": "question_text"
@@ -2359,104 +2489,46 @@
   ],
   "permissions": [
     {
-      "table": "forecasting.number",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.decision",
-      "role": "All",
-      "can_read": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.review_question",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.idea",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.idea_history",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.review_note",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
       "table": "forecasting.forecaster",
-      "role": "All",
+      "role": "Forecasting Member",
       "can_read": true
-    },
-    {
-      "table": "forecasting.run_line",
-      "role": "All",
-      "can_read": true
-    },
-    {
-      "table": "forecasting.reach",
-      "role": "All",
-      "can_read": true
-    },
-    {
-      "table": "forecasting.explanation",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "forecasting.day_explanation",
-      "role": "All",
-      "can_read": true,
-      "can_write": true,
-      "can_create": true
     },
     {
       "table": "forecasting.change_reason",
-      "role": "All",
+      "role": "Forecasting Member",
       "can_read": true
     },
     {
+      "table": "forecasting.forecast_change_reason",
+      "role": "Forecasting Member",
+      "can_read": true,
+      "can_write": true,
+      "can_create": true
+    },
+    {
       "table": "forecasting.forecast_change",
-      "role": "All",
+      "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
       "can_create": true
     },
     {
       "table": "forecasting.forecast_line_review",
-      "role": "All",
+      "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
       "can_create": true
     },
     {
       "table": "forecasting.forecast_question",
-      "role": "All",
+      "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
       "can_create": true
     },
     {
-      "table": "forecasting.forecast_change_reason",
-      "role": "All",
+      "table": "forecasting.day_explanation",
+      "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
       "can_create": true
@@ -2492,6 +2564,11 @@
       "can_read": true
     },
     {
+      "table": "forecasting.other_model_month",
+      "role": "Forecasting Member",
+      "can_read": true
+    },
+    {
       "table": "forecasting.actuals_day",
       "role": "Forecasting Member",
       "can_read": true
@@ -2513,6 +2590,11 @@
     },
     {
       "table": "forecasting.item_health",
+      "role": "Forecasting Member",
+      "can_read": true
+    },
+    {
+      "table": "forecasting.item_stock",
       "role": "Forecasting Member",
       "can_read": true
     }
@@ -2742,7 +2824,10 @@
       "keys": [
         "run_id",
         "store_code",
-        "subcategory_name"
+        "subcategory_name",
+        "store_short_code",
+        "subcategory_code",
+        "forecast_month"
       ],
       "rowKey": [
         "run_id",
@@ -2750,7 +2835,8 @@
         "subcategory_name"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -2834,7 +2920,9 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "forecast_date"
+        "forecast_date",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "run_id",
@@ -2843,7 +2931,8 @@
         "forecast_date"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -2930,7 +3019,9 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "window_name"
+        "window_name",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "run_id",
@@ -2939,7 +3030,8 @@
         "window_name"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3023,7 +3115,9 @@
         "store_code",
         "subcategory_name",
         "plan_month",
-        "revision_id"
+        "revision_id",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "run_id",
@@ -3033,7 +3127,8 @@
         "revision_id"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3121,7 +3216,9 @@
         "model",
         "store_code",
         "subcategory_name",
-        "forecast_date"
+        "forecast_date",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "official_run_id",
@@ -3131,7 +3228,108 @@
         "forecast_date"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
+      },
+      "loadRoles": [
+        "Forecast Creator"
+      ],
+      "guard": [
+        {
+          "kind": "min_rows",
+          "value": 1
+        },
+        {
+          "kind": "keeps_values",
+          "column": "store_code"
+        },
+        {
+          "kind": "source_total",
+          "column": "forecast_value_before_tax"
+        }
+      ]
+    },
+    {
+      "name": "other_model_month",
+      "source": "warehouse",
+      "query": "select official_run_id, model_run_id, model, region, store_code, store_short_code, division_name, subdivision_name, category_name, subcategory_name, subcategory_code, forecast_month, forecast_value_before_tax, forecast_qty from marts_forecasting.main.fb_other_models_month",
+      "columns": [
+        {
+          "name": "official_run_id",
+          "type": "text"
+        },
+        {
+          "name": "model_run_id",
+          "type": "text"
+        },
+        {
+          "name": "model",
+          "type": "text"
+        },
+        {
+          "name": "region",
+          "type": "text"
+        },
+        {
+          "name": "store_code",
+          "type": "text"
+        },
+        {
+          "name": "store_short_code",
+          "type": "text"
+        },
+        {
+          "name": "division_name",
+          "type": "text"
+        },
+        {
+          "name": "subdivision_name",
+          "type": "text"
+        },
+        {
+          "name": "category_name",
+          "type": "text"
+        },
+        {
+          "name": "subcategory_name",
+          "type": "text"
+        },
+        {
+          "name": "subcategory_code",
+          "type": "text"
+        },
+        {
+          "name": "forecast_month",
+          "type": "date"
+        },
+        {
+          "name": "forecast_value_before_tax",
+          "type": "money"
+        },
+        {
+          "name": "forecast_qty",
+          "type": "number"
+        }
+      ],
+      "keys": [
+        "official_run_id",
+        "model",
+        "store_code",
+        "subcategory_name",
+        "forecast_month",
+        "store_short_code",
+        "subcategory_code"
+      ],
+      "rowKey": [
+        "official_run_id",
+        "model",
+        "store_code",
+        "subcategory_name",
+        "forecast_month"
+      ],
+      "filters": {
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3213,7 +3411,9 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "sales_date"
+        "sales_date",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "run_id",
@@ -3222,7 +3422,8 @@
         "sales_date"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3332,7 +3533,9 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "price_band"
+        "price_band",
+        "store_short_code",
+        "subcategory_code"
       ],
       "rowKey": [
         "run_id",
@@ -3341,7 +3544,8 @@
         "price_band"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3447,7 +3651,9 @@
       "keys": [
         "store_code",
         "subcategory_code",
-        "price_band"
+        "price_band",
+        "store_short_code",
+        "subcategory_name"
       ],
       "rowKey": [
         "store_code",
@@ -3455,7 +3661,8 @@
         "price_band"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3554,7 +3761,10 @@
         "store_code",
         "subcategory_name",
         "price_band",
-        "item_rank"
+        "item_rank",
+        "store_short_code",
+        "subcategory_code",
+        "item_code"
       ],
       "rowKey": [
         "run_id",
@@ -3564,7 +3774,8 @@
         "item_rank"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3745,14 +3956,18 @@
       ],
       "keys": [
         "store_code",
-        "item_code"
+        "item_code",
+        "store_short_code",
+        "subcategory_code",
+        "subcategory_name"
       ],
       "rowKey": [
         "store_code",
         "item_code"
       ],
       "filters": {
-        "store": "store_code"
+        "store": "store_code",
+        "subcategory": "subcategory_code"
       },
       "loadRoles": [
         "Forecast Creator"
@@ -3769,6 +3984,113 @@
         {
           "kind": "source_total",
           "column": "sales_value_before_tax_28d"
+        }
+      ]
+    },
+    {
+      "name": "item_stock",
+      "source": "warehouse",
+      "query": "select store_code, store_short_code, subcategory_code, price_band, item_code, item_name, stock_qty, warehouse_stock_qty, days_since_stock_movement, is_dead_stock, sales_qty_7d, sales_qty_14d, sales_qty_28d, sales_value_before_tax_28d, selling_price_90d_incl_tax, other_stores_selling, other_stores_sales_qty_14d, stock_as_of, sales_as_of_date from marts_forecasting.main.fb_item_health",
+      "columns": [
+        {
+          "name": "store_code",
+          "type": "text"
+        },
+        {
+          "name": "store_short_code",
+          "type": "text"
+        },
+        {
+          "name": "subcategory_code",
+          "type": "text"
+        },
+        {
+          "name": "price_band",
+          "type": "text"
+        },
+        {
+          "name": "item_code",
+          "type": "text"
+        },
+        {
+          "name": "item_name",
+          "type": "text"
+        },
+        {
+          "name": "stock_qty",
+          "type": "number"
+        },
+        {
+          "name": "warehouse_stock_qty",
+          "type": "number"
+        },
+        {
+          "name": "days_since_stock_movement",
+          "type": "integer"
+        },
+        {
+          "name": "is_dead_stock",
+          "type": "boolean"
+        },
+        {
+          "name": "sales_qty_7d",
+          "type": "number"
+        },
+        {
+          "name": "sales_qty_14d",
+          "type": "number"
+        },
+        {
+          "name": "sales_qty_28d",
+          "type": "number"
+        },
+        {
+          "name": "sales_value_before_tax_28d",
+          "type": "money"
+        },
+        {
+          "name": "selling_price_90d_incl_tax",
+          "type": "money"
+        },
+        {
+          "name": "other_stores_selling",
+          "type": "integer"
+        },
+        {
+          "name": "other_stores_sales_qty_14d",
+          "type": "number"
+        },
+        {
+          "name": "stock_as_of",
+          "type": "date"
+        },
+        {
+          "name": "sales_as_of_date",
+          "type": "date"
+        }
+      ],
+      "keys": [
+        "store_code",
+        "store_short_code",
+        "item_code",
+        "subcategory_code"
+      ],
+      "rowKey": [
+        "store_code",
+        "item_code"
+      ],
+      "unscoped": true,
+      "loadRoles": [
+        "Forecast Creator"
+      ],
+      "guard": [
+        {
+          "kind": "min_rows",
+          "value": 1
+        },
+        {
+          "kind": "keeps_values",
+          "column": "store_code"
         }
       ]
     }
@@ -3828,7 +4150,9 @@
         "ends_on"
       ],
       "Employee": [
-        "name"
+        "name",
+        "person",
+        "status"
       ],
       "Merchandise Assignment": [
         "employee",
@@ -3847,12 +4171,99 @@
     "operations": {
       "org_chart": {
         "policy": {
+          "kind": "person_scope",
+          "readRoles": [
+            "Forecasting Member"
+          ],
+          "actionRoles": []
+        },
+        "authorization": {
+          "kind": "generic"
+        }
+      },
+      "signed_in": {
+        "policy": {
           "kind": "table"
+        },
+        "authorization": {
+          "kind": "generic"
+        }
+      },
+      "my_places": {
+        "policy": {
+          "kind": "person_scope",
+          "readRoles": [
+            "Forecasting Member"
+          ],
+          "actionRoles": []
         },
         "authorization": {
           "kind": "generic"
         }
       }
     }
-  }
+  },
+  "scopedTables": [
+    {
+      "table": "forecasting.forecast_change",
+      "keys": [
+        "run_id",
+        "store_code",
+        "subcategory_name",
+        "subcategory_code",
+        "proposed_by",
+        "change_status"
+      ],
+      "filters": {
+        "store": "store_code",
+        "subcategory": "subcategory_code"
+      }
+    },
+    {
+      "table": "forecasting.forecast_line_review",
+      "keys": [
+        "run_id",
+        "store_code",
+        "subcategory_name",
+        "subcategory_code",
+        "reviewer",
+        "forecast_month"
+      ],
+      "filters": {
+        "store": "store_code",
+        "subcategory": "subcategory_code"
+      }
+    },
+    {
+      "table": "forecasting.forecast_question",
+      "keys": [
+        "run_id",
+        "store_code",
+        "subcategory_name",
+        "subcategory_code",
+        "asked_by"
+      ],
+      "filters": {
+        "store": "store_code",
+        "subcategory": "subcategory_code"
+      }
+    },
+    {
+      "table": "forecasting.day_explanation",
+      "keys": [
+        "run_id",
+        "store_code",
+        "subcategory_name",
+        "subcategory_code",
+        "section_name"
+      ],
+      "filters": {
+        "store": "store_code",
+        "subcategory": "subcategory_code"
+      }
+    }
+  ],
+  "orgChartRoles": [
+    "Forecasting Member"
+  ]
 }

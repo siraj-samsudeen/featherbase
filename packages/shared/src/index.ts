@@ -57,10 +57,11 @@ export {
   type TableMatchQuality,
 } from './import'
 export { REALTIME_MAX_FRAME_BYTES, realtimeFrames } from './realtime'
-export { personScopeSchema, scopePlaceSchema, SCOPE_CONFIRMATIONS, type ScopePlace, type PersonScope, type ScopeConfirmation } from './person-scope'
+export { personScopeSchema, scopePlaceSchema, SCOPE_CONFIRMATIONS, placeGroups, rowWithinPlaces, type ScopePlace, type PersonScope, type ScopeConfirmation } from './person-scope'
 export { APP_ACCENTS, DEFAULT_APP_ACCENT, type AppAccent } from './app-accents'
 export { WHY_DEFAULT_LABEL, WHY_LABEL, WHY_LIMITS, whyAnswerSchema, whyBoxSchema, type WhyAnswer, type WhyBox, type WhyExplained, type WhyOffer } from './why'
 export { RECORD_FACTS_LIMITS, RECORD_FACT_TONES, actionDoneSchema, actionPreviewSchema, recordActionSchema, recordFactSchema, recordFactsSchema, recordGroupSchema, recordLineSchema, sentencePartSchema, type ActionDone, type ActionPreview, type ActionPreviewAnswer, type RecordAction, type RecordFact, type RecordFacts, type RecordFactsAnswer, type RecordGroup, type RecordLine } from './record-facts'
 export { WORKED_OUT_LIMITS, workedOutRowSchema, workedOutSchema, type WorkedOut, type WorkedOutAnswer, type WorkedOutRow } from './worked-out'
 export { ADDRESS_MAX, UNAVAILABLE_PATH, askedAddress, unavailableHref } from './unavailable-address'
 export { needsEmail, personMeta, personMetaShort, personMetaText, type PersonLabel, type PersonMetaPart } from './person-label'
+export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_GLOBAL, SIDEBAR_ROWS_EVENT, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, sidebarAddressUnder, sidebarSectionsUnder, type SidebarChildItem, type SidebarDeclaration, type SidebarIcon, type SidebarItem, type SidebarRows, type SidebarSection } from './app-sidebar'
