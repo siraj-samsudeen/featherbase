@@ -165,6 +165,7 @@ describe('Act as: what stays closed', () => {
     const { priya, meena, arun } = await actAsWorld(admin, createUser)
     await giveRole(priya.user!, 'System Manager')
     await makeTable(admin, { name: 'Store Reach', decides_scope: true, columns: [{ column_name: 'store', column_type: 'Data' }] })
+    await admin.post('/api/table_def', { name: 'Shelf Defaults', kind: 'settings', columns: [{ column_name: 'greeting', column_type: 'Data' }] })
     expect(await answer(start(priya, arun.user))).toEqual([200, ''])
     const closed = (table: string) => [403, `${table} rows cannot be changed while acting as someone`]
     const person = await sql`select full_name, updated_at from person where row_id = ${meena.user!}`
@@ -174,6 +175,7 @@ describe('Act as: what stays closed', () => {
       ['Data Scope', { person: meena.user, allow_table: WORK, for_value: 'x' }], ['Share', { share_table: WORK, share_name: 'x', person: meena.user, read: true }],
       ['Sign In Method', { row_id: 'google', enabled: true }], ['File', { file_name: 'x.txt' }], ['Saved View', { ref_table: WORK, label: 'Mine' }],
       ['Server Script', { row_id: 's1', script: '1' }], ['Workflow', { row_id: 'w1' }], ['Store Reach', { store: 'Lakeside' }],
+      ['Shelf Defaults', { greeting: 'Changed while acting' }],
     ] as const) expect(await answer(send(priya, 'POST', '/api/save_row', { table, row })), table).toEqual(closed(table))
     expect(await answer(send(priya, 'POST', '/api/table/Person:bulk-edit', { rows: [meena.user], values: { full_name: 'Renamed' } }))).toEqual([403, expect.stringContaining(closed('Person')[1] as string)])
     expect(await answer(send(priya, 'DELETE', `/api/table/Role/${ACTOR}`))).toEqual(closed('Role'))
@@ -331,5 +333,6 @@ describe('Act as: what the records say', () => {
     expect(await stranger.post('/api/acting_marks', { table: WORK, rows: ['made-acting'] })).toEqual({})
     expect(await marks(meena, [])).toEqual({})
     expect((await answer(send(meena, 'POST', '/api/acting_marks', { table: WORK, rows: 'made-acting' })))[0]).toBe(417)
+    expect((await answer(meena.fetch('/api/acting_marks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'not json' })))[0]).toBe(417)
   })
 })

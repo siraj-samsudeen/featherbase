@@ -56,6 +56,21 @@ describe('Act as: what a session changed', () => {
   })
 })
 
+describe('Act as: the record outlives the row', () => {
+  test('deleting a row permanently keeps what the session did to it, as the Access Log is kept', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'made', title: 'Made while acting' })
+    await exit(priya)
+    expect(await pinned(admin).post(`/api/table/${WORK}:purge`, { ids: ['made'], reason: 'Made by mistake in a test', confirm: true })).toMatchObject({ deleted: 1 })
+    expect(await sql`select count(*)::int as n from version where ref_name = 'made'`).toEqual([{ n: 0 }])
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).changes).toEqual([expect.objectContaining({ row: 'made', kind: 'created', can_open: false })])
+    // Undo finds the row gone, and says so.
+    expect(await undo(priya, session)).toMatchObject({ restored: 0, skipped: [{ row: 'made', reason: 'It was deleted since.' }] })
+  })
+})
+
 describe('Act as: Undo', () => {
   test('a changed row gets its values back, a created row is removed, a deleted row is restored; history and the log say so', async ({ admin, createUser }) => {
     const { priya, meena } = await actAsWorld(admin, createUser)

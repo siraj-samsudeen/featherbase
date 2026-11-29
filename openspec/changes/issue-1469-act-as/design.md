@@ -27,7 +27,7 @@ While acting, a request that changes something is refused unless its route is on
 | The browser's recent-pages trail | dropped | dropped |
 | `/mcp` and anything with an access token | never in a session | never in a session |
 
-In the save path, while acting: a Table of Featherbase's own (Person, Has Role, Permission, Data Scope, Share, Sign In Method, File, settings and the rest) is closed, except Comment and ToDo; a Table that decides people's scope is closed; an app's row readers and handing a row to someone else are closed. This holds for every caller of the save path, an app action included.
+In the save path, while acting: a Table of Featherbase's own (Person, Has Role, Permission, Data Scope, Share, Sign In Method, File, settings and the rest) is closed, except Comment and ToDo; a Table that decides people's scope is closed; a settings Table (one shared set of values, saved outside the row triggers) is closed; an app's row readers and handing a row to someone else are closed. This holds for every caller of the save path, an app action included.
 *Rejected:* a list of what is refused. A route added later would be open until someone remembered it.
 
 ### D3. The mark is written by the server, in the same transaction, from the session
@@ -52,6 +52,8 @@ Each record of a change keeps the whole row before and after (as the database re
 The rows are written directly. Undo runs no validation, permission check, trigger, Server Script, email rule, webhook or app code, so it sends nothing and re-fires nothing, and a rule the test tripped cannot block it. That is safe because every value it puts back is one the row held before, written then under those same rules. It still takes each row's lock, stamps the row with the time of the undo (so an open form knows it changed), writes one "undid" history entry per row, and tells open lists the row changed. Who may undo is checked once: the session's tester, or a System Manager.
 
 What the session's list shows is limited when the change is recorded: only the columns the person acted as could read, and the row's title only if among them. Whether a row is a link is asked when the list is read.
+
+The record of a change is kept like the Access Log: it follows a renamed row, and stays when a System Manager deletes the row permanently.
 
 Not put back, and said so on the row: a row of a Table kept in an outside source, and a row of a Table with a grid (its inner rows are saved beside it and are not kept). A change an app or trigger makes with its own SQL, outside the save path, is not recorded.
 *Rejected:* undoing by replaying each change backwards through the save path. Validation, triggers and notices would run again, and a rule could refuse to restore what was there.
