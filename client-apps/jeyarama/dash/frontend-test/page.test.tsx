@@ -461,8 +461,11 @@ describe('Dash against the real platform', () => {
     history.replaceState(null, '', '/dash/?store=9901&report=sales')
     await open()
     await waitForDive()
-    const links = [...document.querySelectorAll('[data-testid=report-link]')]
-    expect(links.map(a => [a.textContent, a.getAttribute('aria-current'), a.getAttribute('href')])).toEqual([
+    // #1385 (slice 4): the page gives the rows to Featherbase's shared sidebar, which draws them.
+    const { readSidebarRows } = await import('@featherbase/shop-floor/sidebar')
+    const rows = readSidebarRows()!
+    const reports = rows.sections.find(section => section.id === 'reports')!.items
+    expect(reports.map(a => [a.label, [rows.current].flat().includes(a.address) ? 'page' : null, a.address])).toEqual([
       ['Sales versus target', 'page', '?store=9901&report=sales'],
       // The reader is a Team Leader: the whole-stores report isn't theirs to open, so it isn't listed (#967 point 1).
       ['Vendor sales by city', null, '?store=9901&report=vendor_sales'],
@@ -472,7 +475,7 @@ describe('Dash against the real platform', () => {
   installed("tells a Team Leader a whole-stores report isn't available for their job", async ({ dash: _dash }) => {
     history.replaceState(null, '', '/dash/?report=store_target')
     await open()
-    await waitForText("This report covers whole stores, so it isn't available for your job.")
+    await waitForText("This report covers whole stores only.")
     expect(document.body.textContent).not.toMatch(/9901|010101001/)
   })
 
@@ -500,7 +503,7 @@ describe('Dash against the real platform', () => {
     history.replaceState(null, '', '/dash/?report=nope')
     await open()
     // #967 point 7: the reader has other reports, so the page says this one isn't theirs.
-    await waitForText("You can't open this report. Choose one of your reports from the list.")
+    await waitForText("You don't have this report. Choose one of your reports from the list.")
   })
 
   installed('tells Staff with no section why, with a link to Your sections', async ({ dash, createUser }) => {

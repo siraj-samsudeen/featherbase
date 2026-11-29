@@ -108,6 +108,10 @@ async function declaredDataset(app: string, name: string): Promise<DatasetDeclar
   const dataset = datasets.find((d) => d.name === name)
   if (!dataset)
     throw new AppError('NotFoundError', `App ${app} does not declare the dataset ${name}${datasets.length ? ` (it declares: ${datasets.map((d) => d.name).join(', ')})` : ''}`)
+  // #1418: a read-only copy is a Table loaded by its own job, not a snapshot,
+  // so a stand-in (a flagged snapshot, D3) can only be a JSON dataset's.
+  if (dataset.store !== 'json')
+    throw new AppError('ValidationError', `${name} is a read-only copy, stored as a Table, so it cannot take a stand-in. Only a dataset stored as JSON can`)
   return dataset
 }
 

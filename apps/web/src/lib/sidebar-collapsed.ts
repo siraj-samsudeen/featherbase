@@ -66,10 +66,6 @@ export function subscribeSidebar(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function readSidebar(user: string | undefined): SidebarState {
-  return stateFor(user)
-}
-
 /** #1251: every toggle but the key's is a mouse or touch control (the bar's
  *  icon, the rail's footer and edge); each use is noted for the shortcut tips. */
 export function toggleSidebarCollapsed(user: string | undefined, via: 'key' | 'mouse' = 'mouse'): void {
@@ -117,6 +113,8 @@ export function useSidebar(user: string | undefined) {
 export interface SidebarSlots {
   top: HTMLElement
   foot: HTMLElement
+  /** #1385 (slice 4): where the platform draws an app's declared sections. */
+  sections?: HTMLElement
   /** #1385 (slice 2): below an app's own rows, where the platform draws its
    *  defaults (Recently Opened, Frequent, Saved Views). The Admin's sidebar
    *  draws its own, among its groups, so it offers none. */

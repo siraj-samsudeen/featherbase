@@ -42,7 +42,7 @@ const onProduction = <T>(work: () => Promise<T>) => withNamedVariable('FEATHERBA
 
 describe('checking a file against a dataset\'s declaration', () => {
   const stock: DatasetDeclaration = {
-    name: 'stock', source: 'warehouse', query: 'select 1',
+    name: 'stock', source: 'warehouse', query: 'select 1', store: 'json',
     columns: [
       { name: 'store', type: 'text' }, { name: 'sku', type: 'integer' }, { name: 'counted_on', type: 'date' },
       { name: 'value', type: 'money' }, { name: 'weight', type: 'number' }, { name: 'units', type: 'integer' },
@@ -569,6 +569,14 @@ describe('a stand-in when the app\'s declaration changes (D4)', () => {
       fix: expect.stringContaining('Load a stand-in for each'),
     })
     await expectRefused(reading(admin, '1.2.0').post(`${TARGETS}load_stand_in`, { csv: TARGETS_CSV }), 417, 'The file has no column "region", which targets needs')
+    invalidateSources()
+  })
+
+  test('a dataset that becomes a read-only copy takes no stand-in: its rows are a Table, not a snapshot (#1418)', async ({ admin, createUser }) => {
+    await storeSales(admin, createUser)
+    await upgradeTargets(admin, '1.3.0', ({ store: _json, ...targets }) => ({ ...targets, store: 'table', rowKey: ['store', 'month'] }))
+    await expectRefused(reading(admin, '1.3.0').post(`${TARGETS}check_stand_in`, { csv: TARGETS_CSV }), 417,
+      'targets is a read-only copy, stored as a Table, so it cannot take a stand-in. Only a dataset stored as JSON can')
     invalidateSources()
   })
 })

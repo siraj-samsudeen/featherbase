@@ -20,6 +20,7 @@
     {
       "name": "sales",
       "source": "storesales-warehouse",
+      "store": "json",
       "query": "select store, business_day, amount, units from standin_proof.sales",
       "columns": [
         { "name": "store", "type": "text" },
@@ -33,6 +34,7 @@
     {
       "name": "targets",
       "source": "storesales-warehouse",
+      "store": "json",
       "query": "select store, month, target, units, confirmed from standin_proof.targets",
       "columns": [
         { "name": "store", "type": "text" },

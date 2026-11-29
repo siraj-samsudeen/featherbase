@@ -127,3 +127,11 @@ act. The save guards only the move to a stand-in; the read guards serving. So
 the tick can always be withdrawn, and withdrawing it stops the stand-in being
 served on production at once (found in review: guarding every save refused the
 untick this decision promises).
+
+## Since main gained read-only copies (#1418, merged 29-Nov-2026)
+
+A dataset is now stored as a typed Table (a read-only copy, loaded by its own
+job) unless it declares `"store": "json"`. A stand-in is a flagged snapshot
+(D3), so only a JSON dataset can take one: checking or loading a stand-in for a
+read-only copy is refused in words. Store Sales, the proof fixture, declares
+both its datasets as JSON. A stand-in for a read-only copy is not designed yet.
