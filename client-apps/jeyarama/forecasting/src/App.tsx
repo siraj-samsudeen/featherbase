@@ -20,7 +20,10 @@ import { SectionPage } from './teamLeader/SectionPage'
 import { StoreManagerReview } from './storeManager/StoreManagerReview'
 import { CategoryHeadReview } from './categoryHead/CategoryHeadReview'
 import { RbReview } from './rb/RbReview'
-import { ownerOf, type ChainPageProps, type SignedIn } from './shared/chainPage'
+import { ownerOf, reachedLines, type ChainPageProps, type SignedIn } from './shared/chainPage'
+import { FilterBar } from './shared/FilterBar'
+import { chosenIn } from './shared/filters'
+import { reachAfter, reachBar, type ReachAt } from './shared/reachBar'
 import { loadRealChain, type Chain } from './shared/chainData'
 import { madeUpChain } from './shared/madeUpChain'
 import { RecordPagesProvider } from '@featherbase/shop-floor'
@@ -89,7 +92,7 @@ export const address = (view: View, extra: Record<string, string> = {}) => {
   const q = new URLSearchParams(window.location.search)
   q.set('view', view)
   if (RUN_VIEWS.includes(view)) q.delete('month')
-  for (const k of ['store', 'level', 'name', 'weeks', 'pane', 'q', 'idea', 'question', 'show', 'division', 'subdivision', 'category', 'sub', 'section', 'tab', 'dview', 'day', 'rows', 'line', 'practice', 'tl', 'reach', 'region', 'at', ...CHART_KEYS]) q.delete(k)
+  for (const k of ['store', 'level', 'name', 'weeks', 'pane', 'q', 'idea', 'question', 'show', 'division', 'subdivision', 'category', 'subcategory', 'sub', 'section', 'tab', 'dview', 'day', 'rows', 'line', 'practice', 'tl', 'reach', 'region', 'at', ...CHART_KEYS]) q.delete(k)
   for (const [k, v] of Object.entries(extra)) q.set(k, v)
   return `?${q}`
 }
@@ -273,7 +276,8 @@ function ChainPage({ view }: { view: ChainView }) {
   if ('missing' in owner) return <Card><EmptyState title={owner.missing.title} body={owner.missing.body} /></Card>
   const props: ChainPageProps = {
     chain, person: owner.person, admin: me.admin,
-    hrefFor: l => address(view, { line: l.rowId, ...(month ? { month } : {}) }),
+    // a subcategory's link keeps the filter bar's values, so it reopens the same view (#1465)
+    hrefFor: l => address(view, { ...chosenIn(window.location.search), line: l.rowId, ...(month ? { month } : {}) }),
     openLine: line,
     // the Store Manager's and RB's Day Review and Needs Your Attention, as tabs beside the review's own (#4935)
     pagesFor: view === 'category-review' ? undefined : at => {
@@ -291,6 +295,29 @@ function ChainPage({ view }: { view: ChainView }) {
       <Page {...props} />
     </RecordPagesProvider>
   )
+}
+
+/** Day Review's and Needs Your Attention's filter bar (#1465): Region, Store and Section over the signed-in person's
+ *  places, each choice opening that region's, store's or section's page. Drawn only where they have a choice. */
+function ReachFilters({ view }: { view: 'days' | 'attention' }) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  useEffect(() => { loadChain().then(setLoaded, () => {}) }, [])
+  if (!loaded || loaded.chain === 'none' || !loaded.me) return null
+  const { chain, me } = loaded
+  const lines = reachedLines(chain, me)
+  const r = reachInAddress(), s = sectionInAddress()
+  const at: ReachAt | null = r ? (r.kind === 'store' ? { kind: 'store', store: r.store } : { kind: 'region', region: r.region })
+    : s.store && s.section ? { kind: 'section', store: s.store, section: s.section } : null
+  const bar = reachBar(lines, at)
+  const choose = (key: 'region' | 'store' | 'section' | string, value: string | null) => {
+    const next = reachAfter(lines, at, key as 'region' | 'store' | 'section', value)
+    if (!next) return
+    const tl = next.kind === 'section' ? chain.sections.find(x => x.store === next.store && x.section === next.section)?.teamLeader.split(', ')[0] : undefined
+    const to = next.kind === 'region' ? address(view, { reach: 'region', region: next.region }) : next.kind === 'store' ? address(view, { reach: 'store', store: next.store })
+      : address(view, { store: next.store, section: next.section, ...(tl ? { tl } : {}) })
+    history.pushState(null, '', to); window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  return <FilterBar state={{ ...bar, choose }} />
 }
 
 export function ForecastingApp() {
@@ -361,6 +388,7 @@ export function ForecastingApp() {
         {offChart && !CHAIN_PAGES[view as ChainView] ? <Card><EmptyState title="You are not on the forecasting org chart" body={`${offChart} has no store, section or merchandise to review in this month's Run. If that is wrong, your job or merchandise assignment needs setting up in Featherbase.`} /></Card> : <>
         {/* My Section is the screen as agreed (#1419): no picker bar above it for the person it belongs to. */}
         {!(view === 'section' || view === 'attention' || view === 'days' || view === 'unassigned' || view === 'sections' || CHAIN_PAGES[view as ChainView]) && <ViewingAs viewer={viewer} onChange={pick} month={month} onMonth={chooseMonth} signedIn={!!me} />}
+        {(view === 'days' || view === 'attention') && <ReachFilters view={view} />}
         {failed ? <Card><EmptyState title="This page couldn't load" body="Check your connection and try again." action={<Button onClick={() => void reload()}>Try again</Button>} /></Card>
           : !ctx ? <Skeleton label="Opening Forecasting" lines={6} />
             : CHAIN_PAGES[view as ChainView] ? <ChainPage view={view as ChainView} />
