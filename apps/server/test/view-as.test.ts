@@ -1,6 +1,6 @@
 // #1222: View as, on the platform. An app names a role that may view as someone (`viewAs.role`)
 // and a read that finds people (`viewAs.people`); the platform swaps who a read runs as, and any
-// change runs as the tester themself. Fixture: a copy of test-apps/fixtures/bar-proof with `viewAs` declared.
+// change is refused while viewing (#1469; acting is in act-as.test.ts). Fixture: a copy of test-apps/fixtures/bar-proof with `viewAs` declared.
 // Dash's own platform test (client-apps/jeyarama/dash/platform-test/view-as.test.ts) shows it with
 // real reach.
 import { afterEach, describe, expect } from 'vitest'
@@ -106,7 +106,8 @@ describe('View as: which requests run as the person viewed', () => {
   })
 
   test.for([['GET', '/api/table/ToDo', 'read'], ['POST', '/api/app_reads/dash/reports', 'read'], ['POST', '/api/dashboard/count', 'read'], ['POST', '/api/row_titles', 'read'], ['POST', '/api/access_log', 'read'], ['POST', '/api/people/actor_names', 'read'],
-    ['POST', '/api/save_row', 'tester'], ['POST', '/api/app_actions/dash/give_report', 'tester'], ['DELETE', '/api/table/ToDo/x', 'tester'], ['POST', '/api/view_as/exit', 'tester'], ['GET', '/api/me/sign_in_methods', 'tester'], ['GET', '/api/oauth/google/link', 'tester'], ['DELETE', '/api/me/password', 'tester'], ['GET', '/api/view_as', 'tester'], ['POST', '/api/events', 'drop'],
+    // #1469: while only viewing, a change is refused (it ran as the tester before; ADR 0028).
+    ['POST', '/api/save_row', 'refuse'], ['POST', '/api/app_actions/dash/give_report', 'refuse'], ['DELETE', '/api/table/ToDo/x', 'refuse'], ['POST', '/api/view_as/exit', 'tester'], ['GET', '/api/me/sign_in_methods', 'tester'], ['GET', '/api/oauth/google/link', 'tester'], ['DELETE', '/api/me/password', 'tester'], ['GET', '/api/view_as', 'tester'], ['POST', '/api/events', 'drop'],
     // #1207: connecting an agent and Connected Apps are the signed-in person's own, as the account pages are.
     // #1340 (Codex round 3): an app's facts and an action's preview are reads, so they answer as the person viewed.
     ['POST', '/api/records/dash.business_role/describe', 'read'], ['GET', '/api/records/dash.business_role/preview/give_old_grants_to_roles', 'read'],
@@ -122,7 +123,8 @@ test('the tester\'s own person record is read as the tester, anyone else\'s as t
 })
 
 describe('View as on the platform', () => {
-  test('reads run as the person; a change runs as the tester, never as the person', async ({ admin, createUser }) => {
+  // #1469 (ADR 0028): a change while viewing is refused as read-only. Before, it ran as the tester themself.
+  test('reads run as the person; a change is refused as read-only, made as neither', async ({ admin, createUser }) => {
     const { person } = await install(admin, createUser)
     // This tester can also save rows themself, so a change that went through as the person would show.
     const tester = await createUser({ email: 'tester-manager@example.test', roles: [TESTER, 'System Manager'] })
@@ -133,8 +135,8 @@ describe('View as on the platform', () => {
     expect((await tester.get<{ capabilities: { creatable: string[]; deletable: string[] } }>('/api/whoami')).capabilities)
       .toMatchObject({ creatable: [], deletable: [] })
     const saved = await tester.fetch('/api/save_row', { method: 'POST', headers: json, body: JSON.stringify({ table: 'ToDo', row: { description: 'made while viewing', allocated_to: tester.user } }) })
-    expect([saved.status, saved.status === 201 ? '' : await saved.text()]).toEqual([201, ''])
-    expect(await sql`select created_by from todo where description = 'made while viewing'`).toEqual([{ created_by: tester.user }])
+    expect([saved.status, await saved.text()]).toEqual([403, expect.stringContaining('View as is read-only')])
+    expect(await sql`select created_by from todo where description = 'made while viewing'`).toEqual([])
     // The browser's recent-pages trail is accepted and not recorded.
     const events = await sql`select count(*)::int as n from user_event`
     expect((await tester.fetch('/api/events', { method: 'POST', headers: json, body: JSON.stringify({ events: [{ kind: 'page', key: 'x' }] }) })).status).toBe(204)

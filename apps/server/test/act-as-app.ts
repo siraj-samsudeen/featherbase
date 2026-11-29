@@ -1,13 +1,13 @@
-// #1469: the app the Act as tests run against: action-proof-v1 (a Table that keeps history, another
+// #1469: the app the Act as tests run against: test-apps/action-proof (a Table that keeps history, another
 // that keeps none, three actions) with View as and Act as declared. `Proof Viewer` may view as
-// someone, `Proof Actor` may act as them, and only `transform` is open to acting.
+// someone, `Proof Actor` may act as them, and `discard` is the action closed to acting.
 import { appendFile, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect } from 'vitest'
 import { makeClient, type CreateUserFn, type TestClient } from 'feather-testing-postgres'
 import { discoverPackages } from '../src/runtime-packages'
 
-const ACTION_PROOF = resolve(import.meta.dirname, '../../..', 'test-apps/fixtures/action-proof-v1')
+const ACTION_PROOF = resolve(import.meta.dirname, '../../..', 'test-apps/action-proof')
 export const VIEWER = 'Proof Viewer'
 export const ACTOR = 'Proof Actor'
 export const WORK = 'actionproof.work'
@@ -40,7 +40,7 @@ export const reads = { people: ({ payload }) => (payload.persons ?? []).map(pers
 
 /** A client whose requests name the app's loaded version, as a browser's do. */
 export const pinned = (client: TestClient) => makeClient({ request: (path, init) => client.fetch(String(path), {
-  ...init, headers: { ...init?.headers, 'X-Featherbase-App-Version': 'actionproof@1.0.0' },
+  ...init, headers: { ...init?.headers, 'X-Featherbase-App-Version': 'actionproof@1.1.0' },
 }) }, client.token, client.user)
 
 /** The app installed, and the made-up people of every scenario: Priya acts, Ravi only views, Meena and Arun are acted as. */

@@ -1,0 +1,184 @@
+// #1469: what an Act as session changed, and Undo. Every row changed while acting is kept with how
+// it was before and after; Undo puts each back, newest first, and leaves alone (and names) any
+// row someone has changed since.
+import { afterEach, describe, expect } from 'vitest'
+import type { TestClient } from 'feather-testing-postgres'
+import { test } from './pg-test'
+import { sql } from '../src/db'
+import { tableRelation } from '../src/table-engine'
+import { grantRole, makeTable } from './fixtures'
+import { WORK, actAsWorld, answer, exit, pinned, removeActAsApps, send, start } from './act-as-app'
+
+afterEach(removeActAsApps)
+
+type Saved = { row_id: string; updated_at: string }
+type Change = { table: string; row: string; title: string; kind: string; person_name: string; changed: unknown[]; can_open: boolean; undone: boolean; skipped: string | null }
+type Session = { session: string; tester_name: string; people: string[]; undone_at: string | null; undone_by_name: string | null; ended_at: string | null; changes: Change[] }
+type Undone = { restored: number; skipped: { table: string; row: string; title: string; reason: string }[]; already_undone: boolean }
+const save = (client: TestClient, table: string, row: Record<string, unknown>) => client.post<Saved>('/api/save_row', { table, row })
+const sessionOf = async (client: TestClient) => (await client.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
+const undo = (client: TestClient, session: string) => client.post<Undone>(`/api/view_as/sessions/${session}/undo`, {})
+const work = () => sql`select row_id, title, destination, updated_by from actionproof.work order by row_id`
+
+/** A Table everyone may fill and empty, that keeps no history: a row of it can be deleted. */
+async function shelfTable(admin: TestClient, extra: Record<string, unknown>[] = []) {
+  await makeTable(admin, { name: 'Shelf Count', track_changes: false, columns: [{ column_name: 'note', column_type: 'Data' }, ...extra] })
+  await grantRole(admin, { role: 'All', table: 'Shelf Count', can_read: true, can_create: true, can_write: true, can_delete: true })
+  return tableRelation('Shelf Count')
+}
+
+describe('Act as: what a session changed', () => {
+  test('the list shows each changed row in order, with what changed, to the tester and to a System Manager only', async ({ admin, createUser }) => {
+    const { priya, ravi, meena, arun } = await actAsWorld(admin, createUser)
+    const own = await save(meena, WORK, { row_id: 'meena-1', title: 'Count the shelf' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'meena-1', title: 'Count the shelf twice', updated_at: own.updated_at })
+    await save(priya, WORK, { row_id: 'made', title: 'Made while acting' })
+    const listed = await priya.get<Session>(`/api/view_as/sessions/${session}`)
+    expect(listed).toMatchObject({ session, tester_name: 'Priya Tester', people: ['Meena Leader'], undone_at: null, ended_at: null })
+    expect(listed.changes).toEqual([
+      expect.objectContaining({ table: WORK, row: 'meena-1', title: 'meena-1', kind: 'changed', person_name: 'Meena Leader', changed: [['title', 'Count the shelf', 'Count the shelf twice']], can_open: true, undone: false, skipped: null }),
+      expect.objectContaining({ table: WORK, row: 'made', kind: 'created', changed: [], can_open: true }),
+    ])
+    // After Exit a link opens as the tester, who cannot read Meena's rows.
+    await exit(priya)
+    const after = await priya.get<Session>(`/api/view_as/sessions/${session}`)
+    expect(after.ended_at).not.toBeNull()
+    expect(after.changes.map((c) => c.can_open)).toEqual([false, false])
+    expect((await arun.get<Session>(`/api/view_as/sessions/${session}`)).changes).toHaveLength(2)
+    for (const other of [meena, ravi]) {
+      expect(await answer(other.fetch(`/api/view_as/sessions/${session}`))).toEqual([403, 'Only the tester of this session or a System Manager can see or undo it'])
+      expect(await answer(send(other, 'POST', `/api/view_as/sessions/${session}/undo`, {}))).toEqual([403, 'Only the tester of this session or a System Manager can see or undo it'])
+    }
+    expect((await answer(priya.fetch('/api/view_as/sessions/act_nothing')))[0]).toBe(404)
+    expect(await work()).toHaveLength(2)
+  })
+})
+
+describe('Act as: Undo', () => {
+  test('a changed row gets its values back, a created row is removed, a deleted row is restored; history and the log say so', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    const shelf = await shelfTable(admin)
+    const own = await save(meena, WORK, { row_id: 'meena-1', title: 'Count the shelf' })
+    const kept = await save(meena, 'Shelf Count', { note: 'kept before the session' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    const once = await save(priya, WORK, { row_id: 'meena-1', title: 'Count the shelf twice', updated_at: own.updated_at })
+    await save(priya, WORK, { row_id: 'meena-1', title: 'Count it three times', updated_at: once.updated_at })
+    await save(priya, WORK, { row_id: 'made', title: 'Made while acting' })
+    expect(await answer(send(priya, 'DELETE', `/api/table/Shelf Count/${kept.row_id}`))).toEqual([200, ''])
+    await exit(priya)
+
+    expect(await undo(priya, session)).toEqual({ restored: 3, skipped: [], already_undone: false })
+    expect(await work()).toEqual([{ row_id: 'meena-1', title: 'Count the shelf', destination: null, updated_by: meena.user }])
+    expect(await sql`select row_id, note, created_by from ${sql(shelf)}`).toEqual([{ row_id: kept.row_id, note: 'kept before the session', created_by: meena.user }])
+    // The row is stamped anew, so a form opened before the undo knows it changed.
+    const [{ moved }] = await sql`select updated_at > ${own.updated_at}::timestamptz as moved from actionproof.work`
+    expect(moved).toBe(true)
+    // History keeps every entry made while acting, and gains one that says what Undo put back.
+    const history = await sql`select created_by, data from version where ref_table = ${WORK} and ref_name = 'meena-1' order by created_at`
+    expect(history.map((v) => [v.created_by, Boolean(v.data.acting), v.data.undo ?? null, v.data.changed.filter((c: unknown[]) => c[0] === 'title')])).toEqual([
+      [meena.user, true, null, [['title', 'Count the shelf', 'Count the shelf twice']]],
+      [meena.user, true, null, [['title', 'Count the shelf twice', 'Count it three times']]],
+      [priya.user, false, { session, by: priya.user, restored: false }, [['title', 'Count it three times', 'Count the shelf']]],
+    ])
+    const { versions } = await meena.get<{ versions: { author_name: string; data: { undo?: unknown } }[] }>(`/api/activity/${WORK}/meena-1`)
+    expect(versions.at(-1)).toMatchObject({ author_name: 'Priya Tester', data: { undo: { session } } })
+    // The row the session made is gone with its history; it stays in the session's list.
+    expect(await sql`select count(*)::int as n from version where ref_name = 'made'`).toEqual([{ n: 0 }])
+    const listed = await priya.get<Session>(`/api/view_as/sessions/${session}`)
+    expect(listed).toMatchObject({ undone_by_name: 'Priya Tester' })
+    expect(listed.undone_at).not.toBeNull()
+    expect(listed.changes.map((c) => [c.row, c.kind, c.undone])).toEqual([['meena-1', 'changed', true], ['meena-1', 'changed', true], ['made', 'created', true], [kept.row_id, 'deleted', true]])
+    expect(await sql`select "user", reference_name, method, scope from access_log where operation = 'act_as_undo'`).toEqual([
+      { user: priya.user, reference_name: priya.user, method: 'undo', scope: `session ${session}; 3 restored; 0 skipped` }])
+    // Nothing is marked as the tester's on the rows any more.
+    expect(await meena.post('/api/acting_marks', { table: WORK, rows: ['meena-1'] })).toEqual({})
+
+    // Undoing twice does nothing.
+    expect(await undo(priya, session)).toEqual({ restored: 0, skipped: [], already_undone: true })
+    expect(await sql`select count(*)::int as n from access_log where operation = 'act_as_undo'`).toEqual([{ n: 1 }])
+    expect(await work()).toHaveLength(1)
+  })
+
+  test('a row changed since by someone else is left as it is and named; a System Manager can undo too, while the session runs', async ({ admin, createUser }) => {
+    const { priya, meena, arun } = await actAsWorld(admin, createUser)
+    const one = await save(meena, WORK, { row_id: 'meena-1', title: 'One' })
+    const two = await save(meena, WORK, { row_id: 'meena-2', title: 'Two' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    const changed = await save(priya, WORK, { row_id: 'meena-1', title: 'One, by the tester', updated_at: one.updated_at })
+    await save(priya, WORK, { row_id: 'meena-2', title: 'Two, by the tester', updated_at: two.updated_at })
+    await save(priya, WORK, { row_id: 'made', title: 'Made, then deleted by Meena' })
+    // Meena, outside the session, changes one and deletes another.
+    await save(meena, WORK, { row_id: 'meena-1', title: 'One, by Meena herself', updated_at: changed.updated_at })
+    await sql`delete from version where ref_name = 'made'`
+    await sql`delete from actionproof.work where row_id = 'made'`
+    expect(await undo(arun, session)).toEqual({ restored: 1, already_undone: false, skipped: [
+      { table: WORK, row: 'made', title: 'made', reason: 'It was deleted since.' },
+      { table: WORK, row: 'meena-1', title: 'meena-1', reason: 'It was changed again since, outside this session.' }] })
+    expect(await work()).toEqual([
+      { row_id: 'meena-1', title: 'One, by Meena herself', destination: null, updated_by: meena.user },
+      { row_id: 'meena-2', title: 'Two', destination: null, updated_by: meena.user }])
+    const listed = await arun.get<Session>(`/api/view_as/sessions/${session}`)
+    expect(listed.undone_by_name).toBe('Arun Manager')
+    expect(listed.changes.map((c) => [c.row, c.undone, c.skipped])).toEqual([
+      ['meena-1', false, 'It was changed again since, outside this session.'], ['meena-2', true, null], ['made', false, 'It was deleted since.']])
+    expect(await sql`select scope from access_log where operation = 'act_as_undo'`).toEqual([{ scope: `session ${session}; 1 restored; 2 skipped` }])
+  })
+
+  test('rows an app action changed along the way are kept and undone too, and nothing is sent', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    const source = await save(meena, WORK, { row_id: 'source', title: '37 units' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    expect(await answer(send(priya, 'POST', '/api/app_actions/actionproof/transform', { idempotencyKey: 'k1', payload: { source: 'source', updatedAt: source.updated_at } }))).toEqual([200, ''])
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).changes.map((c) => [c.table, c.kind])).toEqual([
+      ['actionproof.destination', 'created'], [WORK, 'changed'], ['Comment', 'created']])
+    const queued = await sql`select count(*)::int as n from email_queue`
+    const notices = await sql`select count(*)::int as n from notification_log`
+    expect(await undo(priya, session)).toMatchObject({ restored: 3, skipped: [] })
+    expect(await work()).toEqual([{ row_id: 'source', title: '37 units', destination: null, updated_by: meena.user }])
+    expect(await sql`select count(*)::int as n from actionproof.destination`).toEqual([{ n: 0 }])
+    expect(await sql`select count(*)::int as n from comment`).toEqual([{ n: 0 }])
+    expect(await sql`select count(*)::int as n from email_queue`).toEqual(queued)
+    expect(await sql`select count(*)::int as n from notification_log`).toEqual(notices)
+  })
+
+  test('what Undo cannot put back is left alone and says why', async ({ admin, createUser }) => {
+    const { priya, meena, arun } = await actAsWorld(admin, createUser)
+    const shelf = await shelfTable(admin, [{ column_name: 'code', column_type: 'Data', unique: true }])
+    await makeTable(admin, { name: 'Shelf Line', kind: 'sub_table', columns: [{ column_name: 'item', column_type: 'Data' }] })
+    await makeTable(admin, { name: 'Shelf Sheet', columns: [{ column_name: 'note', column_type: 'Data' }, { column_name: 'lines', column_type: 'Sub-table', row_table: 'Shelf Line' }] })
+    await grantRole(admin, { role: 'All', table: ['Shelf Sheet', 'Shelf Line'], can_read: true, can_create: true, can_write: true })
+    const coded = await save(meena, 'Shelf Count', { note: 'has a code', code: 'A-1' })
+    const again = await save(meena, 'Shelf Count', { note: 'deleted, then made again' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'commented', title: 'Someone comments on this' })
+    await save(priya, 'Shelf Sheet', { note: 'a sheet', lines: [{ item: 'one' }] })
+    await send(priya, 'DELETE', `/api/table/Shelf Count/${coded.row_id}`)
+    await send(priya, 'DELETE', `/api/table/Shelf Count/${again.row_id}`)
+    await save(priya, WORK, { row_id: 'gone-table', title: 'Its Table goes' })
+    await exit(priya)
+    // Since then: a comment on the made row, the code taken by a new row, the deleted id made again, a Table gone.
+    await save(pinned(arun), 'Comment', { ref_table: WORK, ref_name: 'commented', content: 'Arun asks about this' })
+    await save(arun, 'Shelf Count', { note: 'took the code', code: 'A-1' })
+    await sql`insert into ${sql(shelf)} (row_id, note) values (${again.row_id}, 'made again')`
+    await sql`update act_as_change set ref_table = 'Shelf Gone' where ref_name = 'gone-table'`
+    const { restored, skipped } = await undo(priya, session)
+    expect(restored).toBe(0)
+    expect(Object.fromEntries(skipped.map((s) => [s.table, s.reason]))).toEqual({
+      [WORK]: 'It has comments, files, shares or rows linking to it now.',
+      'Shelf Sheet': 'It has rows inside it (a grid), which Undo does not put back.',
+      'Shelf Gone': 'Its Table is no longer there, or is kept outside Featherbase.',
+      'Shelf Count': expect.stringMatching(/^(A row with this id was made again since\.|It could not be put back: .*)$/),
+    })
+    expect(skipped.filter((s) => s.table === 'Shelf Count').map((s) => s.reason).sort()).toEqual([
+      'A row with this id was made again since.', expect.stringContaining('It could not be put back: ')])
+    // Nothing was overwritten or removed.
+    expect(await sql`select note from ${sql(shelf)} order by note`).toEqual([{ note: 'made again' }, { note: 'took the code' }])
+    expect(await sql`select count(*)::int as n from actionproof.work`).toEqual([{ n: 2 }])
+  })
+})
