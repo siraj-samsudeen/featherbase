@@ -215,6 +215,14 @@ describe('DataList', () => {
     expect(screen.getByRole('rowheader', { name: 'Opening checklist' })).toHaveAttribute('scope', 'row')
   })
 
+  test('a cell keeps space above and below it, so rows of several lines do not run together (#1466)', () => {
+    render(<DataList layout="table" caption="Checklist runs" rows={runs} columns={columns} rowKey={(r) => r.id} empty={EMPTY} />)
+    const cells = [...screen.getAllByRole('rowheader'), ...screen.getAllByRole('cell')]
+    expect(cells).toHaveLength(runs.length * columns.length)
+    // 12px + a 20px line + 12px is the 44px row: a one-line row is no taller, a longer one is padded
+    for (const cell of cells) expect(cell.className).toMatch(/\bpy-3\b/)
+  })
+
   test('row text uses the density size, so it is 16px on a touch screen at any width', () => {
     const { container } = render(<DataList layout="table" caption="Checklist runs" rows={runs} columns={columns} rowKey={(r) => r.id} empty={EMPTY} />)
     expect(container.querySelector('table')?.className).toMatch(/\btext-control\b/)
