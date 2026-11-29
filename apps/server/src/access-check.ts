@@ -142,7 +142,7 @@ async function sharedBeyond(meta: TableMeta, person: string, listedWhere: Frag |
   const tbl = await tableRelation(meta.name)
   const policy = (await mandatoryWhere(meta, person)).frag
   return count(tbl, sql`${sql(tbl)}.${sql(meta.row_key)} in (select share_name from share where share_table = ${meta.name} and read is true and (person = ${person} or service_account = ${person}))
-    and ${policy} and not (${listedWhere ?? sql`false`})`)
+    and ${policy} and (${listedWhere ?? sql`false`}) is not true`)
 }
 
 /**
