@@ -95,7 +95,7 @@ function ChangeLine({ change }: { change: ActSessionChange }) {
     <li className="border-t border-border py-2 text-sm first:border-t-0" data-testid="act-change">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-xs text-ink-subtle">{change.table}</span>
-        <RecordLink table={change.table} rowId={change.row} name={change.title} canOpen={change.can_open && change.kind !== 'deleted' && !(change.undone && change.kind === 'created')} />
+        <RecordLink table={change.table} rowId={change.row} name={change.title} canOpen={change.can_open} />
         <span className="text-ink-muted">{KIND[change.kind]} as <span className="font-medium text-ink"><PrincipalLink id={change.person} name={change.person_name} /></span></span>
         <span className="whitespace-nowrap text-xs text-ink-subtle">{fmtInstant(change.at)}</span>
         {change.undone && <span className="text-xs font-medium text-positive" data-testid="act-change-undone">Undone</span>}

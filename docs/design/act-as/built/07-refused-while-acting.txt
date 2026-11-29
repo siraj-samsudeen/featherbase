@@ -1,0 +1,18 @@
+changing the person's password
+  403 This cannot be done while acting as someone. Exit Act as to do it as yourself.
+adding a sign-in method for the person
+  403 This cannot be done while acting as someone. Exit Act as to do it as yourself.
+making an access token
+  403 This cannot be done while acting as someone. Exit Act as to do it as yourself.
+changing a person's roles
+  403 Person rows cannot be changed while acting as someone
+changing a role's permission
+  403 Permission rows cannot be changed while acting as someone
+changing a row rule (Data Scope)
+  403 Data Scope rows cannot be changed while acting as someone
+sharing a row
+  403 Share rows cannot be changed while acting as someone
+starting Act as from inside a session
+  403 You are already in a session. Use Switch person on the bar, or Exit first.
+acting as a System Manager when the tester is not one
+  403 Only a System Manager can act as a System Manager
