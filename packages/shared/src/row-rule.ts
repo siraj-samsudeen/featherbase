@@ -40,3 +40,54 @@ export function rowRuleWords(rule: RowRule | null | undefined): string {
     case 'administrators': return 'System Managers only'
   }
 }
+
+/** #1466: a rule while it is being chosen on the Access page: its kind, with whatever has been picked so far. */
+export interface RowRuleDraft {
+  kind: RowRule['kind']
+  columns?: readonly string[] | Readonly<Record<string, string>>
+  column?: string
+  whole_for?: readonly string[]
+}
+/** One piece of a rule's sentence: words, or a record (a role, a Table) a page shows as a link. */
+export type RuleWord = string | { record: { table: string; row: string; name: string } }
+/** The Table's own names for what a rule names: a column's label, and the Table a `through` column points at. */
+export interface RowRuleNames {
+  column?: (name: string) => string
+  target?: (column: string) => { table: string; name: string } | undefined
+}
+
+const listed = <T>(items: readonly T[], last: string): (T | string)[] =>
+  items.flatMap((item, i) => (i === 0 ? [item] : [i === items.length - 1 ? ` ${last} ` : ', ', item]))
+
+/** The rule as a sentence, in the order a person reads it: which rows, then who reads every row. It follows a rule
+ *  half made, saying what is still to choose. The Access page shows it; a record in it is a link there. */
+export function rowRuleSentence(rule: RowRuleDraft | null | undefined, names: RowRuleNames = {}): RuleWord[] {
+  if (!rule) return ['No rule yet. Only System Managers read its rows.']
+  if (rule.kind === 'all') return ['Everyone who reaches this Table reads every row.']
+  if (rule.kind === 'administrators') return ['Only System Managers read its rows.']
+  const label = (name: string) => names.column?.(name) ?? name
+  const words: RuleWord[] = []
+  if (rule.kind === 'own') {
+    const named = Array.isArray(rule.columns) ? (rule.columns as readonly string[]) : []
+    words.push(`A person reads the rows they created${named.length ? `, or where they are named in ${listed(named.map(label), 'or').join('')}` : ''}.`)
+  } else if (rule.kind === 'places') {
+    const mapping = Object.entries(rule.columns && !Array.isArray(rule.columns) ? (rule.columns as Record<string, string>) : {})
+    if (!mapping.length) return ['Choose the column each kind of place is read from.']
+    words.push(`A person reads the rows within their places on the org chart, by ${listed(mapping.map(([place, column]) => `${place} (${label(column)})`), 'and').join('')}, and the rows they created.`)
+  } else {
+    if (!rule.column) return ['Choose the column that says which row each row belongs to.']
+    const target = names.target?.(rule.column)
+    words.push(`A person reads the rows whose ${label(rule.column)} is a `)
+    if (target) words.push({ record: { table: 'Table', row: target.table, name: target.name } }, ' ')
+    words.push('row they can read.')
+  }
+  if (rule.whole_for?.length)
+    words.push(' Those holding ', ...listed(rule.whole_for.map((role): RuleWord => ({ record: { table: 'Role', row: role, name: role } })), 'or'), ' read every row.')
+  words.push(' System Managers always read every row.')
+  return words
+}
+
+/** The sentence as plain words, where links cannot go. */
+export function ruleWordsText(words: readonly RuleWord[]): string {
+  return words.map((word) => (typeof word === 'string' ? word : word.record.name)).join('')
+}
