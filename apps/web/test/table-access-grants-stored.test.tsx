@@ -1,7 +1,7 @@
-// SET-003: the permission matrix opens showing the grants already stored, and
-// a save the server refuses, or the network drops, says why; so does a matrix
-// the network drops. Gaps the merged web coverage report
-// (ADR 0012) showed: permission-manager.test.tsx always opens an empty matrix.
+// SET-003, #1466: a Table's grants on its Access page open showing the grants
+// already stored, and a save the server refuses, or the network drops, says why;
+// so do grants the network drops. Gaps the merged web coverage report
+// (ADR 0012) showed: table-access-grants.test.tsx always opens with no grants.
 import { tableSlug } from 'shared'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -22,7 +22,7 @@ async function seed(admin: TestClient) {
 
 test('a stored grant shows ticked when the matrix opens', async ({ admin }) => {
   await seed(admin)
-  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/permissions`, admin)
+  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/access`, admin)
   expect(await screen.findByTestId(`perm-${ROLE}-can_read`, {}, { timeout: 8000 })).toBeChecked()
   expect(screen.getByTestId(`perm-${ROLE}-can_write`)).not.toBeChecked()
 })
@@ -31,8 +31,10 @@ test('granting a role deleted meanwhile is refused, with the reason', async ({ a
   const user = userEvent.setup()
   await seed(admin)
   await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Pms Temp Role' } })
-  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/permissions`, admin)
-  await user.click(await screen.findByTestId('perm-Pms Temp Role-can_read', {}, { timeout: 8000 }))
+  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/access`, admin)
+  // #1466: a role with no grant yet is added to the list first
+  await user.selectOptions(await screen.findByTestId('add-role', {}, { timeout: 8000 }), 'Pms Temp Role')
+  await user.click(screen.getByTestId('perm-Pms Temp Role-can_read'))
   await admin.delete(`/api/table/Role/${encodeURIComponent('Pms Temp Role')}`)
   await user.click(screen.getByTestId('perm-save'))
   expect(await screen.findByTestId('perm-save-error')).toHaveTextContent('Invalid links for Permission')
@@ -53,14 +55,14 @@ function dropPermissions(method?: string) {
 test('a matrix the network drops says the permissions cannot be loaded', async ({ admin }) => {
   await seed(admin)
   dropPermissions()
-  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/permissions`, admin)
+  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/access`, admin)
   expect(await screen.findByTestId('perm-error', {}, { timeout: 8000 })).toHaveTextContent('Cannot load permissions')
 })
 
 test('a save the network drops says it failed to save', async ({ admin }) => {
   const user = userEvent.setup()
   await seed(admin)
-  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/permissions`, admin)
+  await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/access`, admin)
   await user.click(await screen.findByTestId(`perm-${ROLE}-can_write`, {}, { timeout: 8000 }))
   dropPermissions('POST')
   await user.click(screen.getByTestId('perm-save'))

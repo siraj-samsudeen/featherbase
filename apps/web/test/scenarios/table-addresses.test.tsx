@@ -247,7 +247,7 @@ describe('table-addresses', () => {
       await openListMenu('Table administration')
       for (const [control, path] of [
         ['open-columns', ROOT + '/columns'], ['open-merge', ROOT + '/merge'],
-        ['open-naming', ROOT + '/naming'], ['open-permissions', ROOT + '/permissions'],
+        ['open-naming', ROOT + '/naming'], ['open-access', ROOT + '/access'],
       ] as const) await linksTo(control, path)
       await onScreen().pressKey('Escape')
       await openListMenu('View')
@@ -296,8 +296,8 @@ describe('table-addresses', () => {
       await visit(ROOT + '/view/report', admin)
       expect(await screen.findByTestId('report-view', {}, WAIT)).toBeVisible()
       await linksTo('report-to-list', ROOT)
-      await visit(ROOT + '/permissions', admin)
-      await onScreen().within(byTestId('permission-manager'), (el) => el.assertText('Route Probe'))
+      await visit(ROOT + '/access', admin)
+      await onScreen().within(byTestId('table-access'), (el) => el.assertText('Route Probe'))
       // Named only by their test ids: the DSL's checked verbs find a box by its label.
       expect(await screen.findByTestId('perm-Route Probe Reader-can_read', {}, WAIT)).toBeChecked()
       expect(screen.getByTestId('perm-Route Probe Reader-can_write')).not.toBeChecked()

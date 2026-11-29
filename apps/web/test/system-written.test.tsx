@@ -40,7 +40,7 @@ test('the Activity Log list offers no way to write, even to the Administrator', 
   expect(screen.getByTestId('open-report')).toBeInTheDocument()
   // Permissions stay, so read access can still be granted.
   await openListMenu('Table administration')
-  expect(screen.getByTestId('open-permissions')).toBeInTheDocument()
+  expect(screen.getByTestId('open-access')).toBeInTheDocument()
   expect(await hasListMenu('List actions')).toBe(false)
   for (const id of WRITE_CONTROLS) expect(screen.queryByTestId(id), id).toBeNull()
 })

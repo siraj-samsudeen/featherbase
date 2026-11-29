@@ -44,11 +44,11 @@ describe('Only the builder authority can delete a table, and confirmation names 
 
   // The rest moved from e2e/table-deletion.spec.ts (DEL-J1, DEL-J2; #1080).
   // The server's rules behind them are apps/server/test/table-deletion.test.ts.
-  test('DEL-J1: Table administration offers Delete Table beside Naming and Permissions', async ({ admin }) => {
+  test('DEL-J1: Table administration offers Delete Table beside Naming and Access', async ({ admin }) => {
     await seed(admin)
     await openAdministration(admin, DT)
     expect(await screen.findByTestId('open-naming')).toBeInTheDocument()
-    expect(screen.getByTestId('open-permissions')).toBeInTheDocument()
+    expect(screen.getByTestId('open-access')).toBeInTheDocument()
     expect(await screen.findByTestId('delete-table', undefined, { timeout: 10_000 })).toBeInTheDocument()
   })
 
@@ -56,7 +56,7 @@ describe('Only the builder authority can delete a table, and confirmation names 
     await openAdministration(admin, 'Person')
     expect(await screen.findByTestId('open-naming')).toBeInTheDocument()
     // The same metadata decides the affordance on a user Table, which shows it.
-    await waitFor(() => expect(screen.getByTestId('open-permissions')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('open-access')).toBeInTheDocument())
     expect(screen.queryByTestId('delete-table')).not.toBeInTheDocument()
   })
 

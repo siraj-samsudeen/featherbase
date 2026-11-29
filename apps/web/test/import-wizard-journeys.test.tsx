@@ -145,6 +145,10 @@ test('IMP-010: importing lands both sheets, skips the bad row, and logs each she
   await screen.findByTestId('iw-done', {}, LONG)
   await waitFor(() => expect(screen.getByTestId('iw-result-0')).toHaveTextContent(`Imported 6 rows into ${NEW_DT}`), LONG)
   await waitFor(() => expect(screen.getByTestId('iw-result-1')).toHaveTextContent(`Imported 2 rows into ${EXISTING_DT}`), LONG)
+  // #1466: the Table this import made has no row rule yet, and its result says so; the Table that was there does not.
+  expect(screen.getByTestId('iw-closed-0')).toHaveTextContent(`${NEW_DT} is closed: only System Managers read its rows until it has a row rule.`)
+  expect(within(screen.getByTestId('iw-closed-0')).getByRole('link', { name: 'Set who reads it' })).toHaveAttribute('href', `/featherbase/admin/table/${tableSlug(NEW_DT)}/access`)
+  expect(screen.queryByTestId('iw-closed-1')).not.toBeInTheDocument()
   expect(screen.getByTestId('iw-history-link')).toBeInTheDocument()
 
   expect(await countOf(admin, NEW_DT)).toBe(6)
