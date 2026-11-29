@@ -101,7 +101,7 @@ Acting SHALL end like viewing does, and also as soon as the tester's grant is ta
 ```gherkin
 Given Priya is acting as Meena
 When a System Manager takes Priya's grant away and Priya changes one of Meena's rows
-Then the change is not made, and Priya is told acting has ended
+Then the change is not made, and Priya is herself again
 ```
 
 ### Requirement: Every session is on record
