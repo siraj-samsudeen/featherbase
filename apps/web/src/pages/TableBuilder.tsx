@@ -24,7 +24,8 @@ import {
 } from '../lib/parse-file'
 import { sendImportRun } from '../lib/import-run'
 import { buttonClasses, cardClasses, iconButtonClasses, inputClasses, labelClasses, touchRowClasses, touchTargetClasses } from '@featherbase/shop-floor'
-import { fmtCount, fmtDate, fmtDay } from '@featherbase/shop-floor'
+import { fmtCount, fmtDate, fmtDay, useToast } from '@featherbase/shop-floor'
+import { ClosedTableNote } from '../components/ClosedTableNote'
 
 // #738: a grid tick's label is its thumb-sized target at phone width, under a
 // mouse too (a touch screen gets that from the base stylesheet).
@@ -95,6 +96,7 @@ function initialView(): BuilderView {
 // authority and is never blocked client-side.
 export function TableBuilder() {
   const navigate = useNavigate()
+  const toast = useToast()
   const queryClient = useQueryClient()
   const fileInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
@@ -318,6 +320,7 @@ export function TableBuilder() {
           )
           await queryClient.invalidateQueries({ queryKey: ['tables'] })
           await queryClient.invalidateQueries({ queryKey: ['home-pages'] })
+          toast({ stay: true, message: <ClosedTableNote table={name} /> })
           setSaving(false)
           return
         }
@@ -327,6 +330,9 @@ export function TableBuilder() {
       // #80: the new table auto-appears on its module's home page — refresh
       // the sidebar so that happens without a reload.
       await queryClient.invalidateQueries({ queryKey: ['home-pages'] })
+      // #1466: the new Table has no row rule yet, so its result says it is closed and where to open it. It stays
+      // until dismissed: it holds the next step.
+      toast({ stay: true, message: <ClosedTableNote table={name} /> })
       navigate({ to: '/featherbase/admin/table/$table', params: { table: name }, search: { filters: undefined } })
     } catch (err) {
       setProgress(null)

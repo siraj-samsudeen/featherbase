@@ -35,7 +35,8 @@ import {
 } from '../lib/import-session'
 import type { SheetPlan } from '../lib/import-plan'
 import { Notice, buttonClasses, cardClasses, inputClasses, labelClasses, pillClasses, touchLinkClasses } from '@featherbase/shop-floor'
-import { fmtCount } from '@featherbase/shop-floor'
+import { fmtCount, useToast } from '@featherbase/shop-floor'
+import { ClosedTableNote } from '../components/ClosedTableNote'
 
 // #993: "1 row", never "1 rows".
 const rowCount = (n: number) => `${fmtCount(n)} ${n === 1 ? 'row' : 'rows'}`
@@ -111,6 +112,7 @@ async function existingRowIds(table: string, ids: string[]): Promise<Set<string>
 
 export function ImportWizard() {
   const navigate = useNavigate()
+  const toast = useToast()
   const queryClient = useQueryClient()
   const search = useSearch({ strict: false }) as { table?: string }
   const fileInput = useRef<HTMLInputElement>(null)
@@ -1106,6 +1108,9 @@ export function ImportWizard() {
       // #203: and never navigate away from a failure the user has not read,
       // refused rows included: they are listed nowhere else on the way out.
       if (!failedTargets.length && !rowsRefused && active.length === 1 && active[0].members.length === 1) {
+        // #1466: a Table this import made has no row rule yet; said on the way to its list, and it stays until
+        // dismissed, since it holds the next step.
+        if (active[0].mode === 'new') toast({ stay: true, message: <ClosedTableNote table={active[0].table} /> })
         navigate({
           to: '/featherbase/admin/table/$table',
           params: { table: active[0].table },
@@ -2367,6 +2372,10 @@ export function ImportWizard() {
                         ` (${rowCount(plan.result.skipped)} had no data in the imported columns and ${plan.result.skipped === 1 ? 'was' : 'were'} skipped)`}
                     </span>
                     <RevertControl i={i} table={plan.table} runId={plan.result.run_id} />
+                    {/* #1466: a Table this import made has no row rule yet. */}
+                    {plan.created_table === plan.table && (
+                      <p className="mt-1 text-ink-muted" data-testid={`iw-closed-${i}`}><ClosedTableNote table={plan.table} /></p>
+                    )}
                   </div>
                 )}
               </div>
