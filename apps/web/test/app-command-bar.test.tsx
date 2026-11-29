@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { act, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { tableHref } from 'shared'
+import { setSidebarRows } from '@featherbase/shop-floor/sidebar'
 import { discoverPackages } from 'server/src/runtime-packages'
 import type { TestClient } from 'feather-testing-postgres'
 import { setSession } from '../src/lib/api'
@@ -259,4 +260,31 @@ test("on an app's own address, a refused hand-off still opens the page asked for
   const leave = vi.fn()
   await chooseTable(admin, leave)
   await waitFor(() => expect(leave).toHaveBeenCalledWith(tableHref('Person')), WAIT)
+})
+
+// #1385 (slice 5): the pages inside an app are destinations too. The rows the page's app gives its sidebar at run
+// time are found from its page; the rows apps declare are found everywhere (command-destinations, server).
+test("someone who cannot use the Admin finds a page inside the app they are in, and it opens there", async ({ admin, createUser }) => {
+  await installBarProof(admin)
+  const reader = await createUser({ roles: ['Bar Reader'] })
+  setSidebarRows({ sections: [{ id: 'work', items: [
+    { label: 'My Work', address: '#page=work', icon: 'person', count: 3 },
+    { label: 'Projects', address: '#page=projects', icon: 'folder', children: [{ label: 'Spring Window Display', address: '#page=projects&project=p1' }] },
+  ] }] })
+  const page = openAppPage(reader)
+  const { bar, sidebar } = page
+  await sidebar.findByTestId('command-field', {}, WAIT)
+  const input = await openWithKeys(page)
+  type(input, 'my work')
+  const hit = await waitFor(() => {
+    const found = bar.getAllByTestId('awesomebar-page').find((e) => e.getAttribute('href') === '/barproof/#page=work')
+    expect(found).toBeTruthy()
+    return found!
+  }, WAIT)
+  expect(hit).toHaveTextContent(/^Bar proof — My WorkApp page$/)
+  type(input, 'window display')
+  await waitFor(() => expect(bar.getAllByTestId('awesomebar-page').map((e) => e.getAttribute('href'))).toContain('/barproof/#page=projects&project=p1'), WAIT)
+  // The app's own page moves to the row's address, as the row in its sidebar does.
+  fireEvent.click(bar.getAllByTestId('awesomebar-page').find((e) => e.getAttribute('href') === '/barproof/#page=projects&project=p1')!)
+  await waitFor(() => expect(window.location.pathname + window.location.hash).toBe('/barproof/#page=projects&project=p1'), WAIT)
 })

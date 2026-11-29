@@ -7,7 +7,8 @@ import {
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { routeTree } from './router'
-import { ApiError } from './lib/api'
+import { ApiError, getSessionUser } from './lib/api'
+import { warmFrame } from './lib/frame-memory'
 import './index.css'
 // Paints the theme before anything renders, so even the sign-in page follows
 // the device. No module paints as it loads (lib/theme.ts says why).
@@ -33,6 +34,8 @@ const queryClient = new QueryClient({
     },
   },
 })
+// #1385 (slice 5): arriving from an app, the Admin's frame draws what this tab last showed, at once.
+warmFrame(queryClient, getSessionUser()?.row_id)
 // Empirical workaround (#106 review): with the default stringifySearch, a
 // search VALUE containing a space (e.g. a filter naming the sub-table
 // "PO Line") reproducibly reaches route components with the space replaced

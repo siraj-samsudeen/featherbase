@@ -306,7 +306,7 @@ export function TopBar({
           slots.foot,
         )}
         {/* #1385: the command bar, in the bar's own tree (an app's bar draws in its own shadow root). */}
-        {caps && <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />}
+        {caps && <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} app={app} />}
         {/* #1251: the shortcut teaching, once per page (Admin and apps alike). */}
         {caps && <ShortcutTeachingHost />}
         {phoneTabs}

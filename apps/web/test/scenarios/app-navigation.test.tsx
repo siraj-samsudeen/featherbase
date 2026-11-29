@@ -159,6 +159,7 @@ async function tlWithoutFeatherbase(admin: TestClient, seed: SeedFn, createUser:
 describe('app-navigation', () => {
   scenario('Featherbase is a destination alongside the applications', async ({ admin }, step) => {
     let barView: ReturnType<typeof within>
+    let featherbase: { unmount(): void }
     await step('the user can open Featherbase, Tasker and Dash', async () => {
       await install(admin)
       await admitTasker(admin)
@@ -171,10 +172,12 @@ describe('app-navigation', () => {
     })
     await step('Featherbase opens', async () => {
       closePage()
-      await renderApp(left[0]!, admin)
+      featherbase = await renderApp(left[0]!, admin)
       expect(await screen.findByTestId('admin-sidebar', {}, WAIT)).toBeInTheDocument()
     })
     await step('no separate administration control is offered on Tasker', async () => {
+      // Going back to Tasker loads its document: the Admin's page is gone, its bar no longer draws.
+      featherbase.unmount()
       barView = await openAppPage(admin, 'tasker', '/tasker/')
       await switcherButton(barView, WAIT)
       await waitFor(() => expect(sidebar()).not.toBeNull(), WAIT)

@@ -4,7 +4,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { StandInLine } from '../components/StandInLine'
 import { TopBar } from '../components/TopBar'
-import { ApiError } from '../lib/api'
+import { ApiError, getSessionUser } from '../lib/api'
+import { warmFrame } from '../lib/frame-memory'
 import { BarAddressContext, useDocumentAddress } from '../lib/bar-address'
 import { paintSavedTheme } from '../lib/theme'
 import { ThemeChoiceProvider } from '../lib/theme-choice'
@@ -75,6 +76,8 @@ export function mountBar(host: HTMLElement, { leave = (href) => window.location.
       queries: { retry: (failures, error) => !(error instanceof ApiError && error.status < 500) && failures < 2 },
     },
   })
+  // #1385 (slice 5): the frame draws what this tab last showed, at once, and the server's answers replace it.
+  const forgetWarmth = warmFrame(queryClient, getSessionUser()?.row_id)
   const reactRoot = createRoot(root)
   reactRoot.render(
     <StrictMode>
@@ -95,6 +98,7 @@ export function mountBar(host: HTMLElement, { leave = (href) => window.location.
     unmount() {
       document.removeEventListener('DOMContentLoaded', repeatTheme)
       observer?.disconnect()
+      forgetWarmth()
       reactRoot.unmount()
     },
   }

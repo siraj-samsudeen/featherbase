@@ -5,6 +5,10 @@ import { RAIL_ROW, ROW_IDLE, SidebarRailContext } from './SidebarRail'
 import { attachRailTips } from '../lib/sidebar-rail'
 import { SIDEBAR_DRAWER_QUERY, SIDEBAR_SHORTCUT, offerSidebarSlots, useRegisterSidebar, useSidebar } from '../lib/sidebar-collapsed'
 
+
+/** #1385 (slice 5, the owner's choice A): the name the browser's cross-page view transition knows the sidebar by,
+ *  the same on every Featherbase page, so moving between apps it holds still while the page changes. */
+export const SIDEBAR_TRANSITION_NAME = 'featherbase-sidebar'
 /** #1385 (slice 3): the frame drawn for an app, inside `<featherbase-sidebar>`'s
  *  shadow root (bar/sidebar.tsx). The element is the frame's box on the app's
  *  page: it carries the frame's state (`data-collapsed`, `data-open`, inert while
@@ -111,6 +115,8 @@ export function SidebarAside({ testid, user, app, children }: { testid: string; 
         }}
         className={app ? 'sidebar-frame' : `${collapsed ? 'md:w-14' : 'md:w-60'} absolute inset-y-0 left-0 z-30 flex w-64 flex-col bg-canvas transition-transform md:static md:shrink-0 md:translate-x-0 md:bg-transparent md:transition-[width] md:duration-200 md:ease-linear motion-reduce:transition-none ${
           drawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        // #1385 (slice 5): in the Admin the frame itself holds still across pages; in an app, its element does.
+        style={app ? undefined : { viewTransitionName: SIDEBAR_TRANSITION_NAME }}
       >
         <div ref={top} className="shrink-0" data-testid="sidebar-slot-top" />
         <div className={`min-h-0 flex-1 overflow-y-auto${collapsed ? ' md:overflow-x-hidden' : ''}${app ? ' flex flex-col px-2 py-1' : ''}`} data-testid="sidebar-links">

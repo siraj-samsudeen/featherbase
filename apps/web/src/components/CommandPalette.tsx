@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { needsEmail, rowHref, tableHref, type CommandDestinations, type CommandPageDestination } from 'shared'
+import { isSidebarAddress, namesDefaultPiece, needsEmail, rowHref, tableHref, type CommandDestinations, type CommandPageDestination, type SidebarRows } from 'shared'
+import { useAppSidebarRows } from './AppSidebarSections'
 import { PersonLabel, Search, inputClasses, raisedClasses } from '@featherbase/shop-floor'
 import { RAIL_ROW, ROW_IDLE, TableTile } from './SidebarRail'
 import { RecentSub } from './RecentSub'
@@ -45,6 +46,17 @@ export function CommandField({ rail, onOpen }: { rail: boolean; onOpen: () => vo
   )
 }
 
+/** The rows an app's page gives its sidebar, as the app's pages: each on this site, named for the app. */
+function appPagesHere(app: { title: string } | undefined, rows: SidebarRows | undefined): CommandPageDestination[] {
+  if (!app || !rows) return []
+  return rows.sections.flatMap((section) => section.items.flatMap((item) => [item, ...(item.children ?? [])]))
+    .filter((row) => isSidebarAddress(row.address) && !namesDefaultPiece(row.label))
+    .map((row) => {
+      const url = new URL(row.address, window.location.href)
+      return { label: `${app.title} — ${row.label}`, href: url.pathname + url.search + url.hash, kind: 'App page' }
+    })
+}
+
 /** #1253: the command bar (⌘K / Ctrl+K), a wide box in the middle of the
  *  screen while `open`. The field above opens it; so do the shortcut and the
  *  "Last search" tile's prefill event.
@@ -54,7 +66,7 @@ export function CommandField({ rail, onOpen }: { rail: boolean; onOpen: () => vo
  *  router: the Admin's moves within the Admin; an app page's bar router loads
  *  each address in full (bar/mount.tsx). It offers only what the viewer can
  *  open: without the Admin, no records, Tables or Admin commands. */
-export function CommandPalette({ open: barFocused, onOpenChange: setBarFocused }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CommandPalette({ open: barFocused, onOpenChange: setBarFocused, app }: { open: boolean; onOpenChange: (open: boolean) => void; app?: { title: string } }) {
   const signOut = useSignOut()
   const user = getSessionUser()
   // The command bar's theme commands; the bar's own toggle is in TopBar.
@@ -75,7 +87,10 @@ export function CommandPalette({ open: barFocused, onOpenChange: setBarFocused }
     queryFn: () => api.get<CommandDestinations>('/api/command_destinations'),
     enabled: barFocused,
   })
-  const inventory = destinations.isError ? undefined : destinations.data
+  const served = destinations.isError ? undefined : destinations.data
+  // #1385 (slice 5): on an app's page, the rows its app gives the sidebar now are pages of the app too.
+  const here = appPagesHere(app, useAppSidebarRows())
+  const inventory = served && { ...served, pages: [...served.pages, ...here.filter((page) => !served.pages.some((own) => own.href === page.href))] }
   const caps = useCapabilities()
   const canManage = caps?.manage === true
   // #1385: someone who cannot use the Admin is offered no Table and no record.
@@ -236,7 +251,7 @@ export function CommandPalette({ open: barFocused, onOpenChange: setBarFocused }
     recordSearch(search.trim())
     dismissSearch()
     // Runtime apps need a full load.
-    if (page.kind === 'App' || page.kind === 'App tab') window.location.assign(page.href)
+    if (page.kind === 'App' || page.kind === 'App tab' || page.kind === 'App page') window.location.assign(page.href)
     else go(page.href)
   }
 

@@ -23,17 +23,24 @@ describe("an app's entry document", () => {
   // in document order, and an app's first reads went out unwrapped (verifier).
   test("the platform's bar script is a module first in the head, before the app's own scripts", () => {
     const html = composeRuntimeShell('<html><head lang="x"><title>t</title><script type="module" src="/notes/assets/app.js"></script></head><body></body></html>', app)
-    expect(html).toContain('<head lang="x"><script type="module" src="/featherbase/bar.js"></script><title>t</title><script type="module" src="/notes/assets/app.js"></script></head>')
+    expect(html).toContain('<head lang="x"><script type="module" src="/featherbase/bar.js"></script><style data-featherbase-transition>@view-transition{navigation:auto}</style><title>t</title><script type="module" src="/notes/assets/app.js"></script></head>')
   })
 
   test('a document without head or body still gets the script and the host first', () => {
     const html = composeRuntimeShell('<main>bare</main>', app)
-    expect(html).toBe('<script type="module" src="/featherbase/bar.js"></script><featherbase-bar data-app="notes" data-title="Notes"></featherbase-bar><main>bare</main>')
+    expect(html).toBe('<script type="module" src="/featherbase/bar.js"></script><style data-featherbase-transition>@view-transition{navigation:auto}</style><featherbase-bar data-app="notes" data-title="Notes"></featherbase-bar><main>bare</main>')
   })
 
   test('a document with a head but no body gets the host right after the script', () => {
     const html = composeRuntimeShell('<head><title>t</title></head><main>x</main>', app)
-    expect(html).toBe('<head><script type="module" src="/featherbase/bar.js"></script><featherbase-bar data-app="notes" data-title="Notes"></featherbase-bar><title>t</title></head><main>x</main>')
+    expect(html).toBe('<head><script type="module" src="/featherbase/bar.js"></script><style data-featherbase-transition>@view-transition{navigation:auto}</style><featherbase-bar data-app="notes" data-title="Notes"></featherbase-bar><title>t</title></head><main>x</main>')
+  })
+
+  // #1385 (slice 5, the owner's choice A): moving between Featherbase pages (an app, another app, the Admin) is a
+  // cross-page view transition, so the frame holds still while the page changes. Both pages must opt in.
+  test("the app's page opts in to the platform's cross-page view transition", () => {
+    const html = composeRuntimeShell('<html><head></head><body></body></html>', app)
+    expect(html).toContain('<head><script type="module" src="/featherbase/bar.js"></script><style data-featherbase-transition>@view-transition{navigation:auto}</style></head>')
   })
 
   test("the old runtime-shell header is gone", () => {
@@ -66,7 +73,7 @@ describe("an app's entry document", () => {
 
   test('a document without an html tag gets the accent on the bar host only', () => {
     const html = composeRuntimeShell('<main>bare</main>', { ...app, accent: 'green' })
-    expect(html).toBe('<script type="module" src="/featherbase/bar.js"></script><featherbase-bar data-app="notes" data-title="Notes" data-accent="green"></featherbase-bar><main>bare</main>')
+    expect(html).toBe('<script type="module" src="/featherbase/bar.js"></script><style data-featherbase-transition>@view-transition{navigation:auto}</style><featherbase-bar data-app="notes" data-title="Notes" data-accent="green"></featherbase-bar><main>bare</main>')
   })
 
   test('an app with no accent, or the default one, carries no accent', () => {

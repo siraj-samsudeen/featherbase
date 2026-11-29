@@ -8,11 +8,11 @@ import { z } from 'zod'
 import { appPermissionSchema, registerApp, forgetRuntimePackages, listInstalledApps, suspendRuntimeApp, loadInstalledApps, provisionGrants, syncAppJobs, type AppManifest } from './apps'
 import { applyJobPlan, bindAppJobs, jobsDeclaration, planJobChanges, validateAppJobs } from './app-jobs'
 import { tableDefSchema } from './table-engine'
-import { PLATFORM_ROLES, hasPermission } from './permissions'
+import { PLATFORM_ROLES, getRoles, hasPermission } from './permissions'
 import { tableAccessPolicy } from './mandatory-access'
 import { AppError, errorMessage } from './errors'
 import { appOperation, provisionApp, withAppIdentity } from './app-lifecycle'
-import { WHY_DEFAULT_LABEL, WHY_LABEL, APP_ACCENTS, APP_TAB_ICONS, SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, isSidebarAddress, namesDefaultPiece, sidebarSectionsUnder, APP_TAB_LABEL_MAX, APP_TAB_PATH, RESERVED_APP_ROOTS, appHref, appTabLinks, type AppScopeProvider, type AppScopeResolver, type AppProductAuthorizer, type AppOperationDeclaration, type RuntimeActionHandler, type RuntimeReadHandler, type RuntimeJobHandler } from 'shared'
+import { WHY_DEFAULT_LABEL, WHY_LABEL, APP_ACCENTS, APP_TAB_ICONS, SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, isSidebarAddress, namesDefaultPiece, sidebarSectionsUnder, APP_TAB_LABEL_MAX, APP_TAB_PATH, RESERVED_APP_ROOTS, appHref, appTabLinks, type SidebarSection, type AppScopeProvider, type AppScopeResolver, type AppProductAuthorizer, type AppOperationDeclaration, type RuntimeActionHandler, type RuntimeReadHandler, type RuntimeJobHandler } from 'shared'
 import { callerDocuments, callerRoles, executeRuntimeAction, executeRuntimeRead, type DeclaredOperations, linkedTables } from './runtime-actions'
 import { approvalTypesDeclaration, baseTablesDeclaration, baseTablesReader } from './change-proposals'
 import { actionDeclaration, readDeclaration, scopeProviderDeclaration, validateOperationFacts, freezeJson, type DeclaredAppOperation } from './app-access'
@@ -81,6 +81,8 @@ const sidebarDeclaration = z.object({
       icon: z.enum(SIDEBAR_ICONS),
       id: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/).optional(),
       initials: z.boolean().optional(),
+      // #1385 (slice 5): the app's own roles the row is for; the catalog leaves it out for anyone holding none.
+      roles: z.array(z.string().min(1)).min(1).optional(),
       children: z.array(sidebarChild).optional(),
     }).strict()),
   }).strict()).min(1)
@@ -591,6 +593,9 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
     throw new Error(`The app's gate is its read ${manifest.access.gate}, which is not one of the app's reads`)
   const strangers = (manifest.access?.approvers ?? []).filter(role => !(manifest.roles ?? []).includes(role))
   if (strangers.length) throw new Error(`The app's access approvers must be its own roles: ${strangers.join(', ')}`)
+  const sidebarStrangers = (manifest.sidebar?.sections ?? []).flatMap(section => section.items.flatMap(item => item.roles ?? []))
+    .filter(role => !(manifest.roles ?? []).includes(role))
+  if (sidebarStrangers.length) throw new Error(`A sidebar row may be for the app's own roles only: ${[...new Set(sidebarStrangers)].join(', ')}`)
   if (manifest.viewAs && !(manifest.roles ?? []).includes(manifest.viewAs.role))
     throw new Error(`The app's View as role must be one of its own roles: ${manifest.viewAs.role}`)
   if (manifest.people?.describe && !Object.hasOwn(readOperations, manifest.people.describe))
@@ -1166,6 +1171,17 @@ async function areaProblem(area: DeclaredArea): Promise<string | null> {
   return null
 }
 
+/** #1385 (slice 5): the declared rows this person may see: a row for some of the app's roles only to those who
+ *  hold one. The `roles` field stays on the server. */
+async function sidebarFor(user: string, sections: readonly SidebarSection[]): Promise<SidebarSection[]> {
+  const gated = sections.some(section => section.items.some(item => item.roles))
+  const held = gated ? new Set(await getRoles(user)) : new Set<string>()
+  return sections.map(section => ({
+    ...section,
+    items: section.items.filter(item => !item.roles || item.roles.some(role => held.has(role))).map(({ roles: _roles, ...item }) => item),
+  }))
+}
+
 export async function appCatalog(user: string) {
   const installed = await listInstalledApps()
   const result = []
@@ -1186,7 +1202,7 @@ export async function appCatalog(user: string) {
         ...(pkg.manifest.areas && { areas: await realAreas(pkg.name, pkg.manifest.areas) }),
         ...(pkg.manifest.tabs && { tabs: appTabLinks(appHref(pkg.name), pkg.manifest.tabs.items) }),
         // #1385 (slice 4): the app's own sidebar sections, addresses under its root.
-        ...(pkg.manifest.sidebar && { sidebar: sidebarSectionsUnder(appHref(pkg.name), pkg.manifest.sidebar.sections) }),
+        ...(pkg.manifest.sidebar && { sidebar: sidebarSectionsUnder(appHref(pkg.name), await sidebarFor(user, pkg.manifest.sidebar.sections)) }),
       })
   }
   return result
