@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0">
+<title>Access Screens Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a reading column of notes; each mock screen is a fixed-look app frame (sidebar + card) that scrolls sideways on a phone. */
+:root {
+  --bg: #f6f8f9; --surface: #ffffff; --ink: #16242b; --muted: #55676f; --line: #d5dee2;
+  --accent: #0b6e7c; --accent-soft: #dff1f3;
+  /* the mock frames copy the Admin's own look */
+  --app-bg: #f3f4f6; --app-card: #ffffff; --app-ink: #1c2126; --app-muted: #5b6470; --app-line: #e3e5e9; --app-action: #1d4ed8; --app-action-soft: #e6edfd; --app-chip: #eef0f3;
+  --ok: #17663a; --ok-soft: #e1f3e7; --warn: #9a4f07; --warn-soft: #fbeedd; --bad: #a3262c; --bad-soft: #fbe6e6;
+  --display: "Space Grotesk", Inter, system-ui, sans-serif; --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f181c; --surface: #17242a; --ink: #e6eef0; --muted: #9db0b7; --line: #2c3d44; --accent: #5cc5d2; --accent-soft: #143840;
+  --app-bg: #14181d; --app-card: #1d232a; --app-ink: #e7eaee; --app-muted: #9aa4b1; --app-line: #2e3640; --app-action: #8fb0ff; --app-action-soft: #1f2c4a; --app-chip: #262d36;
+  --ok: #7fd29f; --ok-soft: #14331f; --warn: #f0b267; --warn-soft: #3a2a14; --bad: #f09a9e; --bad-soft: #3d1a1c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f181c; --surface: #17242a; --ink: #e6eef0; --muted: #9db0b7; --line: #2c3d44; --accent: #5cc5d2; --accent-soft: #143840;
+  --app-bg: #14181d; --app-card: #1d232a; --app-ink: #e7eaee; --app-muted: #9aa4b1; --app-line: #2e3640; --app-action: #8fb0ff; --app-action-soft: #1f2c4a; --app-chip: #262d36;
+  --ok: #7fd29f; --ok-soft: #14331f; --warn: #f0b267; --warn-soft: #3a2a14; --bad: #f09a9e; --bad-soft: #3d1a1c; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--body); }
+.page { max-width: 1180px; margin: 0 auto; padding-block: 2.5rem 4rem; display: flex; flex-direction: column; gap: 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1 { font: 600 2.1rem/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 1.4rem/1.25 var(--display); margin: 0; padding-top: .5rem; border-top: 2px solid var(--ink); text-wrap: balance; }
+h3 { font: 600 1.05rem/1.3 var(--body); margin: .75rem 0 0; }
+p, ul { margin: 0; max-width: 70ch; } ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: .3rem; }
+.lede { font-size: 1.1rem; color: var(--muted); }
+.cap { font-size: .88rem; color: var(--muted); }
+.note { padding: .9rem 1.1rem; border: 1px solid var(--accent); background: var(--accent-soft); max-width: 74ch; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
+.two figure, figure { margin: 0; display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+figure img { border: 1px solid var(--line); width: 100%; height: auto; }
+.scroll { overflow-x: auto; }
+table.plain { border-collapse: collapse; width: 100%; font-size: .9rem; background: var(--surface); }
+table.plain th, table.plain td { text-align: left; vertical-align: top; padding: .55rem .7rem; border: 1px solid var(--line); }
+table.plain th { font: 600 .75rem var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+
+/* the mock app frame */
+.frame { min-width: 940px; display: grid; grid-template-columns: 190px 1fr; background: var(--app-bg); color: var(--app-ink); border: 1px solid var(--line); border-radius: 10px; font: 13.5px/1.45 var(--body); overflow: hidden; }
+.side { padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+.side b { font-size: 11.5px; font-weight: 500; color: var(--app-muted); padding: 10px 8px 4px; }
+.side span { padding: 6px 8px; border-radius: 7px; }
+.side span.on { background: var(--app-card); font-weight: 500; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+.side .brand { font-weight: 600; font-size: 14px; padding: 4px 8px 8px; }
+.main { background: var(--app-card); margin: 8px 8px 8px 0; border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.main h4 { margin: 0; font: 600 18px/1.3 var(--body); }
+.main .sub { color: var(--app-muted); margin-top: -8px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip { background: var(--app-chip); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; white-space: nowrap; }
+.chip.on { background: var(--app-action); color: var(--app-card); }
+.btn { background: var(--app-chip); border-radius: 7px; padding: 6px 12px; font-weight: 500; white-space: nowrap; }
+.btn.pri { background: var(--app-action); color: var(--app-card); }
+.grow { flex: 1; }
+table.app { border-collapse: collapse; width: 100%; }
+table.app th { text-align: left; font-weight: 500; color: var(--app-muted); font-size: 12px; padding: 7px 10px; border-bottom: 1px solid var(--app-line); }
+table.app td { padding: 8px 10px; border-bottom: 1px solid var(--app-line); vertical-align: top; }
+table.app td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lk { color: var(--app-action); }
+.tag { display: inline-block; border-radius: 5px; padding: 1px 7px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); } .tag.warn { background: var(--warn-soft); color: var(--warn); } .tag.bad { background: var(--bad-soft); color: var(--bad); } .tag.plain { background: var(--app-chip); color: var(--app-ink); }
+.box { border: 1px solid var(--app-line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.box h5 { margin: 0; font: 600 14px var(--body); }
+.box h5 small { font-weight: 400; color: var(--app-muted); margin-left: 6px; }
+.kinds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.kind { border: 1px solid var(--app-line); border-radius: 8px; padding: 8px 10px; }
+.kind b { display: block; } .kind small { color: var(--app-muted); font-size: 12px; }
+.kind.on { border: 2px solid var(--app-action); background: var(--app-action-soft); }
+.field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.field label { color: var(--app-muted); width: 150px; }
+.inp { border: 1px solid var(--app-line); border-radius: 7px; padding: 5px 10px; min-width: 180px; background: var(--app-card); }
+.says { background: var(--app-bg); border-radius: 8px; padding: 10px 12px; }
+ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: none; }
+ol.steps li { display: grid; grid-template-columns: 26px 170px 1fr auto; gap: 10px; align-items: start; border: 1px solid var(--app-line); border-radius: 8px; padding: 9px 12px; }
+ol.steps li i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--ok-soft); color: var(--ok); }
+ol.steps li.skip i { background: var(--app-chip); color: var(--app-muted); }
+ol.steps li small { color: var(--app-muted); display: block; }
+.banner { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 8px 12px; display: flex; gap: 12px; align-items: center; font-weight: 500; }
+.banner span.grow { font-weight: 400; }
+</style>
+
+<div class="page">
+<header style="display:flex;flex-direction:column;gap:.75rem">
+  <h1>Access screens: one place to see, change and test who reads what</h1>
+  <p class="lede">A first mockup for your request. Every name, store and figure is made up. Nothing here is built; this is for you to react to.</p>
+</header>
+
+<section>
+  <h2>What exists today</h2>
+  <p>Three screens already cover part of this. They are separate, and none of them shows the row rule.</p>
+  <div class="two">
+    <figure><img alt="Today's permission grid for one Table: a row per role with read, write, create and delete checkboxes." src="today-permissions.png"><figcaption class="cap"><b>Permissions for one Table.</b> A grid of roles against operations. It says who reaches the Table, nothing about which rows. Reached only from a Table's own menu.</figcaption></figure>
+    <figure><img alt="Today's page 'What Ravi One-Store can see': apps, places, tables read and changed, with reasons." src="today-what-a-person-sees.png"><figcaption class="cap"><b>What a person can see.</b> Already explains roles, places, limits and shares for one person. It does not let you change anything, and does not answer "why does this person see these rows of this Table".</figcaption></figure>
+  </div>
+  <p><b>View as</b> also exists: a tester picks a person and every page shows what that person sees. It is read-only by design and ends after a set time. I take your "use as" and "login as" to mean this feature. Whether it should also be able to <em>change</em> things as that person is my next question to you, after this one.</p>
+  <div class="scroll"><table class="plain">
+    <thead><tr><th>Access mechanism</th><th>Can see it today</th><th>Can change it on a screen today</th></tr></thead>
+    <tbody>
+      <tr><td>Grants (role × Table × operation)</td><td>Yes, per Table</td><td>Yes, per Table</td></tr>
+      <tr><td>Row rule (new)</td><td>Only as raw data at <code>/api/row_rules</code></td><td>No</td></tr>
+      <tr><td>Data Scope (per-person limits)</td><td>On the person's page</td><td>Only as rows in a generic Table</td></tr>
+      <tr><td>Access policy (Tasker, Equipment)</td><td>No</td><td>No; the app sets it</td></tr>
+      <tr><td>Shares</td><td>On the person's page</td><td>From each row</td></tr>
+      <tr><td>Places from the org chart</td><td>On the person's page</td><td>In the org chart</td></tr>
+      <tr><td>"Why does this person see these rows here"</td><td>No</td><td></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Option A (recommended): an Access area with four screens</h2>
+  <p>One sidebar group. Each screen answers one question and links to the others. The existing two screens are kept and folded in.</p>
+
+  <h3>A1. Access › Tables: what protects every Table</h3>
+  <p class="cap">The review list. The filters at the top are the questions an administrator actually has.</p>
+  <div class="scroll"><div class="frame">
+    <div class="side"><div class="brand">Featherbase</div><b>Access</b><span class="on">Tables</span><span>People</span><span>Roles</span><span>Check access</span><span>Access Log</span><b>Data</b><span>All Tables</span><span>New Table</span></div>
+    <div class="main">
+      <h4>Access to Tables</h4><div class="sub">Who reaches each Table, and which of its rows they read.</div>
+      <div class="bar"><span class="chip on">All · 164</span><span class="chip">Everyone reads every row · 10</span><span class="chip">Closed, no rule yet · 1</span><span class="chip">Narrowed · 15</span><span class="grow"></span><span class="inp">Search Tables</span></div>
+      <table class="app">
+        <thead><tr><th>Table</th><th>App</th><th>Who reaches it</th><th>Which rows they read</th><th>Also narrowed by</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="lk">Vendor Visit</td><td>—</td><td>No one yet</td><td><span class="tag bad">Closed · no rule yet</span></td><td></td><td class="lk">Set up</td></tr>
+          <tr><td class="lk">Ticket</td><td>Tickets</td><td>Everyone who signs in</td><td><span class="tag warn">Every row</span></td><td></td><td class="lk">Open</td></tr>
+          <tr><td class="lk">Forecast line (day)</td><td>Forecasting</td><td>Forecasting Member</td><td><span class="tag ok">Their places</span> store, subcategory</td><td></td><td class="lk">Open</td></tr>
+          <tr><td class="lk">Task</td><td>Tasker</td><td>Tasker Member</td><td><span class="tag plain">Every row</span></td><td>App policy: shared, own, or its project</td><td class="lk">Open</td></tr>
+          <tr><td class="lk">Site</td><td>—</td><td>Master Data Editor</td><td><span class="tag plain">Every row</span></td><td>Data Scope: 2 people</td><td class="lk">Open</td></tr>
+          <tr><td class="lk">Sync Run</td><td>—</td><td>—</td><td><span class="tag ok">Administrators only</span></td><td></td><td class="lk">Open</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div></div>
+
+  <h3>A2. One Table's access: everything about it, editable, on one page</h3>
+  <p class="cap">Replaces today's permission grid. Reading top to bottom follows the order the server checks. The sentence under the rule is generated, so you read what you just set in plain words.</p>
+  <div class="scroll"><div class="frame">
+    <div class="side"><div class="brand">Featherbase</div><b>Access</b><span class="on">Tables</span><span>People</span><span>Roles</span><span>Check access</span><span>Access Log</span></div>
+    <div class="main">
+      <div class="bar"><h4>Access to Vendor Visit</h4><span class="grow"></span><span class="btn">Check a person</span><span class="btn pri">Save</span></div>
+      <div class="box"><h5>1 · Who reaches this Table <small>grants</small></h5>
+        <table class="app"><thead><tr><th>Role</th><th>Read</th><th>Change</th><th>Create</th><th>Delete</th></tr></thead>
+        <tbody><tr><td>Store Staff</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr><tr><td>Store Manager</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr><tr><td class="lk">+ Add a role</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+      <div class="box"><h5>2 · Which rows they read <small>row rule</small></h5>
+        <div class="kinds">
+          <div class="kind"><b>Every row</b><small>Whoever reaches it</small></div>
+          <div class="kind on"><b>Their own</b><small>Created by or named in</small></div>
+          <div class="kind"><b>Their places</b><small>From the org chart</small></div>
+          <div class="kind"><b>Through another</b><small>Rows of a row they read</small></div>
+          <div class="kind"><b>Administrators</b><small>No one else</small></div>
+        </div>
+        <div class="field"><label>Also theirs when named in</label><span class="inp">Visited by ✕ &nbsp; Host ✕</span></div>
+        <div class="field"><label>These roles read every row</label><span class="inp">Store Manager ✕</span></div>
+        <div class="says"><b>In words:</b> a person reads the visits they created, or where they are the Visited by or the Host. Store Managers read every visit. System Managers always read every visit.</div>
+      </div>
+      <div class="box"><h5>3 · Further limits <small>shown here, edited where they live</small></h5>
+        <div>Data Scope: none on this Table. &nbsp;·&nbsp; Shares: <span class="lk">2 rows shared with 3 people</span> &nbsp;·&nbsp; App policy: none</div></div>
+      <div class="box"><h5>4 · What this gives, today <small>counted with the rule above, before you save</small></h5>
+        <table class="app"><thead><tr><th>Person</th><th>Reaches it through</th><th>Rows they read</th><th>of 4,310</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="lk">Selvi Store-Manager</td><td>Store Manager</td><td class="n">4,310</td><td>every row</td><td class="lk">View as</td></tr>
+          <tr><td class="lk">Ravi One-Store</td><td>Store Staff</td><td class="n">12</td><td>9 created, 3 named in</td><td class="lk">View as</td></tr>
+          <tr><td class="lk">Kumar Bare-Store</td><td>Store Staff</td><td class="n">0</td><td>none yet</td><td class="lk">View as</td></tr>
+          <tr><td class="lk">Asha Many-Stores</td><td>—</td><td class="n">—</td><td>does not reach this Table</td><td></td></tr>
+        </tbody></table></div>
+    </div>
+  </div></div>
+
+  <h3>A3. Check access: one person, one Table, step by step</h3>
+  <p class="cap">The visual answer to "what really happens". It shows the same steps the server runs, with the number of rows left after each. Reachable from any person, any Table, and from a list while viewing as someone.</p>
+  <div class="scroll"><div class="frame">
+    <div class="side"><div class="brand">Featherbase</div><b>Access</b><span>Tables</span><span>People</span><span>Roles</span><span class="on">Check access</span><span>Access Log</span></div>
+    <div class="main">
+      <h4>Check access</h4>
+      <div class="bar"><span class="inp">Ravi One-Store</span><span>reading</span><span class="inp">Forecast line (day)</span><span class="grow"></span><span class="btn">View as Ravi One-Store</span></div>
+      <ol class="steps">
+        <li><i>✓</i><b>Signed in</b><span>Active account, last signed in today<small>Sign-in methods</small></span><span></span></li>
+        <li><i>✓</i><b>Reaches the Table</b><span>Reads through <span class="lk">Forecasting Member</span>. Cannot change, create or delete.<small>Role given by the org chart: Team Leader, from 01-Jan-2026</small></span><span class="n">500,000 rows</span></li>
+        <li><i>✓</i><b>Row rule: their places</b><span>Store <b>9901</b>, Section <b>Sarees</b> (4 subcategories)<small>Set by the Forecasting app · <span class="lk">change for this instance</span></small></span><span class="n">1,250 rows</span></li>
+        <li class="skip"><i>–</i><b>Data Scope</b><span>No limit set for this person on this Table</span><span class="n">1,250 rows</span></li>
+        <li class="skip"><i>–</i><b>App policy</b><span>None on this Table</span><span class="n">1,250 rows</span></li>
+        <li class="skip"><i>–</i><b>Shared with them</b><span>No rows shared directly</span><span class="n">+ 0 rows</span></li>
+      </ol>
+      <div class="says"><b>Result:</b> Ravi One-Store reads 1,250 of 500,000 rows of Forecast line (day), and cannot change them.</div>
+    </div>
+  </div></div>
+
+  <h3>A4. While viewing as someone</h3>
+  <p class="cap">The bar says who, that it is read-only, and when it ends. Each list says how many rows are shown and links to the step-by-step check, so a tester never has to guess why a row is missing.</p>
+  <div class="scroll"><div class="frame">
+    <div class="side"><div class="brand">Forecasting</div><b>Forecasting</b><span class="on">Forecast lines</span><span>Reviews</span><span>Questions</span></div>
+    <div class="main">
+      <div class="banner"><span>Viewing as Ravi One-Store</span><span class="grow">Read-only · you are Administrator · ends 14:32</span><span class="btn">Switch person</span><span class="btn">Exit</span></div>
+      <div class="bar"><h4>Forecast lines</h4><span class="grow"></span><span class="chip">Showing 1,250 of 500,000 rows · <span class="lk">Why?</span></span></div>
+      <table class="app"><thead><tr><th>Store</th><th>Subcategory</th><th>Date</th><th>Forecast qty</th></tr></thead>
+      <tbody><tr><td>9901</td><td>Silk Sarees</td><td>01-Dec-2026</td><td class="n">42</td></tr><tr><td>9901</td><td>Cotton Sarees</td><td>01-Dec-2026</td><td class="n">65</td></tr><tr><td>9901</td><td>Silk Sarees</td><td>02-Dec-2026</td><td class="n">38</td></tr></tbody></table>
+    </div>
+  </div></div>
+</section>
+
+<section>
+  <h2>Option B: extend the two existing screens only</h2>
+  <p>No new area. The row rule is added as a section on today's permission grid, and the person's page gains a "why" link per Table. There is no list across all Tables and no step-by-step check.</p>
+  <div class="scroll"><div class="frame">
+    <div class="side"><div class="brand">Featherbase</div><b>Data</b><span class="on">All Tables</span><span>New Table</span><span>Import Data</span></div>
+    <div class="main">
+      <div class="bar"><h4>Permissions — Vendor Visit</h4><span class="grow"></span><span class="btn pri">Save</span></div>
+      <table class="app"><thead><tr><th>Role</th><th>Read</th><th>Write</th><th>Create</th><th>Delete</th></tr></thead>
+      <tbody><tr><td>Store Staff</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr><tr><td>Store Manager</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr></tbody></table>
+      <div class="box"><h5>Which rows they read</h5>
+        <div class="field"><label>Rule</label><span class="inp">Their own ▾</span><span class="inp">Visited by ✕ &nbsp; Host ✕</span></div>
+        <div class="field"><label>These roles read every row</label><span class="inp">Store Manager ✕</span></div></div>
+    </div>
+  </div></div>
+</section>
+
+<section>
+  <h2>Comparison and recommendation</h2>
+  <div class="scroll"><table class="plain">
+    <thead><tr><th></th><th>A: Access area, four screens</th><th>B: extend existing screens</th></tr></thead>
+    <tbody>
+      <tr><td><b>See everything in one place</b></td><td>Yes: the Tables list, with filters for the risky cases</td><td>No: one Table at a time</td></tr>
+      <tr><td><b>Edit grants and the row rule</b></td><td>Yes, on one page per Table</td><td>Yes, on one page per Table</td></tr>
+      <tr><td><b>Visualise what really happens</b></td><td>Yes: step by step with row counts, and a live preview before saving</td><td>No</td></tr>
+      <tr><td><b>View as made clear</b></td><td>Yes: bar, row count and "Why?" on every list</td><td>Unchanged</td></tr>
+      <tr><td><b>New server work</b></td><td>One read that returns the steps and counts for a person and a Table; a preview count for an unsaved rule</td><td>None</td></tr>
+      <tr><td><b>Size</b></td><td>Large. I would build it as four pieces, each usable alone: A2, then A1, then A3, then A4.</td><td>Small: one piece</td></tr>
+      <tr><td><b>Risk</b></td><td>Counting rows for many people on a large Table must be bounded (a sample of people, a time limit)</td><td>Low</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><b>Recommendation: A, built in four pieces, starting with A2.</b> A2 alone removes the blocker that a new Table is closed with no screen to open it. B is that same first piece without the rest, so choosing A loses nothing if you stop early.</div>
+</section>
+</div>
+
+</body></html>
