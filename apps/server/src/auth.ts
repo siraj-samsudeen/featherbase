@@ -4,6 +4,7 @@ import { sql, type Sql, type TxSql } from './db'
 import { AppError } from './errors'
 import { getSystemSettings } from './settings'
 import { logActivity } from './audit'
+import { noteAccessToken, noteCaller } from './request-context'
 import { readVariable } from './env'
 import { endConnections, liveConnection } from './agent-connections'
 
@@ -216,6 +217,8 @@ export async function issueSession(userName: string, opts: SessionOptions = {}):
   if (!user || !user.enabled)
     throw new AppError('AuthenticationError', 'User cannot sign in')
   const session = await issueSessionToken(user.row_id as string, opts)
+  // #1468: a sign-in that succeeds names the person in the Request Log.
+  noteCaller({ row_id: user.row_id as string, full_name: user.full_name as string | null })
   await logActivity(user.row_id as string, 'login', {
     full_name: user.full_name as string | null,
     ip_address: opts.ipAddress ?? null,
@@ -392,6 +395,9 @@ async function lookupAccessToken(token: string): Promise<AccessTokenCaller> {
         from service_account where row_id = ${hit.service_account as string}`
   if (!owner || !owner.enabled)
     throw new AppError('AuthenticationError', 'Invalid or expired access token')
+  // #1468: the Request Log says which token a call came with, and whose it is.
+  noteAccessToken(hit.label as string)
+  noteCaller({ row_id: owner.row_id as string, full_name: owner.full_name as string | null })
   return {
     user: {
       row_id: owner.row_id as string,

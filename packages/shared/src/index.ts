@@ -65,3 +65,4 @@ export { WORKED_OUT_LIMITS, workedOutRowSchema, workedOutSchema, type WorkedOut,
 export { ADDRESS_MAX, UNAVAILABLE_PATH, askedAddress, unavailableHref } from './unavailable-address'
 export { needsEmail, personMeta, personMetaShort, personMetaText, type PersonLabel, type PersonMetaPart } from './person-label'
 export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_GLOBAL, SIDEBAR_ROWS_EVENT, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, sidebarAddressUnder, sidebarSectionsUnder, type SidebarChildItem, type SidebarDeclaration, type SidebarIcon, type SidebarItem, type SidebarRows, type SidebarSection } from './app-sidebar'
+export { STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER, STARTED_BY, REQUEST_TRAIL_PATH, type StartedBy, type TrailClick } from './request-trail'
