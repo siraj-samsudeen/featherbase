@@ -14,6 +14,9 @@ import { HowBuilt } from '../shared/HowBuilt'
 import { ACTUALS_DAY_FIELDS, DAY_EXPLANATION_FIELDS, FORECAST_DAY_FIELDS, explanationOf, loadedTo, subDaysFrom,
   type ActualsDayRow, type DayExplanation, type DayExplanationRow, type ForecastDayRow, type SubDays } from '../shared/days'
 import { DayReview, type DayMonth, type ExplainDraft } from '../shared/DayReview'
+import { can } from '../shared/can'
+import { sectionActor } from '../shared/seat'
+import { useMe } from '../shared/useMe'
 import '../shared/forecasting.css'
 
 /** Today in India, YYYY-MM-DD. */
@@ -21,7 +24,7 @@ const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkat
 
 /** A subcategory's month for How it was built: Feather Forecast, what each base adds, and the AOP. */
 interface Built { name: string; fc: number; aop: number; bases: Base[] }
-interface Days { run: RunRow; storeCode: string; store: string; section: string; month: DayMonth & { label: string }; subs: SubDays[]; rowIds: Map<string, string>
+interface Days { run: RunRow; storeCode: string; store: string; section: string; sectionRow?: { id: string; teamLeaderIds: string[] }; month: DayMonth & { label: string }; subs: SubDays[]; rowIds: Map<string, string>
   explanations: DayExplanation[]; salesTo: string | null; built: Built[]
   /** Who the page speaks as: the viewer, or the section's Team Leader today for an administrator's unnamed view. */
   person: string }
@@ -54,7 +57,7 @@ async function loadDays(viewer: Viewer): Promise<Days | null> {
   const m = monthOfRun(run.horizon_from), month = { ...m, index: Number(run.horizon_from.slice(5, 7)) - 1 }
   const upTo = loadedTo(sold, run.horizon_from)
   const asOf = sold.reduce<string | null>((a, r) => (r.actuals_as_of_date && (!a || r.actuals_as_of_date > a) ? r.actuals_as_of_date.slice(0, 10) : a), null)
-  return { run, storeCode, store, section, month, person: speaker(viewer.name, at0?.teamLeaders),
+  return { run, storeCode, store, section, sectionRow: at0 ? { id: at0.id, teamLeaderIds: at0.teamLeaderIds } : undefined, month, person: speaker(viewer.name, at0?.teamLeaders),
     subs: subDaysFrom(lines.map(l => ({ name: l.subcategory_name, category: l.category_name, section })), fc, sold, storeCode, month.days, upTo)
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)),
     rowIds: new Map(lines.map(l => [l.subcategory_name, l.row_id])), explanations: said.map(explanationOf), salesTo: asOf,
@@ -84,6 +87,7 @@ export function DayReviewPage({ viewer, href, monthHref }: {
     history.replaceState(null, '', `?${q}`)
     setTabState(t)
   }
+  const me = useMe()
   const [days, setDays] = useState<Days | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const load = useCallback(() => loadDays(viewer).then(setDays, () => setFailed(true)), [viewer.name, viewer.place])
@@ -94,10 +98,15 @@ export function DayReviewPage({ viewer, href, monthHref }: {
     body={viewer.place.includes(' · ') ? `No official Run for a month that has started is loaded for ${viewer.place}.` : `${viewer.name} looks after ${viewer.place}, not one section. Day Review is the Team Leader's.`} /></Card>
 
   // a later explanation replaces the writer's own earlier one; anyone else's stays, and theirs is added
+  // #1467: a day is explained by the section's own people and its Store Manager, each as themselves (shared/can.ts);
+  // an administrator views the page as the section's Team Leader; anyone else reads
+  const actor = sectionActor(me, days.store, days.sectionRow)
+  const mayExplain = can(actor, 'explain_day', { store: days.store, section: days.sectionRow?.id ?? null, head: null }, 'section')
+  const speaksAs = me && !me.admin && me.names[0] ? me.names[0] : days.person
   const save = async (d: ExplainDraft, replacing?: DayExplanation) => {
-    const mine = replacing && replacing.by === days.person ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
+    const mine = replacing && replacing.by === speaksAs ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
     await saveRow('forecasting.day_explanation', { ...mine, run_id: days.run.run_id, store_code: days.storeCode, section_name: days.section, subcategory_name: d.subcategory,
-      explained_date: `${days.run.horizon_from.slice(0, 7)}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note, explained_by: days.person })
+      explained_date: `${days.run.horizon_from.slice(0, 7)}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note, explained_by: speaksAs })
     await load()
   }
   const byRow = new Map([...days.rowIds].map(([name, id]) => [id, name]))
@@ -117,7 +126,7 @@ export function DayReviewPage({ viewer, href, monthHref }: {
         </div>
         <div className="mt-4">{tab === 'days'
           ? <DayReview section={days.section} subs={days.subs} month={days.month} explanations={days.explanations} rowIdOf={name => days.rowIds.get(name)} onSave={save}
-            monthLink={{ label: days.month.name, href: reviewHref }} initialScope={scope} onScope={setScope} />
+            monthLink={{ label: days.month.name, href: reviewHref }} initialScope={scope} onScope={setScope} canExplain={() => mayExplain} />
           : <HowBuilt fc={fc} adds={addsOf(inView)} month={days.month.name} otherLabel={PARTS.find(p => p.key === 'adj')!.label} onDays={() => setTab('days')}
             title={<>How Feather Forecast reached {inr(fc)} for {scope || days.section}</>}
             facts={<>{days.store} · {days.section} · Forecast {inr(fc)} · {aop ? <>AOP {inr(aop)} <StatusPill tone={aopTone(fc, aop)}>{pc(fc, aop)}</StatusPill></> : 'no AOP'} · {inView.length} {inView.length === 1 ? 'subcategory' : 'subcategories'}</>}

@@ -21,6 +21,8 @@ export interface ChainPageProps {
   person: ChainPerson | null
   /** An administrator's view: it may open any store or person. */
   admin: boolean
+  /** Who is signed in (#1467): the page draws a button only where the rule says they may (shared/can.ts, seat.ts). */
+  me?: SignedIn | null
   /** The page's own Day Review and Needs Your Attention, for a store or a region (#4935): tabs that open them. */
   pagesFor?: (reach: { store: string } | { region: string }) => PageLink[]
 }

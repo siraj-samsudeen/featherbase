@@ -200,7 +200,7 @@
           },
           {
             "row_id": "forecasting.linked_tables",
-            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\"]"
+            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\", \"Department\", \"Department Section\"]"
           }
         ]
       }
@@ -231,7 +231,7 @@
           },
           {
             "row_id": "forecasting.linked_tables",
-            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\"]"
+            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\", \"Department\", \"Department Section\"]"
           }
         ]
       }
@@ -261,7 +261,7 @@
           },
           {
             "row_id": "forecasting.linked_tables",
-            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\"]"
+            "value": "[\"Site\", \"Section\", \"Store Floor\", \"Section Subcategory\", \"Subcategory\", \"Job Assignment\", \"Employee\", \"Merchandise Assignment\", \"Department\", \"Department Section\"]"
           }
         ]
       }

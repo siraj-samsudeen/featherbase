@@ -19,6 +19,10 @@ import { useScope } from '../shared/ScopeSearch'
 import { KINDS } from '../shared/scope'
 import { useChainReview } from '../shared/useChainReview'
 import { nodeWaiting } from '../shared/Proposals'
+import { ChangeForm } from '../shared/ChangeForm'
+import { Questions } from '../shared/Questions'
+import { can } from '../shared/can'
+import { actorOf, lineAt } from '../shared/seat'
 import { HelpTab } from '../shared/Help'
 import { chainHeader, type ChainPageProps } from '../shared/chainPage'
 import type { SortKey, TableRow } from '../shared/MeasureTable'
@@ -38,7 +42,7 @@ const PLURAL: Record<string, string> = { Store: 'Stores', Division: 'Divisions',
 /** What the side pane shows: a child's card (a node one level down) or a subcategory's. */
 type Pane = { kind: 'node'; key: string; title: string; level: string; lines: Line[]; next: Level | null } | { kind: 'line'; l: Line }
 
-export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFor }: ChainPageProps) {
+export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFor, me }: ChainPageProps) {
   const everyLine = useMemo(() => foldSmall(chain.lines, SMALL_UNDER), [chain.lines])
   const byRow = useMemo(() => new Map(everyLine.map(l => [l.rowId, l])), [everyLine])
   // Kerala first; a link to a Tamil Nadu subcategory opens on Tamil Nadu
@@ -53,6 +57,14 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   // the Chief Executive from the org chart (ownerOf): the page never opens without one
   const header = chainHeader(chain, person?.name ?? '', 'Chief Executive')
   const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Chief Executive' })
+  // RB changes any line, final at once, and asks about it (#1467); a button is drawn only where the rule says so
+  const actor = actorOf(me, person)
+  const answer = (l: Line) => <>
+    {can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
+      onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent']} aop
+      title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />}
+    <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? t => void review.actions.ask(l, t) : undefined} />
+  </>
   const [screen, setScreen] = useView(SCREENS)
   const [view, setView] = useState(MANAGER_VIEW)
   const [sort, setSort] = useState<SortKey>('aop')
@@ -150,7 +162,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
       kind={pane.kind === 'line' ? `${pane.l.store} · ${pane.l.category} · Esc to close` : `${pane.level} · Esc to close`}
       title={pane.kind === 'line' ? pane.l.name : pane.title}>
       {pane.kind === 'line'
-        ? <LineCard l={pane.l} storeStep={storeStepOf(everyLine.filter(l => l.store === pane.l.store))} header={header} onHelp={onHelp} />
+        ? <LineCard l={pane.l} storeStep={storeStepOf(everyLine.filter(l => l.store === pane.l.store))} header={header} onHelp={onHelp} answer={answer(pane.l)} />
         : <NodeCard lines={pane.lines} kids={kidsOf(pane.lines, pane.next)} header={header} onHelp={onHelp} inPane
           onKid={k => (k.isNode ? go([...c, pane.key, k.key]) : isFolded(k.item as Line) ? undefined : setPane({ kind: 'line', l: k.item as Line }))} />}
     </DrillPane>)

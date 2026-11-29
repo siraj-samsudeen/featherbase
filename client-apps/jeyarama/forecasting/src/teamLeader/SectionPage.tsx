@@ -7,8 +7,12 @@ import { liveActions, loadSection, loadState, loadStore, type Section, type Sect
 import { SectionSwitcher } from './SectionSwitcher'
 import { storeStepOf } from '../shared/model'
 import { TeamLeaderReview } from './TeamLeaderReview'
-import { readOp } from '../api'
-import type { SignedIn } from '../signedIn'
+import { useMe } from '../shared/useMe'
+import { changeGoes, roleFor, type LineAt } from '../shared/can'
+import { sectionActor } from '../shared/seat'
+
+/** Where the section's lines sit, as the rule reads it: this store, this Section row. */
+const sectionLine = (s: Section): LineAt => ({ store: s.header.store, section: s.org.sections.find(x => x.name === s.header.section)?.id ?? null, head: null })
 
 export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   viewer: Viewer; href: (line: string) => string
@@ -20,13 +24,23 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
 }) {
   const [section, setSection] = useState<Section | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
+  // who is signed in (#1467): the section's own people and its Store Manager answer its lines, each as themselves;
+  // an administrator views the page as its Team Leader; anyone else looks
+  const me = useMe()
   const load = useCallback(async () => {
-    try { setSection(await loadSection(viewer, month)); setFailed(false) } catch { setFailed(true) }
-  }, [viewer.name, viewer.place, viewer.role, month])
+    if (me === undefined) return
+    try {
+      const s = await loadSection(viewer, month)
+      // someone who answers here speaks as themselves, in their own job: their name is what the server checks
+      const role = s && me && !me.admin ? roleFor(me.person, 'change', sectionLine(s), 'section') : null
+      if (s && role && me?.names[0]) {
+        s.header = { ...s.header, person: me.names[0], role }
+        s.state = await loadState(s.run, s.storeCode, me.names[0], s.lines)
+      }
+      setSection(s); setFailed(false)
+    } catch { setFailed(true) }
+  }, [viewer.name, viewer.place, viewer.role, month, me])
   useEffect(() => { setSection(undefined); void load() }, [load])
-  // who is signed in: only the section's Team Leader (or an administrator, viewing as them) answers its lines
-  const [me, setMe] = useState<SignedIn | null>(null)
-  useEffect(() => { readOp<SignedIn>('signed_in').then(setMe, () => setMe(null)) }, [])
   const [store, setStore] = useState<StoreSummary | null>(null)
   useEffect(() => { if (sectionHref) loadStore(viewer.place.split(' · ')[0]).then(setStore, () => setStore(null)) }, [viewer.place, sectionHref])
   const refresh = useCallback(async () => {
@@ -45,12 +59,13 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   const line = hash.get('open') ?? new URLSearchParams(window.location.search).get('line')
   const band = hash.get('open') ? hash.get('band') : null
   const byRow = new Map(section.lines.map(l => [l.rowId, l.name]))
+  // one rule for the buttons, the server's own (shared/can.ts): a section's lines are all in that section
   const at = section.org.sections.find(s => s.name === section.header.section)
-  const answers = !!me && (me.admin || !!at?.teamLeaderIds.some(id => me.employees.includes(id)))
+  const goes = changeGoes(sectionActor(me, section.header.store, at), sectionLine(section), 'section')
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>
       <TeamLeaderReview header={section.header} lines={section.lines} storeStep={storeStepOf(section.lines)} state={section.state}
-        actions={answers ? liveActions(section, viewer.name, () => void refresh()) : undefined} hrefFor={l => href(l.name)}
+        actions={goes ? liveActions(section, me?.admin ? viewer.name : section.header.person, () => void refresh()) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
         switcher={store && sectionHref && storeHref ? <SectionSwitcher store={store.store} current={section.header.section} sections={store.sections}
           href={s => sectionHref(store.store, s)} storeHref={storeHref(store.store)} /> : undefined}
         openLine={line && section.lines.some(l => l.name === line) ? line : null} openBand={band}

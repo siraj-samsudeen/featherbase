@@ -74,6 +74,9 @@ export type { SectionInfo } from './chainData'
 /** A made-up subcategory code (MU-0001 …), one per subcategory name, in the merchandise's order. */
 const CODE = new Map(MERCH.flatMap(([, , , subs]) => subs.map(([name]) => name)).map((name, i) => [name, `MU-${String(i + 1).padStart(4, '0')}`]))
 
+/** A made-up Section row id: the store and the section's name. */
+export const sectionRow = (store: string, section: string) => `${store} · ${section}`
+
 let cache: (Chain & { rows: CopiedRows }) | null = null
 
 /** The made-up chain: its copied rows, every store's lines, the sections with their Team Leaders, the people, and the
@@ -115,13 +118,15 @@ export function madeUpChain(): Chain & { rows: CopiedRows } {
     }
   }
   const copied = rows as unknown as CopiedRows
+  const kerala = STORES.filter(s => s.region === 'Kerala').map(s => s.code)
   // the copies carry no place: each line takes its store's name and its section's floor, as the real loader does from the org chart
   const at = new Map(rows.lines.map(r => [String(r.row_id), r]))
   const lines = linesFrom(copied).map(l => {
     const r = at.get(l.rowId)!
-    return { ...l, storeName: String(r.store_name), section: String(r.section_name), floor: String(r.floor_name ?? ''), floorOrder: Number(r.floor_order ?? 99), region: String(r.region_name ?? l.region) }
+    return { ...l, storeName: String(r.store_name), section: String(r.section_name), floor: String(r.floor_name ?? ''), floorOrder: Number(r.floor_order ?? 99), region: String(r.region_name ?? l.region),
+      // what the rule reads (shared/can.ts): a made-up Section row, and Bina's merchandise at the Kerala stores
+      sectionId: sectionRow(l.store, String(r.section_name)), headId: kerala.includes(l.store) && (l.subdivision === 'Women' || l.subdivision === 'Girls') ? 'made-up-bina' : null }
   })
-  const kerala = STORES.filter(s => s.region === 'Kerala').map(s => s.code)
   const people: ChainPerson[] = [
     { id: 'made-up-selvi', name: 'Selvi', role: 'Store Manager', place: 'Lakeside', places: [{ store: 'LKS', codes: null }] },
     // a category head's merchandise: these subcategory codes at these stores (as a Merchandise Assignment gives them)
@@ -136,7 +141,9 @@ const REASON_SETS = [['stock_arriving'], ['stock_short'], ['display_space', 'cus
 const NOTES = ['New stock of 400 pcs arrives 05-Dec.', 'Supplier is short till mid-December.', 'Moving to the front display from 01-Dec.',
   'Prices drop 10% from 01-Dec.', 'November had a one-day sale that will not repeat.', 'Half the range is not being reordered.']
 
-/** A few changes Team Leaders proposed, waiting with their Store Managers: six at Lakeside, fewer at the others. */
+/** A few changes sent up to the Store Managers, waiting: six at Lakeside, fewer at the others. Most are Team Leaders';
+ *  at Lakeside one is its Floor Manager's (Farid) and one a Department Manager's (Deepa), as anyone under a Store
+ *  Manager sends theirs for approval (#1467). */
 function proposalsFor(lines: Line[], sections: SectionInfo[]): ProposalItem[] {
   const out: ProposalItem[] = []
   for (const st of STORES) {
@@ -153,7 +160,8 @@ function proposalsFor(lines: Line[], sections: SectionInfo[]): ProposalItem[] {
           : { scope: 'month', method: 'set_value', value: Math.round(l.fc * (1 + signed / 100) / 1000) * 1000 }
       const proposed = monthAfter(l.fc, 31, change)
       out.push({
-        id: `CHG-${st.code}-${k + 1}`, line: l.rowId, by: tl, role: 'Team Leader', section: l.section,
+        id: `CHG-${st.code}-${k + 1}`, line: l.rowId, section: l.section,
+        ...(st.code === 'LKS' && k === 1 ? { by: 'Farid', role: 'Floor Manager' } : st.code === 'LKS' && k === 3 ? { by: 'Deepa', role: 'Department Manager' } : { by: tl, role: 'Team Leader' }),
         sentOn: `2026-11-${String(26 - (k % 3)).padStart(2, '0')}`, forecast: l.fc, proposed,
         reasons: kind === 'day' ? ['event_or_festival'] : REASON_SETS[k % REASON_SETS.length],
         note: kind === 'day' ? 'Christmas crowd: last year these three days sold double.' : NOTES[k % NOTES.length], state: 'waiting', change,

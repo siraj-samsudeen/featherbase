@@ -1,0 +1,25 @@
+/* The Changes page's own look (#1467), on Shop Floor's tokens and the review pages' classes (forecasting.css):
+   the feed table (TableLook's cells, fitted to the page's width: words wrap, numbers do not), a question's thread
+   under its change, and the questions put to the viewer. */
+.cg-bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 16px 0 12px; font-size: 12.5px; }
+.cg-table { width: 100%; }
+.cg-table > * > tr > td, .cg-table > * > tr > th { vertical-align: top; white-space: normal; }
+.cg-table > tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
+.cg-table > * > tr > .cg-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cg-table > tbody > tr > .cg-why { min-width: 150px; }
+.cg-table > tbody > tr > td:first-child { min-width: 150px; }
+.cg-table > tbody > tr > .cg-act { width: 1%; white-space: nowrap; }
+.cg-act > div { margin-top: 8px; }
+.cg-name { display: block; font-weight: 600; }
+.cg-sub { display: block; font-size: 12.5px; }
+.cg-when { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cg-reasons { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
+.cg-under > .cg-undercell { padding: 4px 16px 14px 32px; background: var(--color-subtle); }
+.cg-thread { max-width: 720px; }
+.cg-write { margin-top: 8px; max-width: 720px; }
+.cg-forme { margin: 16px 0 4px; padding: 12px 16px 14px; border-radius: 12px; background: var(--color-action-tint); }
+.cg-forme > .fr-sec { margin-top: 0; }
+.cg-forme-item + .cg-forme-item { margin-top: 12px; }
+.cg-forme-line { font-size: 13.5px; margin-bottom: 6px; }
+.cg-forme-line > a { font-weight: 600; }
+.cg-none { padding: 24px; text-align: center; font-size: 13.5px; }

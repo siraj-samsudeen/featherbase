@@ -1,11 +1,11 @@
-// The Forecasting app: one frame (the shared sidebar beside the page) and eight pages, chosen by ?view=. Every page
+// The Forecasting app: one frame (the shared sidebar beside the page) and nine pages, chosen by ?view=. Every page
 // is built on the read-only copies of the warehouse (the Run, its days, sales) and the review Tables, and follows the
 // newest official Run, so no page carries a month picker. Who a page is for comes from the live org chart (signed_in).
 import { UNNAMED_TL, officialRuns } from './teamLeader/live'
 import { createElement, useEffect, useState } from 'react'
 import { useSidebarRows, type SidebarIcon } from '@featherbase/shop-floor/sidebar'
 import { Button, Card, EmptyState, Skeleton } from '@featherbase/shop-floor'
-import { readOp } from './api'
+import { loadMe } from './shared/useMe'
 import { SectionPage } from './teamLeader/SectionPage'
 import { StoreManagerReview } from './storeManager/StoreManagerReview'
 import { CategoryHeadReview } from './categoryHead/CategoryHeadReview'
@@ -21,6 +21,7 @@ import { StorePage } from './teamLeader/StorePage'
 import { ReachDayReviewPage } from './reach/ReachDayReviewPage'
 import { ReachAttentionPage } from './reach/ReachAttentionPage'
 import type { Reach } from './reach/live'
+import { ChangesPage } from './changes/ChangesPage'
 
 const VIEWS = [
   { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'building' as SidebarIcon },
@@ -31,6 +32,8 @@ const VIEWS = [
   { key: 'store-review', label: 'Store Manager Review', group: 'Forecasts', icon: 'store' as SidebarIcon },
   { key: 'category-review', label: 'Category Review', group: 'Forecasts', icon: 'table' as SidebarIcon },
   { key: 'rb-review', label: 'RB Review', group: 'Forecasts', icon: 'chart' as SidebarIcon },
+  // #1467: every change, final or waiting; a row only for the people whose changes are final (signed_in.changes)
+  { key: 'changes', label: 'Changes', group: 'Forecasts', icon: 'list' as SidebarIcon },
 ] as const
 type View = typeof VIEWS[number]['key']
 
@@ -66,9 +69,10 @@ const APPROVALS = { id: 'approvals', label: 'Approvals', icon: 'check' as Sideba
 const approvalsAddress = () => address('store-review', { tab: 'approvals' })
 function Sidebar({ current }: { current: View }) {
   const [decides, setDecides] = useState(false)
-  useEffect(() => { void loadMe().then(me => setDecides(!!me?.decides)) }, [])
+  const [changes, setChanges] = useState(false)
+  useEffect(() => { void loadMe().then(me => { setDecides(!!me?.decides); setChanges(!!me?.changes) }) }, [])
   const where = (key: View) => key === 'attention' || key === 'days' ? address(key, reachInAddress() ? reachParams(reachInAddress()) : sectionInAddress()) : address(key)
-  const items = VIEWS.flatMap(v => [{ id: v.key as string, label: v.label as string, address: where(v.key), icon: v.icon },
+  const items = VIEWS.filter(v => v.key !== 'changes' || changes).flatMap(v => [{ id: v.key as string, label: v.label as string, address: where(v.key), icon: v.icon },
     ...(v.key === 'store-review' && decides ? [{ ...APPROVALS, address: approvalsAddress() }] : [])])
   const onApprovals = current === 'store-review' && new URLSearchParams(window.location.search).get('tab') === 'approvals'
   useSidebarRows({ current: onApprovals && decides ? approvalsAddress() : where(current), sections: [{ id: 'forecasts', title: 'Forecasts', items }] })
@@ -112,9 +116,6 @@ type ChainView = keyof typeof CHAIN_PAGES
 // --made-up-data); an instance with no Run loaded yet (production before the first copy) says so instead of inventing one
 type Loaded = { chain: Chain | 'none'; me: SignedIn | null }
 /** The Run and who is signed in (#1438): the page opens for that person, matched on the org chart by Employee row. */
-let meLoad: Promise<SignedIn | null> | null = null
-/** Who is signed in, or null when that couldn't be told: the page then opens for nobody (fails closed). */
-const loadMe = () => (meLoad ??= readOp<SignedIn>('signed_in').catch(() => { meLoad = null; return null }))
 // one load per month: the newest Run's ('') or the month a link names (?month=YYYY-MM, the Day Review's "Review the month")
 const chainLoads = new Map<string, Promise<Loaded>>()
 const loadChain = (month = '') => {
@@ -142,7 +143,7 @@ function ChainPage({ view }: { view: ChainView }) {
   const owner = ownerOf(view, chain, me, q.get('as'))
   if ('missing' in owner) return <Card><EmptyState title={owner.missing.title} body={owner.missing.body} /></Card>
   const props: ChainPageProps = {
-    chain, person: owner.person, admin: me.admin,
+    chain, person: owner.person, admin: me.admin, me,
     hrefFor: l => address(view, { line: l.rowId, ...(month ? { month } : {}) }),
     openLine: line,
     // the Store Manager's and RB's Day Review and Needs Your Attention, as tabs beside the review's own (#4935)
@@ -179,6 +180,7 @@ export function ForecastingApp() {
       <Sidebar current={view} />
       <main key={moves} className="fc-page" data-testid={`page-${view}`}>
         {CHAIN_PAGES[view as ChainView] ? <ChainPage view={view as ChainView} />
+          : view === 'changes' ? <ChangesPage as={params.get('as')} lineHref={(page, store, line) => address(page, { line, ...(page === 'store-review' ? { store } : {}) })} />
           : view === 'unassigned' ? <UnassignedPage store={params.get('store') ?? ''} href={line => address('unassigned', { line, ...(params.get('store') ? { store: params.get('store')! } : {}) })} />
           : (view === 'days' || view === 'attention') && reach && reachWho ? (view === 'days'
             ? <ReachDayReviewPage key={JSON.stringify(reach)} reach={reach} {...reachWho} at={(params.get('at') ?? '').split('›').filter(Boolean)}
