@@ -1,9 +1,10 @@
-// The managers' pages on the app's tables (#1442): the Team Leaders' changes they see in Approvals, the decisions the
+// The managers' pages on the app's tables (#1442): the changes sent up to the Store Manager that they see in Approvals, the decisions the
 // Store Manager makes on them, and the viewer's own changes and questions. Every write goes through the server, which
 // decides who may move which status (server.ts, CHANGE_MOVES); this file only says what was asked.
 import { listReview, listWhere, saveRow } from '../api'
 import type { Line } from './model'
 import type { Answer, ChangeSpec, Proposal, ProposalItem, Question, ReviewState } from './review'
+import { waitsForApproval } from './can'
 
 /** A forecast_change row as the pages read it. */
 export interface ChangeRow {
@@ -26,7 +27,7 @@ const idOf = (saved: unknown) => {
 }
 
 /** Each change's reasons, by change. A viewer who may not read the sub-table sees the cards without reason chips. */
-async function reasonsOf(ids: string[]): Promise<Map<string, string[]>> {
+export async function reasonsOf(ids: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>()
   for (let i = 0; i < ids.length; i += 200) {
     const rows = await listWhere<{ parent: string; reason_code: string }>('forecasting.forecast_change_reason', ['parent', 'reason_code'], [['parent', 'in', ids.slice(i, i + 200)]])
@@ -36,9 +37,10 @@ async function reasonsOf(ids: string[]): Promise<Map<string, string[]>> {
   return out
 }
 
-/** The Team Leaders' changes on these Runs' lines, as the managers' Approvals show them: waiting (sent), approved
- *  (as sent, or replaced by the Store Manager's own number), or sent back. Withdrawn changes, and changes a Team
- *  Leader replaced with their next one, are gone. */
+/** The changes sent up on these Runs' lines, by anyone under a Store Manager (#1467: a Team Leader, a Floor or
+ *  Department Manager, section staff), as the managers' Approvals show them: waiting (sent), approved (as sent, or
+ *  replaced by the Store Manager's own number), or sent back. Withdrawn changes, and changes their sender replaced
+ *  with their next one, are gone. */
 export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ proposals: ProposalItem[]; rows: Map<string, ChangeRow> }> {
   const rows = await listReview<ChangeRow & { reasons?: { reason_code: string }[] }>('forecasting.forecast_change', CHANGE_FIELDS,
     [['run_id', 'in', runIds], ['change_status', 'in', ['sent', 'approved', 'rejected', 'replaced']]], 'created_at asc', ['reasons'])
@@ -50,7 +52,7 @@ export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ 
     const of = r.replaces_change ? byId.get(r.replaces_change) : undefined
     return r.change_status === 'approved' && of && of.decided_by === r.proposed_by && keyOf(of.run_id, of.store_code, of.subcategory_name) === keyOf(r.run_id, r.store_code, r.subcategory_name)
   }).map(r => [r.replaces_change!, r]))
-  const sent = rows.filter(r => r.proposed_by_role === 'Team Leader' && (r.change_status !== 'replaced' || r.decided_by))
+  const sent = rows.filter(r => waitsForApproval(String(r.proposed_by_role)) && (r.change_status !== 'replaced' || r.decided_by))
   // the scoped read brings each change's reasons; a read without them (the forecast team's own grant) asks for them
   const reasons = sent.every(r => Array.isArray(r.reasons))
     ? new Map(sent.map(r => [r.row_id, r.reasons!.map(x => x.reason_code)])) : await reasonsOf(sent.map(r => r.row_id))
@@ -62,7 +64,7 @@ export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ 
     const change: ChangeSpec = r.change_method === 'percent' ? { scope: 'month', method: 'percent', percent: num(r.change_percent) } : { scope: 'month', method: 'set_value', value: proposed }
     const by = replacement.get(r.row_id)
     const state = r.change_status === 'sent' ? 'waiting' : r.change_status === 'rejected' ? 'sent_back' : 'approved'
-    proposals.push({ id: r.row_id, line: l.rowId, by: r.proposed_by, role: 'Team Leader', section: l.section, sentOn: String(r.created_at ?? '').slice(0, 10),
+    proposals.push({ id: r.row_id, line: l.rowId, by: r.proposed_by, role: String(r.proposed_by_role), section: l.section, sentOn: String(r.created_at ?? '').slice(0, 10),
       forecast, proposed, reasons: reasons.get(r.row_id) ?? [], note: r.explanation, change, state,
       ...(state === 'approved' ? { final: r.change_status === 'replaced' && by ? num(by.changed_value_before_tax) : proposed } : {}),
       ...(state === 'sent_back' ? { backReason: r.decision_note ?? '' } : {}) })
@@ -70,7 +72,7 @@ export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ 
   return { proposals, rows: byId }
 }
 
-interface QuestionRow { row_id: string; run_id: string; store_code: string; subcategory_name: string; question_text: string; created_at: string; answered_by_role: string | null; answer_seen_at: string | null }
+interface QuestionRow { row_id: string; run_id: string; store_code: string; subcategory_name: string; question_text: string; created_at: string; answered_by_role: string | null; answer_seen_at: string | null; about?: string | null }
 interface CommentRow { ref_name: string; content: string; created_at: string }
 const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? html
 
@@ -79,8 +81,10 @@ export async function loadViewerState(runIds: string[], lines: Line[], person: s
   const lineAt = new Map(lines.map(l => [keyOf(l.runId, l.storeCode, l.name), l]))
   const [mine, asked] = await Promise.all([
     listReview<ChangeRow>('forecasting.forecast_change', CHANGE_FIELDS, [['run_id', 'in', runIds], ['proposed_by', '=', person], ['change_status', '=', 'approved']], 'created_at asc'),
-    listReview<QuestionRow>('forecasting.forecast_question', ['run_id', 'store_code', 'subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at'],
-      [['run_id', 'in', runIds], ['asked_by', '=', person]], 'created_at asc'),
+    listReview<QuestionRow>('forecasting.forecast_question', ['run_id', 'store_code', 'subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at', 'about'],
+      [['run_id', 'in', runIds], ['asked_by', '=', person]], 'created_at asc')
+      // a question about a change is put to its maker and shows on the Changes page (#1467), not on the line
+      .then(qs => qs.filter(q => q.about !== 'change')),
   ])
   const own = new Map<string, ChangeRow>(), answers: Record<string, Answer> = {}
   const reasons = await reasonsOf(mine.map(r => r.row_id))

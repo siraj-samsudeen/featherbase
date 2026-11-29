@@ -1941,6 +1941,45 @@
       "fromVersion": "0.16.0",
       "toVersion": "0.16.1",
       "operations": []
+    },
+    {
+      "id": "approval_rules",
+      "fromVersion": "0.16.1",
+      "toVersion": "0.17.0",
+      "operations": [
+        {
+          "kind": "alterColumn",
+          "table": "forecasting.forecast_question",
+          "column": "about",
+          "from": {
+            "choices": "line\nfrom_recent_selling\ndecember_step\nfrom_last_year\nadjustments\nchecks\nother_models"
+          },
+          "to": {
+            "choices": "line\nfrom_recent_selling\ndecember_step\nfrom_last_year\nadjustments\nchecks\nother_models\nchange"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "column": {
+            "column_name": "forecast_change",
+            "label": "Change",
+            "column_type": "Reference",
+            "reference_table": "forecasting.forecast_change",
+            "description": "The change the question is about, when it is about one (About: change)."
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "column": {
+            "column_name": "asked_of",
+            "label": "Asked Of",
+            "column_type": "Data",
+            "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
+          }
+        }
+      ]
     }
   ],
   "tables": [
@@ -2438,7 +2477,7 @@
           "column_name": "about",
           "label": "About",
           "column_type": "Choice",
-          "choices": "line\nfrom_recent_selling\ndecember_step\nfrom_last_year\nadjustments\nchecks\nother_models",
+          "choices": "line\nfrom_recent_selling\ndecember_step\nfrom_last_year\nadjustments\nchecks\nother_models\nchange",
           "description": "The part of the forecast the question is about."
         },
         {
@@ -2488,6 +2527,19 @@
           "column_name": "subcategory_code",
           "label": "Subcategory code",
           "column_type": "Data"
+        },
+        {
+          "column_name": "forecast_change",
+          "label": "Change",
+          "column_type": "Reference",
+          "reference_table": "forecasting.forecast_change",
+          "description": "The change the question is about, when it is about one (About: change)."
+        },
+        {
+          "column_name": "asked_of",
+          "label": "Asked Of",
+          "column_type": "Data",
+          "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
         }
       ],
       "title_column": "question_text"
@@ -2530,6 +2582,12 @@
       "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
+      "can_create": true
+    },
+    {
+      "table": "Comment",
+      "role": "Forecasting Member",
+      "can_read": true,
       "can_create": true
     },
     {
@@ -4145,12 +4203,15 @@
       ],
       "Subcategory": [
         "subcategory",
-        "category"
+        "category",
+        "subdivision",
+        "division"
       ],
       "Job Assignment": [
         "employee",
         "job",
         "site",
+        "floor",
         "section",
         "starts_on",
         "ends_on"
@@ -4163,9 +4224,24 @@
       "Merchandise Assignment": [
         "employee",
         "responsibility",
+        "division",
+        "subdivision",
         "category",
         "subcategory",
         "operating_region",
+        "starts_on",
+        "ends_on"
+      ],
+      "Department": [
+        "store",
+        "manager",
+        "starts_on",
+        "ends_on"
+      ],
+      "Department Section": [
+        "store",
+        "department",
+        "section",
         "starts_on",
         "ends_on"
       ]

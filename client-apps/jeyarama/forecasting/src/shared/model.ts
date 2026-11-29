@@ -20,6 +20,9 @@ export interface Line {
    *  its category. A manager's page builds its levels from these (levels.ts). */
   store: string; storeName: string; region: string; floor: string; floorOrder: number; section: string
   division: string; subdivision: string
+  /** Where the rule finds it (shared/can.ts, #1467): its Section's row and the Employee row of the head whose
+   *  subcategory it is today, from the org chart; absent or null where the org chart gives none. */
+  sectionId?: string | null; headId?: string | null; headRole?: 'Category Head' | 'Subdivision Head' | 'Division Head'
   /** How many subcategories the row stands for: 1, or more for "Smaller subcategories" (foldSmall). */
   n: number
   /** Where it sits in the merchandise hierarchy: "Fashion › Girls › Girls Bottom". */

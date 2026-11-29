@@ -1,4 +1,4 @@
-// Approvals (the managers' prototypes): a proposed change as a card — who sent it, Feather Forecast → the proposal,
+// Approvals (the managers' prototypes; #1467: from anyone under the Store Manager): a proposed change as a card — who sent it, Feather Forecast → the proposal,
 // what it is against last month, last year and AOP, how it was entered (a day range, a %), the reasons and the
 // explanation — and, for the one who decides (the Store Manager), Approve · Edit the number · Send back, with Undo.
 // Anyone else sees it waiting. The row pills say where each subcategory's change stands.
@@ -11,9 +11,10 @@ import { LINE_TABLE } from './ReviewTree'
 const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const signed = (a: number, b: number) => <span className={a >= b ? 'text-positive' : 'text-negative'}>{pc(a, b)}</span>
 
-/** One proposal. `actions` null: the viewer only sees it (it waits for the Store Manager at `store`). */
-export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen }: {
-  p: ProposalItem; line: Line; actions: ProposalActions | null
+/** One proposal. `actions` null: the viewer only sees it (it waits for the Store Manager at `store`). `may`: which
+ *  of the two decisions the viewer may make (shared/can.ts); a button is drawn only for one they may. */
+export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, may = { approve: true, sendBack: true } }: {
+  p: ProposalItem; line: Line; actions: ProposalActions | null; may?: { approve: boolean; sendBack: boolean }
   /** Where its subcategory opens (the card's title is its RecordLink). */
   hrefFor: (l: Line) => string
   /** Show the subcategory as the card's title (off inside the subcategory's own panel). */
@@ -39,9 +40,9 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen }
     <Button variant="primary" onClick={() => { if (!back.trim()) return; actions.sendBack(p, back.trim()); setUi(null) }}>Send back</Button>
     <Button onClick={() => setUi(null)}>Cancel</Button></div>
   else act = <div className="fr-buttons">
-    <Button variant="primary" onClick={stop(() => actions.approve(p))}>Approve</Button>
-    <Button onClick={stop(() => { setEdit((p.proposed / 1e5).toFixed(2)); setUi('edit') })}>Edit the number</Button>
-    <Button onClick={stop(() => { setBack(''); setUi('back') })}>Send back</Button></div>
+    {may.approve && <Button variant="primary" onClick={stop(() => actions.approve(p))}>Approve</Button>}
+    {may.approve && <Button onClick={stop(() => { setEdit((p.proposed / 1e5).toFixed(2)); setUi('edit') })}>Edit the number</Button>}
+    {may.sendBack && <Button onClick={stop(() => { setBack(''); setUi('back') })}>Send back</Button>}</div>
   return (
     <div className="fr-pcard" data-testid="proposal-card" data-state={p.state}>
       {title && <div className="fr-ptitle"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={onOpen ? () => onOpen() : undefined} />
