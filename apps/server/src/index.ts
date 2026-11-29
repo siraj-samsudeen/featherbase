@@ -43,6 +43,7 @@ import { isThumbnable, makeThumbnailDataUrl } from './thumbnails'
 import { streamSearch } from './search'
 import { tableRowCounts } from './table-counts'
 import { commandDestinations } from './command-destinations'
+import { accountFacts } from './account-line'
 import {
   getCollectionAction,
   getRowAction,
@@ -1004,6 +1005,11 @@ app.get('/api/whoami', async (c) => {
     preview: previewLogin() !== null,
   })
 })
+
+// #1473: the line under the person's name at the sidebar's foot: their top job and store, as the app that
+// describes people says it, and the roles everyone holds, which that line leaves out. Its own request, so
+// the shell never waits on the app. A read: while viewing as someone, it is theirs, as whoami is.
+app.get('/api/whoami/account', async (c) => c.json(await accountFacts(c.get('user').row_id)))
 
 // #489: the shared top bar's "Open Admin". A POST, because it mints a
 // one-time hand-off ticket: on an app's address the answer is #488's hand-off
