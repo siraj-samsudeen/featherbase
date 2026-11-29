@@ -11,7 +11,7 @@ export interface RequestNotes {
   id: string
   person?: string
   person_name?: string | null
-  access_token?: string
+  key_label?: string
   ref_table?: string
   ref_row?: string
   operation?: string
@@ -39,7 +39,7 @@ export function noteCaller(caller: { row_id: string; full_name?: string | null }
 /** The access token the request came with, by its label. */
 export function noteAccessToken(label: string): void {
   const notes = request.getStore()
-  if (notes) notes.access_token = label
+  if (notes) notes.key_label = label
 }
 
 /** The Table, and the row when known, the request is about. The first Table

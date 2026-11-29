@@ -98,11 +98,11 @@ describe('request-log', () => {
     let refused!: LogRow
     await step('the Request Log has a record naming the Team Leader, the token "Planning agent", the result "refused" and the message "This note is over the cap"', async () => {
       refused = (await recordsOf(people.leader.user!)).find((r) => r.outcome === 'refused')!
-      expect(refused).toMatchObject({ person: people.leader.user, access_token: 'Planning agent', kind: 'save', ref_table: NOTE, message: REFUSAL })
+      expect(refused).toMatchObject({ person: people.leader.user, key_label: 'Planning agent', kind: 'save', ref_table: NOTE, message: REFUSAL })
     })
     await step("that record says it started from the agent's own call", async () => {
-      const [outer] = await sql`select kind, path, access_token, person from request_log where row_id = ${refused.started_from}`
-      expect(outer).toEqual({ kind: 'mcp', path: '/mcp', access_token: 'Planning agent', person: people.leader.user })
+      const [outer] = await sql`select kind, path, key_label, person from request_log where row_id = ${refused.started_from}`
+      expect(outer).toEqual({ kind: 'mcp', path: '/mcp', key_label: 'Planning agent', person: people.leader.user })
     })
   })
 

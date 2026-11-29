@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import { STARTED_FROM_HEADER } from 'shared'
 import { test } from './pg-test'
 import { sql } from '../src/db'
+import { drainJobs, enqueue, loadJobs } from '../src/jobs'
 import { describeCall, recordJobRun, requestLog, REQUEST_ID_HEADER } from '../src/request-log'
 import { noteAccessToken, noteCaller, noteTarget, requestNotes } from '../src/request-context'
 import { makeTable } from './fixtures'
@@ -67,9 +68,9 @@ describe('the Table and row a call is about', () => {
   test('a collection action is an action, not a save', async ({ admin }) => {
     const table = await makeTable(admin, { name: 'Log Proof 1468', columns: ['title'] })
     await admin.fetch(`${table.url}:no_such_action`, { method: 'POST', body: '{}' })
-    await admin.fetch(`${table.url}:bulk`, { method: 'POST', body: '{}' })
-    const kinds = (await sql`select kind, operation from request_log where ref_table = ${table.name} and method = 'POST' and path like '%:bulk'`)
-    expect(kinds).toEqual([{ kind: 'action', operation: 'bulk' }])
+    await admin.fetch(`${table.url}:bulk-edit`, { method: 'POST', body: '{}' })
+    const kinds = (await sql`select kind, operation from request_log where ref_table = ${table.name} and method = 'POST' and path like '%:bulk-edit'`)
+    expect(kinds).toEqual([{ kind: 'action', operation: 'bulk-edit' }])
   })
 
   test('the first Table named is the call\'s own; a save a rule makes inside it is not', () => {
@@ -89,10 +90,11 @@ function tiny() {
   app.get('/api/nested', (c) => {
     noteTarget('Forecast Line', 'FL-0001')
     noteTarget('Forecast Run', 'FR-0001')
-    noteTarget('Forecast Line', 'FL-0002', 'ignored')
+    noteTarget('Forecast Line', 'FL-0002')
     noteCaller({ row_id: 'psn_made_up_1468' })
     return c.json({ ok: true })
   })
+  app.get('/api/garbled', (c) => c.body('{not json', 502, { 'content-type': 'application/json' }))
   app.get('/api/broken', () => { throw 'not an Error' })
   app.get('/elsewhere', (c) => c.text('page'))
   return app
@@ -105,6 +107,27 @@ describe('recording a call never changes it', () => {
     const answer = await tiny().request('/api/plain')
     expect(await answer.text()).toBe('not here')
     expect(await recordOf('/api/plain')).toEqual([expect.objectContaining({ outcome: 'refused', http_status: 404, message: null, error_type: null })])
+  })
+
+  test('an answer that says it is JSON and is not is recorded as it ended', async ({}) => {
+    expect((await tiny().request('/api/garbled')).status).toBe(502)
+    expect(await recordOf('/api/garbled')).toEqual([expect.objectContaining({ outcome: 'error', http_status: 502, message: null })])
+  })
+
+  test('a job that succeeds and one that declines are recorded as they ended, and the clean-up is a job like any other', async ({}) => {
+    const run = { job: 'made-up-job-1468', method: 'made_up_job_1468', startedAt: new Date(), durationMs: 12 }
+    await recordJobRun({ ...run, outcome: 'success', result: '3 rows' })
+    await recordJobRun({ ...run, outcome: 'refused', result: 'Not on a holiday' })
+    expect(await sql`select outcome, message, started_from, duration_ms from request_log where operation = 'made_up_job_1468' order by outcome`).toEqual([
+      { outcome: 'ok', message: null, started_from: 'made-up-job-1468', duration_ms: 12 },
+      { outcome: 'refused', message: 'Not on a holiday', started_from: 'made-up-job-1468', duration_ms: 12 },
+    ])
+    await sql`update request_log set started_at = now() - interval '31 days' where operation = 'made_up_job_1468' and outcome = 'ok'`
+    await loadJobs()
+    await enqueue('purge_request_log', {}, { maxAttempts: 1, runAt: new Date(Date.now() - 60_000) })
+    await drainJobs()
+    expect(await sql`select result from job_execution where method = 'purge_request_log'`).toEqual([{ result: expect.stringMatching(/^\d+ rows? removed$/) }])
+    expect(await sql`select outcome from request_log where operation = 'made_up_job_1468'`).toEqual([{ outcome: 'refused' }])
   })
 
   test('the first Table and row named are kept, and a caller without a name is still named', async ({}) => {

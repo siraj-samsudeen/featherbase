@@ -157,7 +157,7 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   password_reset: { token: code, user: id },
   // #1468: who made each server call. The names are as they were then; the message is what the caller was told.
   request_log: {
-    person: id, person_name: text, viewing_as: id, viewing_as_name: text, access_token: text, kind: code, outcome: code, ref_table: code,
+    person: id, person_name: text, viewing_as: id, viewing_as_name: text, key_label: text, kind: code, outcome: code, ref_table: code,
     ref_row: on('ref_table'), operation: code, message: text, error_type: code, method: code, path: code, started_from: code, page: code,
   },
   permission: { '*': code },

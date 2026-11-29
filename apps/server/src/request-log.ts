@@ -80,7 +80,7 @@ interface LogRow {
   person_name?: string | null
   viewing_as?: string | null
   viewing_as_name?: string | null
-  access_token?: string | null
+  key_label?: string | null
   kind: Kind
   outcome: Outcome
   ref_table?: string | null
@@ -115,7 +115,7 @@ async function write(row: LogRow): Promise<void> {
       person_name: cut(row.person_name, 140),
       viewing_as: cut(row.viewing_as, 140),
       viewing_as_name: cut(row.viewing_as_name, 140),
-      access_token: cut(row.access_token, 140),
+      key_label: cut(row.key_label, 140),
       kind: row.kind,
       outcome: row.outcome,
       ref_table: cut(row.ref_table, 140),
@@ -172,7 +172,7 @@ export async function requestLog(c: Context, next: Next): Promise<void> {
     person_name: notes.person_name,
     viewing_as: viewing?.person,
     viewing_as_name: viewing?.name,
-    access_token: notes.access_token ?? agentMark()?.token_label,
+    key_label: notes.key_label ?? agentMark()?.token_label,
     // A collection action (an import, a bulk change) is posted to the Table's own address.
     kind: call.kind === 'save' && notes.operation ? 'action' : call.kind,
     outcome: status >= 500 ? 'error' : status >= 400 ? 'refused' : 'ok',
