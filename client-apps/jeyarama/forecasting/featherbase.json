@@ -1163,9 +1163,15 @@
       "operations": []
     },
     {
-      "id": "declared_sidebar",
+      "id": "no_made_up_fallback",
       "fromVersion": "0.15.0",
       "toVersion": "0.15.1",
+      "operations": []
+    },
+    {
+      "id": "declared_sidebar",
+      "fromVersion": "0.15.1",
+      "toVersion": "0.15.2",
       "operations": []
     }
   ],
