@@ -650,8 +650,7 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
             now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
             documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),
             reject(message, fields) {
-              // a refused save says who, on which Table, and why in the server log, so it can be traced afterwards
-              console.warn(JSON.stringify({ event: 'app_save_refused', app: manifest.name, table, person: ctx.user, message }))
+              // #1468: the refusal is traced in the Request Log (who, the Table, the row, this message), not in a log line.
               throw new AppError('ValidationError', message, fields)
             },
           })
