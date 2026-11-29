@@ -30,7 +30,9 @@ export const NARROW_QUERY = '(width < 40rem)'
 /**
  * One list, two shapes: a table on a wide screen and a card per row on a
  * phone, so a phone never scrolls sideways to read a row. Loading, empty and
- * failed are states of the list, never an empty table.
+ * failed are states of the list, never an empty table. A cell may run to
+ * several lines: each keeps the same space above and below (a one-line row
+ * is no taller for it), so a tall row never touches the next.
  */
 export function DataList<Row>({
   caption,
@@ -116,7 +118,7 @@ export function DataList<Row>({
           {rows.map((row) => (
             <tr key={rowKey(row)} data-testid={rowTestId?.(row)} className="group">
               {columns.map((c, i) => {
-                const cls = cellClasses({ first: i === 0, last: i === columns.length - 1, className: cx('text-ink wrap-break-word [&_*]:wrap-break-word', c.align === 'end' && 'text-right tabular-nums', i === 0 && 'text-left font-medium') })
+                const cls = cellClasses({ first: i === 0, last: i === columns.length - 1, className: cx('py-3 text-ink wrap-break-word [&_*]:wrap-break-word', c.align === 'end' && 'text-right tabular-nums', i === 0 && 'text-left font-medium') })
                 // The first cell names its row for screen readers.
                 return i === 0 ? (
                   <th key={c.key} scope="row" className={cls}>

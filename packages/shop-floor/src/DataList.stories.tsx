@@ -128,6 +128,37 @@ export const ManyRows: Story = {
   },
 }
 
+// Made-up Tables and roles: cells that run to two and three lines.
+interface Reach { table: string; roles: string[]; note: string }
+const REACH: Reach[] = [
+  { table: 'Vendor Visit', roles: ['Store Staff'], note: '' },
+  { table: 'Asset', roles: ['Assets Manager', 'Assets Member', 'Assets Technician', 'Assets Accountant'], note: 'App policy: only Assets Member, Assets Technician or Assets Manager' },
+  { table: 'Asset Class', roles: ['Assets Manager', 'Assets Member', 'Assets Technician'], note: 'App policy: only Assets Member, Assets Technician or Assets Manager' },
+  { table: 'Ticket', roles: ['Everyone who signs in'], note: '' },
+]
+const REACH_COLUMNS: DataColumn<Reach>[] = [
+  { key: 'table', header: 'Table', phone: 'title', cell: (r) => r.table },
+  { key: 'roles', header: 'Who reaches it', cell: (r) => r.roles.join(', ') },
+  { key: 'note', header: 'Also narrowed by', cell: (r) => r.note },
+]
+
+/** A cell may run to several lines. Every cell keeps the same space above and below, so a tall row never touches the next. */
+export const RowsOfSeveralLines: Story = {
+  name: 'Rows of several lines',
+  render: () => <div className="max-w-xl"><DataList caption="Who reaches each Table" layout="table" rows={REACH} columns={REACH_COLUMNS} rowKey={(r) => r.table} empty={EMPTY} /></div>,
+  play: async ({ canvasElement }) => {
+    const rows = within(canvasElement).getAllByRole('row').slice(1)
+    const [short, tall] = [rows[0].getBoundingClientRect(), rows[1].getBoundingClientRect()]
+    // a row of several lines is taller than a one-line row, and its words stay 12px clear of its edges
+    await expect(tall.height).toBeGreaterThan(short.height)
+    const words = document.createRange()
+    words.selectNodeContents(within(rows[1]).getAllByRole('cell')[0])
+    const text = words.getBoundingClientRect()
+    await expect(text.top - tall.top).toBeGreaterThanOrEqual(12)
+    await expect(tall.bottom - text.bottom).toBeGreaterThanOrEqual(12)
+  },
+}
+
 export const LongValuesInATable: Story = {
   name: 'Long values in a table',
   render: () => <DataList caption="Long values" layout="table" rows={LONG_ROWS} columns={LONG_COLUMNS} rowKey={lineKey} empty={EMPTY} />,
