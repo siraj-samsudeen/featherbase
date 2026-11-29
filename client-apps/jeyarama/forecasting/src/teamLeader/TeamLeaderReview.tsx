@@ -20,7 +20,7 @@ import '../shared/forecasting.css'
 
 const groupKey = (g: Group) => `group:${g.index}`
 
-export function TeamLeaderReview({ header, lines, storeStep, state, actions, hrefFor, openLine: initialLine, openBand, onOpenLine, switcher }: {
+export function TeamLeaderReview({ header, lines, storeStep, state, actions, final = false, hrefFor, openLine: initialLine, openBand, onOpenLine, switcher }: {
   header: Header
   lines: Line[]
   /** The store's usual December rise, for a group's sentences (a subcategory has its own). */
@@ -29,6 +29,8 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
   /** What the reader may do on a line; none for someone who only looks (not this section's Team Leader): the
    *  figures show, and no answer or question is offered that the server would refuse. */
   actions?: ReviewActions
+  /** The viewer's change is final at once (a Store Manager on a section's page, #1467), not sent for approval. */
+  final?: boolean
   /** Where a subcategory opens on its own (its RecordLink): this screen with it open. */
   hrefFor: (line: Line) => string
   /** A subcategory to open on arrival (a link to it, or a jump from My questions). */
@@ -113,9 +115,10 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
         onHelp={topic => { setTab('help'); setHelp({ at: topic, from: row.key }) }}
         answer={own && (actions ? <>
           <ChangeForm key={`${own.rowId}:${state.answers[own.name]?.status ?? ''}`} l={own} answer={state.answers[own.name]} month={header.month}
-            onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={p => { void actions.propose(own, p); setOpen(null) }} />
+            onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={p => { void actions.propose(own, p); setOpen(null) }}
+            {...(final ? { sendLabel: 'Save my change', doneWords: 'You set', doneTail: '' } : {})} />
           <Questions l={own} questions={state.questions.filter(q => q.line === own.name)} initial={header.person.slice(0, 1)} onAsk={text => void actions.ask(own, text)} />
-        </> : <p className="fr-dim" data-testid="look-only">Only {header.person}, this section's Team Leader, answers its subcategories.</p>)} />
+        </> : <p className="fr-dim" data-testid="look-only">Only this section's own people and its Store Manager answer its subcategories. You can look, and change your own subcategories from your own review.</p>)} />
     )
   }
 
@@ -132,7 +135,8 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
     <div className="fr flex flex-col" data-testid="team-leader-review">
       <PageHeader title={<PlaceTitle store={header.store} section={header.section} rest={header.month.label} />}
         status={`${header.person} · ${header.role} · sales to ${header.cutOff} · before tax`}
-        actions={<>{switcher}<MyQuestions questions={state.questions} lines={lines} hrefFor={hrefFor} onJump={jumpTo} /></>} />
+        actions={<>{switcher}{/* someone who only looks asks nothing here, so has no questions to list (#1467) */}
+          {actions && <MyQuestions questions={state.questions} lines={lines} hrefFor={hrefFor} onJump={jumpTo} />}</>} />
       <div className="mt-4"><SubcategorySearch lines={lines} query={query} onOpen={jumpTo}
         onQuery={q => { setQuery(q); if (q) { setTab('review'); setHelp({ at: null, from: null }) } }} /></div>
       {/* one underlined tab row, Help last (the prototype's; the same on every forecasting page) */}

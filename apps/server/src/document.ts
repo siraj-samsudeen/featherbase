@@ -32,6 +32,7 @@ import { assertRowsWritable } from './system-written'
 import { assertNotView, linkTargetNames, rowsInView } from './views'
 import { scopedWhere } from './query'
 import { agentMark } from './agent-context'
+import { noteTarget } from './request-context'
 import { assertManagedUnchanged, assertNoManagedReference, assertRowNotManaged, holdManagedSet } from './managed-settings'
 import { assertSecurityWriter, isSecurityTable, securityRefusal } from './security-tables'
 import {
@@ -951,8 +952,12 @@ async function saveDocImpl(
   mode: 'upsert' | 'insert' = 'upsert',
   opts: SaveOptions = {},
 ): Promise<RowValues> {
+  // #1468: the Request Log names the Table and row a call saves, refused or not.
+  noteTarget(table, values[ROW_KEY])
   assertRowsWritable(await getMeta(table), mode === 'insert' ? 'created' : 'saved')
-  return writeDoc(table, values, user, mode, opts)
+  const saved = await writeDoc(table, values, user, mode, opts)
+  noteTarget(table, saved[ROW_KEY])
+  return saved
 }
 
 // #432: the trusted path for the server's own writers into a system-written
@@ -1683,6 +1688,7 @@ async function deleteDocImpl(
   opts: { expectUpdatedAt?: string | null },
   revoking = false,
 ): Promise<void> {
+  noteTarget(table, name)
   const meta = await getMeta(table)
   assertRowsWritable(meta, 'deleted')
   await assertSecurityWriter(table, user)

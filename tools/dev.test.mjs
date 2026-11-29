@@ -141,7 +141,7 @@ test('a refused login says how to create it, by platform', () => {
 })
 
 // Real HTTP boundary: readiness must distinguish installation from user access.
-async function readinessServer(t, { catalog = [], pageStatus = 404, active = true } = {}) {
+async function readinessServer(t, { catalog = [], pageStatus = 404, location, active = true } = {}) {
   const requests = []
   const server = createServer((req, res) => {
     requests.push(`${req.method} ${req.url}`)
@@ -151,7 +151,7 @@ async function readinessServer(t, { catalog = [], pageStatus = 404, active = tru
       res.writeHead(401).end('{}')
     } else if (req.url === '/api/apps') res.end(JSON.stringify({ installed: [{ name: 'restricted_app', active }] }))
     else if (req.url === '/api/app_catalog') res.end(JSON.stringify(catalog))
-    else if (req.url === '/restricted_app/') res.writeHead(pageStatus).end('{}')
+    else if (req.url === '/restricted_app/') res.writeHead(pageStatus, location ? { location } : {}).end('{}')
     else res.writeHead(500).end('{}')
   })
   await new Promise((done) => server.listen(0, done))
@@ -176,6 +176,21 @@ test('readiness accepts a catalog-admitted serving page', async (t) => {
   await verify(instance, env)
 })
 
+test('readiness accepts a page that sends a user without access to the not available page', async (t) => {
+  const { instance, env } = await readinessServer(t, { pageStatus: 302, location: '/featherbase/unavailable?address=%2Frestricted_app%2F' })
+  await verify(instance, env)
+})
+
+test('readiness accepts an access request page for a user without access', async (t) => {
+  const { instance, env } = await readinessServer(t, { pageStatus: 403 })
+  await verify(instance, env)
+})
+
+test('readiness refuses a redirect anywhere else for a user without access', async (t) => {
+  const { instance, env } = await readinessServer(t, { pageStatus: 302, location: '/featherbase/login' })
+  await assert.rejects(verify(instance, env), /HTTP 302; expected the not available page/)
+})
+
 test('readiness refuses an inactive installation', async (t) => {
   const { instance, env } = await readinessServer(t, { active: false })
   await assert.rejects(verify(instance, env), /installed but not active/)
@@ -183,10 +198,10 @@ test('readiness refuses an inactive installation', async (t) => {
 
 test('readiness refuses a page exposed outside its access catalog', async (t) => {
   const { instance, env } = await readinessServer(t, { pageStatus: 200 })
-  await assert.rejects(verify(instance, env), /expected 404 for a user without app access/)
+  await assert.rejects(verify(instance, env), /expected the not available page for a user without app access/)
 })
 
 test('readiness refuses a failing page outside its access catalog', async (t) => {
   const { instance, env } = await readinessServer(t, { pageStatus: 500 })
-  await assert.rejects(verify(instance, env), /HTTP 500; expected 404 for a user without app access/)
+  await assert.rejects(verify(instance, env), /HTTP 500; expected the not available page for a user without app access/)
 })

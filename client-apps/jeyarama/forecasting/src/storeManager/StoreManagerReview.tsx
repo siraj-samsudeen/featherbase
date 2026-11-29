@@ -22,6 +22,8 @@ import { HelpTab } from '../shared/Help'
 import { aopText, aopTone } from '../shared/Aop'
 import { REASONS } from '../shared/review'
 import { chainHeader, type ChainPageProps } from '../shared/chainPage'
+import { can, type Action } from '../shared/can'
+import { actorOf, lineAt } from '../shared/seat'
 import type { SortKey } from '../shared/MeasureTable'
 import { boardOrder, focusOpen, fullyAnswered, meterWidth, sectionLine, sectionsOf, storeOf, type SectionSummary } from './sections'
 import '../shared/forecasting.css'
@@ -35,7 +37,7 @@ type Pivot = 'layout' | 'merch'
 const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const toggle = (s: Set<string>, id: string) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }
 
-export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, person, admin, pagesFor }: ChainPageProps) {
+export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, person, admin, pagesFor, me }: ChainPageProps) {
   const STORE = useMemo(() => storeOf(chain, person, admin, new URLSearchParams(window.location.search).get('store')), [chain, person, admin])
   const all = useMemo(() => chain.lines.filter(l => l.store === STORE), [chain.lines, STORE])
   const info = useMemo(() => chain.sections.filter(s => s.store === STORE), [chain.sections, STORE])
@@ -45,6 +47,11 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const manager = person?.places.some(x => x.store === STORE) ? person
     : admin ? chain.people.find(p => p.role === 'Store Manager' && p.places.some(x => x.store === STORE)) : undefined
   const header = chainHeader(chain, manager?.name ?? 'Store Manager', 'Store Manager', STORE)
+  // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the manager's
+  // (an administrator at a store with no Store Manager on the chart sees the page as one would)
+  const actor = actorOf(me, manager) ?? (me?.admin ? { employees: [], jobs: [{ role: 'Store Manager' as const, store: STORE }] } : null)
+  const may = (action: Action, l: Line) => can(actor, action, lineAt(l))
+  const decides = can(actor, 'approve', { store: STORE, section: null, head: null })
   const review = useChainReview(chain.proposals.filter(p => ids.has(p.line)), { chain, person: header.person, role: 'Store Manager' })
   const storeStep = useMemo(() => storeStepOf(all), [all])
   const arriving = openLine ? all.find(l => l.rowId === openLine) : undefined
@@ -99,12 +106,13 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const answer = (l: Line): ReactNode => {
     const p = review.proposalOf(l)
     return <>
-      {p && <><h4>{p.role}'s proposal</h4><ProposalCard p={p} line={l} actions={review.proposalActions} hrefFor={hrefFor} title={false} /></>}
-      {p?.state !== 'waiting' && (
+      {p && <><h4>{p.role}'s proposal</h4><ProposalCard p={p} line={l} actions={may('approve', l) || may('send_back', l) ? review.proposalActions : null}
+        may={{ approve: may('approve', l), sendBack: may('send_back', l) }} hrefFor={hrefFor} title={false} /></>}
+      {p?.state !== 'waiting' && may('change', l) && (
         <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
           onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent', 'days']} aop
           title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />)}
-      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={t => void review.actions.ask(l, t)} />
+      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? t => void review.actions.ask(l, t) : undefined} />
     </>
   }
 
@@ -123,7 +131,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={lv} totalLabel={totalLabel} firstHeading={firstHeading}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={id => setOpenNodes(s => toggle(s, id))}
       open={open} onOpen={setOpen} hrefFor={hrefFor} answer={answer} onHelp={onHelp} flash={flash}
-      linePills={l => review.linePills(l, true)} nodePills={n => nodeWaiting(review.waitingIn(n.lines), true)} nodeSub={nodeSub} valueOnly={valueOnly} />
+      linePills={l => review.linePills(l, decides)} nodePills={n => nodeWaiting(review.waitingIn(n.lines), decides)} nodeSub={nodeSub} valueOnly={valueOnly} />
   )
   const storeTable = <>
     <ReviewToolbar value={view} onChange={setView} toggles={['measure', 'groups', 'shape']} lead={pivotChoice} wrap />
@@ -137,7 +145,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const waiting = mine.filter(p => p.state === 'waiting')
   const ordered = [...waiting, ...mine.filter(p => p.state !== 'waiting')]
   const head = (text: string, i: number, last: boolean, num = true) => <th key={text} className={headCellClasses({ first: i === 0, last, className: num ? 'text-right' : '' })}>{text}</th>
-  const HEADINGS: [string, boolean][] = [['Subcategory', false], ['Section · Team Leader', false], ['Feather Forecast', true], ['Proposed', true], ['Change', true], ['Last month (31-day rate)', true], ['Last year', true], ['AOP', true], ['Reasons', false]]
+  const HEADINGS: [string, boolean][] = [['Subcategory', false], ['Section · Sent by', false], ['Feather Forecast', true], ['Proposed', true], ['Change', true], ['Last month (31-day rate)', true], ['Last year', true], ['AOP', true], ['Reasons', false]]
   const approvalsTable = <>
     <p className="sm-hint">Click a proposal to see its subcategory and decide.</p>
     <div className="fr-scroll">
@@ -149,7 +157,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
             <Fragment key={p.id}>
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
-                <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, true)}</span></td>
+                <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, decides)}</span></td>
                 <td className={c()}>{p.section}<span className="fr-dim"> · {p.by}</span></td>
                 <td className={c(false, false, 'sm-num')}>{inr(p.forecast)}</td>
                 <td className={c(false, false, 'sm-num font-semibold')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>

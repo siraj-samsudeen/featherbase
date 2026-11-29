@@ -78,7 +78,9 @@ function barBundle(): Plugin {
         // this one's synchronous part has (Codex round 5, the verifier's timings).
         res.end(`import RefreshRuntime from '/@react-refresh'
 import { installDeployWait } from '/src/lib/deploy-wait.ts'
+import { installRequestTrail } from '/src/lib/request-trail.ts'
 installDeployWait(window, document)
+installRequestTrail(window, document)
 RefreshRuntime.injectIntoGlobalHook(window)
 window.$RefreshReg$ = () => {}
 window.$RefreshSig$ = () => (type) => type

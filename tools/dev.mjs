@@ -309,6 +309,9 @@ async function waitForAnswer(url, what, seconds = 90) {
   throw new DevError(`${what} did not answer at ${url} within ${seconds}s; see its output above`)
 }
 
+/** Where the server sends an address the user cannot open (packages/shared/src/unavailable-address.ts). */
+const UNAVAILABLE_PATH = '/featherbase/unavailable'
+
 /** --check: apps are active; pages obey the signed-in user's catalog access. */
 export async function verify(instance, env) {
   const api = `http://127.0.0.1:${env.API_PORT}`
@@ -328,9 +331,12 @@ export async function verify(instance, env) {
     if (!installation.active) throw new DevError(`${app.name} is installed but not active`)
     // Installation does not admit Administrator to an app's member-only pages.
     const admitted = catalog.some((entry) => entry.name === app.name)
-    const page = await fetch(`${web}/${app.name}/`, { headers: { authorization: `Bearer ${token}` } })
-    if (admitted ? !page.ok : page.status !== 404)
-      throw new DevError(`${web}/${app.name}/ answered HTTP ${page.status}; expected ${admitted ? 'a serving page' : '404 for a user without app access'}`)
+    // Not followed: a user without access is sent to the shared "not available" page (#1328), which serves;
+    // an app that takes access requests answers 403 with its own page (#955).
+    const page = await fetch(`${web}/${app.name}/`, { headers: { authorization: `Bearer ${token}` }, redirect: 'manual' })
+    const toUnavailable = page.status >= 300 && page.status < 400 && (page.headers.get('location') ?? '').startsWith(UNAVAILABLE_PATH)
+    if (admitted ? !page.ok : !(page.status === 404 || page.status === 403 || toUnavailable))
+      throw new DevError(`${web}/${app.name}/ answered HTTP ${page.status}; expected ${admitted ? 'a serving page' : 'the not available page for a user without app access'}`)
     console.log(admitted
       ? `check: ${app.name} is installed and its page serves`
       : `check: ${app.name} is installed and active; Administrator needs app access to open its page`)

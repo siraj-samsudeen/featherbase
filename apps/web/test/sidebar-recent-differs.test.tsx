@@ -1,10 +1,10 @@
 // #1253 (one-app-chrome, 17-Nov): two Recently Opened rows of one name say
-// what sets them apart; the person's role sits under their name at the foot.
+// what sets them apart; the person's role sits under their name at the foot (#1473: their job and place).
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { tableSlug } from 'shared'
 import { test, expect, renderApp } from './pg-test'
 import { actionForLocation, recordAction } from '../src/lib/recents'
-import { roleLine } from '../src/components/TopBar'
+import { accountLine } from '../src/components/TopBar'
 
 const DT = 'Differs DT'
 const LIST = `/featherbase/admin/table/${tableSlug(DT)}`
@@ -46,11 +46,24 @@ test("the foot says who the person is here, under their name", async ({ admin })
   expect(await screen.findByTestId('session-user-role')).toHaveTextContent('System Manager')
 })
 
-test('roleLine: System Manager for a manager; else the first role and how many more, never the roles everyone holds', () => {
-  expect(roleLine({ roles: ['All'], capabilities: { manage: true } })).toBe('System Manager')
-  expect(roleLine({ roles: ['All', 'Store Manager'], capabilities: { manage: false } })).toBe('Store Manager')
-  expect(roleLine({ roles: ['All', 'Store Manager', 'Ticket Agent', 'Guest'], capabilities: { manage: false } })).toBe('Store Manager · +1 more')
-  expect(roleLine({ roles: ['All'], capabilities: { manage: false } })).toBe('')
+test('accountLine: System Manager for a manager; else the top job and store; else the telling roles and how many more', () => {
+  const as = (roles: string[], manage = false) => ({ roles, capabilities: { manage } })
+  const none = { job: null, everyone_roles: [] }
+  // Before whoami answers there is nothing to say.
+  expect(accountLine(undefined, none)).toBe('')
+  expect(accountLine(as(['All'], true), none)).toBe('System Manager')
+  expect(accountLine(as(['All'], true), undefined, true)).toBe('System Manager')
+  // #1473: the job and its store, as the app that describes people says it, win over any role.
+  expect(accountLine(as(['All', 'Reader'], false), { job: { role: 'Store Manager', site: { table: 'Store', id: 'S-1', name: 'ATK' } }, everyone_roles: [] })).toBe('Store Manager · ATK')
+  expect(accountLine(as(['All'], false), { job: { role: 'Team Leader' }, everyone_roles: [] })).toBe('Team Leader')
+  // With no job: the roles, leaving out All, Guest and the roles everyone holds here.
+  expect(accountLine(as(['All', 'Store Manager'], false), none)).toBe('Store Manager')
+  expect(accountLine(as(['All', 'Store Manager', 'Ticket Agent', 'Guest'], false), none)).toBe('Store Manager · +1 more')
+  expect(accountLine(as(['All', 'Reader', 'Ticket Agent'], false), { job: null, everyone_roles: ['Reader'] })).toBe('Ticket Agent')
+  expect(accountLine(as(['All', 'Reader'], false), { job: null, everyone_roles: ['Reader'] })).toBe('')
+  // While the app's answer is on its way the line stays empty rather than jumping; if it fails, the roles.
+  expect(accountLine(as(['All', 'Store Manager'], false), undefined, true)).toBe('')
+  expect(accountLine(as(['All', 'Store Manager'], false), undefined)).toBe('Store Manager')
 })
 
 test("in the rail, the Recently Opened menu says a shared name's filters after it", async ({ admin }) => {

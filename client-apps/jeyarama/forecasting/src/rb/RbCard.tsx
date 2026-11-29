@@ -2,6 +2,7 @@
 // what the card says", RB 28-Nov). It sums the subcategories under where you stand: the one explanation table (#1420's
 // BuildUp), the checks, the other models and the plan, and what drives the gaps to last year and to AOP, each driver
 // a link one level down. A subcategory's card is the Team Leader's (BuildUp, Checks, OtherModels with the plan).
+import type { ReactNode } from 'react'
 import { BuildUp, Checks, OtherModels } from '../shared/ExplainPanel'
 import { combine, count, inr, storeStepOf, times, type Group, type HelpTopic, type Line } from '../shared/model'
 import type { Header } from '../shared/review'
@@ -66,11 +67,14 @@ export function NodeCard({ lines, kids, header, onHelp, onKid, inPane = false, n
 }
 
 /** A subcategory's card in the side pane, one column: how it was built, the checks, the other models and the plan. */
-export function LineCard({ l, storeStep, header, onHelp }: { l: Line; storeStep: number; header: Header; onHelp: (t: HelpTopic) => void }) {
+export function LineCard({ l, storeStep, header, onHelp, answer }: { l: Line; storeStep: number; header: Header; onHelp: (t: HelpTopic) => void
+  /** Under the other models: the viewer's own change and questions, where the rule lets them (#1467). */
+  answer?: ReactNode }) {
   return (
     <div className="rb-card rb-card-pane" data-testid="rb-line-card">
       <BuildUp l={l} month={header.month} storeStep={storeStep} onHelp={onHelp} />
       <Checks l={l} month={header.month} storeStep={storeStep} />
       <OtherModels l={l} aop month={header.month} />
+      {answer}
     </div>)
 }

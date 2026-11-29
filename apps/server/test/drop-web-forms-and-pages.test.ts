@@ -5,7 +5,7 @@ import { test } from './pg-test'
 import { sql } from '../src/db'
 import { grantRole } from './fixtures'
 
-const MIGRATION = new URL('../migrations/0188_drop_web_form_and_web_page.sql', import.meta.url)
+const MIGRATION = new URL('../migrations/0189_drop_web_form_and_web_page.sql', import.meta.url)
 const TABLES = ['Web Form', 'Web Page']
 
 const storageLeft = async () => (await sql<{ form: string | null; page: string | null }[]>`
