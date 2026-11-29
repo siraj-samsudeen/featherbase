@@ -16,6 +16,8 @@ export interface TableAccess {
   table: string
   label: string
   kind: TableMeta['kind']
+  /** The module the Table sits in, for the page's way back. */
+  module: string | null
   /** Its rows live on an outside source. */
   connected: boolean
   app: { name: string; title: string } | null
@@ -39,6 +41,8 @@ export interface TableAccess {
   limits: {
     /** People and service accounts whose Data Scope narrows this Table's rows. */
     data_scope_people: number
+    /** The Tables whose Data Scopes those are: this one, and those its rows name. */
+    data_scope_tables: string[]
     shared_rows: number
     shared_people: number
     /** The mandatory access policy: the roles it admits, and the labels of its shared mark and of the row it follows. */
@@ -71,7 +75,7 @@ async function limitsOf(meta: TableMeta): Promise<TableAccess['limits']> {
   // narrow this Table (its own rows, and the Reference columns its scope declaration counts)
   const scoped = await sql`select distinct allow_table from data_scope where allow_table is not null`
   const scope = tableScope(meta, new Map(scoped.map((row) => [String(row.allow_table), new Set<string>()])))
-  const dimensions = scope ? [...(scope.own ? [meta.name] : []), ...scope.refs.map((ref) => ref.table)] : []
+  const dimensions = scope ? [...new Set([...(scope.own ? [meta.name] : []), ...scope.refs.map((ref) => ref.table)])] : []
   const [scopes] = dimensions.length
     ? await sql`select count(distinct coalesce(person, service_account))::int as people from data_scope where allow_table in ${sql(dimensions)}`
     : [{ people: 0 }]
@@ -80,7 +84,7 @@ async function limitsOf(meta: TableMeta): Promise<TableAccess['limits']> {
   const label = (name: string | undefined) => (name ? meta.columns.find((c) => c.column_name === name)?.label ?? name : null)
   const policy = meta.access_policy
   return {
-    data_scope_people: Number(scopes!.people), shared_rows: Number(shares!.rows), shared_people: Number(shares!.people),
+    data_scope_people: Number(scopes!.people), data_scope_tables: dimensions, shared_rows: Number(shares!.rows), shared_people: Number(shares!.people),
     policy: policy ? { roles: [...policy.roles], shared: label(policy.shared_column), follows: label(policy.inherit_column) } : null,
   }
 }
@@ -101,7 +105,7 @@ export async function tableAccess(name: string): Promise<TableAccess> {
   const appRule = kinds.length && meta.owner_app ? appRowRule(meta.owner_app, meta.name) : null
   const rule = kinds.length ? await declaredRule(meta) : null
   return {
-    table: meta.name, label: meta.label ?? meta.name, kind: meta.kind, connected: Boolean(meta.data_source),
+    table: meta.name, label: meta.label ?? meta.name, kind: meta.kind, module: meta.module ?? null, connected: Boolean(meta.data_source),
     app: app ? { name: String(app.name), title: String(app.title ?? app.name) } : null,
     follows: holders.map((table) => ({ table, label: labels.get(table)! })),
     rule, from: kinds.length && meta.row_rule != null ? 'instance' : rule ? 'app' : 'none', app_rule: appRule, kinds,

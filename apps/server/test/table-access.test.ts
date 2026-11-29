@@ -48,7 +48,7 @@ describe('#1466 what one Table\'s Access page reads', () => {
       person_columns: [{ name: 'host', label: 'Host' }],
       // not `follows`: a row cannot be read through its own Table
       through_columns: [{ name: 'host', label: 'Host', table: 'Person', table_label: 'Person' }, { name: 'vendor', label: 'Vendor', table: VENDOR.name, table_label: VENDOR.name }],
-      limits: { data_scope_people: 0, shared_rows: 0, shared_people: 0, policy: null },
+      module: 'Core', limits: { data_scope_people: 0, data_scope_tables: [], shared_rows: 0, shared_people: 0, policy: null },
     })
     // a date is no place: its text differs between SQL and code
     // nor is a person: no kind of place is read from a column that links to Person
@@ -135,9 +135,10 @@ describe('#1466 what one Table\'s Access page reads', () => {
       await admin.post('/api/save_row', { table: 'Share', row: { share_table: VISIT.name, share_name, person, read: true } })
     await admin.post('/api/save_row', { table: 'Share', row: { share_table: VENDOR.name, share_name: 'v1', person: asha.user, read: true } })
     const read = await admin.get<TableAccess>(access(VISIT))
-    expect(read.limits).toEqual({ data_scope_people: 2, shared_rows: 2, shared_people: 2, policy: null })
+    // the Tables whose Data Scopes narrow it: its own, and the vendor its rows name
+    expect(read.limits).toEqual({ data_scope_people: 2, data_scope_tables: [VISIT.name, VENDOR.name], shared_rows: 2, shared_people: 2, policy: null })
     expect(JSON.stringify(read)).not.toContain(asha.user)
-    expect((await admin.get<TableAccess>(access(VENDOR))).limits).toEqual({ data_scope_people: 1, shared_rows: 1, shared_people: 1, policy: null })
+    expect((await admin.get<TableAccess>(access(VENDOR))).limits).toEqual({ data_scope_people: 1, data_scope_tables: [VENDOR.name], shared_rows: 1, shared_people: 1, policy: null })
   })
 
   test('an access policy is said in words: its roles, its shared mark and the row it follows', async ({ admin }) => {
