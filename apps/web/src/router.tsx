@@ -32,10 +32,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { userSettingsQuery } from './components/FormArrangement'
 import { ListView } from './components/ListView'
 import { FormView } from './components/FormView'
-import { metaQuery, useMeta, type TableMeta } from './lib/meta'
+import { metaQuery, tableLabel, useMeta, type TableMeta } from './lib/meta'
 import { ReportView } from './components/ReportView'
 import { ScriptReportView } from './components/ScriptReportView'
-import { PermissionManager } from './components/PermissionManager'
 import { TableNaming } from './components/TableNaming'
 import { ActionPreview } from './components/ActionPreview'
 import { DashboardView } from './components/DashboardView'
@@ -54,6 +53,7 @@ import { LeaversWhoCanSignIn } from './pages/LeaversWhoCanSignIn'
 import { LinkMotherDuckAccounts } from './pages/LinkMotherDuckAccounts'
 import { InstanceHealth } from './pages/InstanceHealth'
 import { Apps } from './pages/Apps'
+import { TableAccessPage } from './pages/TableAccess'
 import { GlossaryPage } from './pages/Glossary'
 import { FirstRunSetup, WelcomeSetup } from './pages/FirstRunSetup'
 import { KanbanView } from './components/KanbanView'
@@ -1069,19 +1069,20 @@ function ActionPreviewPage() {
   )
 }
 
-// SET-003: role & permission manager for a Table (static first segment).
-const permissionsRoute = createRoute({
+// #1466: one Table's access on one page: its grants, its row rule and the further limits on its rows (static
+// first segment). It took the place of the permission grid (SET-003).
+const accessRoute = createRoute({
   getParentRoute: () => adminRoute,
-  path: 'table/$table/permissions',
+  path: 'table/$table/access',
   ...tableAddress,
-  component: tablePage(PermissionsPage),
+  component: tablePage(AccessPage),
 })
 
-function PermissionsPage() {
-  const { table } = useTableAddress()
+function AccessPage() {
+  const { table, tableMeta } = useTableAddress()
   return (
     <div data-testid="table-page">
-      <PermissionManager key={table} table={table} />
+      <TableAccessPage key={table} table={table} label={tableLabel(table, tableMeta)} />
     </div>
   )
 }
@@ -1217,5 +1218,5 @@ export const routeTree = rootRoute.addChildren([
   portalDocRoute,
   accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, accessExplanationRoute]),
   printRoute,
-  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, permissionsRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
+  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, accessRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
 ])

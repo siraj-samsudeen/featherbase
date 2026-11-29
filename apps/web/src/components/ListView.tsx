@@ -838,14 +838,14 @@ export function ListView({
                   Naming
                 </Link>
               )}
-              {/* #1021: a view takes no grants; its base's apply. */}
+              {/* #1466: who reaches the Table and which rows they read. #1021: a view takes no grants; its base's apply. */}
               {!isView(meta.data) && <Link
-                to="/featherbase/admin/table/$table/permissions"
+                to="/featherbase/admin/table/$table/access"
                 params={{ table }}
                 className={menuItemClasses()}
-                data-testid="open-permissions"
+                data-testid="open-access"
               >
-                Permissions
+                Access
               </Link>}
               {/* DEL-J1/DEL-R1 (docs/specs/0003-table-deletion.md): the
                   affordance is generic and metadata-gated — never rendered
