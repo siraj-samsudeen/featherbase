@@ -84,7 +84,9 @@ type Revertable = { migrations: { id: string }[]; tables?: { name: string; decid
  *  role's two columns back on its list, and no setup runs or access decisions. It comes off before all the others. */
 export const RUN_TABLES = ['dash.setup_run', 'dash.access_decision']
 export function revertRolesInFeatherbase(manifest: Revertable) {
-  // #1458's 0.13.50 (the top jobs and regional readers reach their own region) changes no Table and comes off first.
+  // 0.13.51 (a person's jobs listed highest first) changes no Table and comes off first.
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'jobs_highest_first', fromVersion: '0.13.50', operations: [] })
+  // #1458's 0.13.50 (the top jobs and regional readers reach their own region) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'top_jobs_own_region', fromVersion: '0.13.49', operations: [] })
   // #1385's 0.13.49 (the sidebar's rows declared for the shared sidebar) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'declared_sidebar', fromVersion: '0.13.48', operations: [] })
