@@ -41,6 +41,20 @@ export const NothingChosen: Story = {
   },
 }
 
+/** Reached by keyboard, a card draws the ring a Select draws: 1.5px, on its edge. */
+export const FocusRing: Story = {
+  name: 'Focus ring',
+  play: async ({ canvasElement }) => {
+    await userEvent.tab()
+    const card = within(canvasElement).getByRole('button', { name: 'Every row' })
+    await expect(card).toHaveFocus()
+    // 1.5px, which a screen of one pixel per point draws as 1px: never the 2px ring it had
+    await expect(['1px', '1.5px']).toContain(getComputedStyle(card).outlineWidth)
+    await expect(getComputedStyle(card).outlineStyle).toBe('solid')
+    await expect(getComputedStyle(card).outlineOffset).toBe('0px')
+  },
+}
+
 export const OneChosen: Story = {
   render: () => <Reaches initial="places" />,
   play: async ({ canvasElement }) => {
@@ -54,6 +68,10 @@ export const ShownNotOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('button', { name: 'Their own' })).toHaveAttribute('aria-pressed', 'true')
-    for (const card of canvas.getAllByRole('button')) await expect(card).toBeDisabled()
+    for (const card of canvas.getAllByRole('button')) {
+      await expect(card).toBeDisabled()
+      // faded as a disabled Button is, the chosen card included
+      await expect(getComputedStyle(card).opacity).toBe('0.5')
+    }
   },
 }
