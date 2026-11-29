@@ -1,3 +1,4 @@
+import { ActingMarksContext, useActingMarks } from './ActAs'
 import { useFitToWindow } from '../lib/fit-to-window'
 import { ModuleCrumb } from './ModuleCrumb'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -442,6 +443,8 @@ export function ListView({
   }, [knownTotal, start])
 
   const rows = list.isError ? [] : list.data?.data ?? []
+  // #1469: asked only when the list shows who created or changed a row.
+  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => c.column_name === 'created_by' || c.column_name === 'updated_by'), list.dataUpdatedAt)
   // #1340: what the app describing this Table says about the rows shown: its columns after the Table's own, and its
   // Record actions. Nothing when no app describes it, or not to this viewer.
   const listFacts = useListFacts(table, rows.map((r) => String(r.row_id)), Boolean(meta.data) && !list.isPending)
@@ -1372,6 +1375,7 @@ export function ListView({
             </tr>
           </thead>
           <RowDensityContext.Provider value={compact ? 'compact' : 'comfortable'}>
+          <ActingMarksContext.Provider value={actingMarks}>
           <tbody data-testid="list-rows">
             {rows.map((row) => (
               <ListRow
@@ -1411,6 +1415,7 @@ export function ListView({
               </tr>
             )}
           </tbody>
+          </ActingMarksContext.Provider>
           </RowDensityContext.Provider>
         </table>
         </LinkCellFilter.Provider>

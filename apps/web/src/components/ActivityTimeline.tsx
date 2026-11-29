@@ -5,10 +5,11 @@ import { cardClasses, fmtInstant } from '@featherbase/shop-floor'
 import { activityQuery, AuthorInitials, type VersionRow } from './Comments'
 import { useChangeFormat } from '../lib/change-format'
 import { AgentMark } from './AgentMark'
+import { ActingBy, type ActingMark } from './ActAs'
 
 type Entry =
   | { kind: 'comment'; at: string; who: string; whoName?: string; content: string }
-  | { kind: 'version'; at: string; who: string; whoName?: string; changes: [string, unknown, unknown][]; created?: boolean; importRun?: string; resolution?: NonNullable<VersionRow['data']>['resolution']; retirement?: NonNullable<VersionRow['data']>['retirement']; agent?: string }
+  | { kind: 'version'; at: string; who: string; whoName?: string; changes: [string, unknown, unknown][]; created?: boolean; importRun?: string; resolution?: NonNullable<VersionRow['data']>['resolution']; retirement?: NonNullable<VersionRow['data']>['retirement']; agent?: string; acting?: ActingMark; undo?: boolean }
 
 // UI-019: activity timeline interleaving comments and versions (edits with
 // their column diff) chronologically. Workflow actions join here once WF
@@ -42,6 +43,8 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
         resolution: v.data?.resolution,
         retirement: v.data?.retirement,
         agent: v.data?.agent?.token_label,
+        acting: v.data?.acting,
+        undo: Boolean(v.data?.undo),
       })
     }
     return out.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
@@ -53,6 +56,8 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
   const columnType = format.type
   const fmt = format.value
   const createdVia = activity.data?.versions.find(isBareCreation)?.data?.agent?.token_label
+  // #1469: a row made by a tester acting as its creator says so on its creation line.
+  const createdActing = activity.data?.versions.find(isBareCreation)?.data?.acting
   const shown = latest ? entries.slice(-latest).reverse() : entries
   // The creation line is the oldest event: a glance shows it only while there is room.
   const showCreated = Boolean(activity.data?.created?.created_at) && (!latest || entries.length < latest)
@@ -61,7 +66,8 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
     <li className="flex gap-2 text-sm" data-testid="activity-created">
       <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-ink-subtle" />
       <div className="min-w-0 flex-1 text-xs text-ink-muted">
-        <span className="font-medium text-ink"><ActorName id={String(activity.data.created.created_by)} name={activity.data.created.author_name} /></span>{' '}
+        <span className="font-medium text-ink"><ActorName id={String(activity.data.created.created_by)} name={activity.data.created.author_name} /></span>
+        <ActingBy mark={createdActing} beside={String(activity.data.created.created_by)} />{' '}
         created this<AgentMark label={createdVia} /> ·{' '}
         <span className="whitespace-nowrap" data-testid="activity-created-time">{fmtInstant(activity.data.created.created_at)}</span>
       </div>
@@ -90,8 +96,9 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
             />}
             <div className="min-w-0 flex-1">
               <div className="text-xs text-ink-muted">
-                <span className="font-medium text-ink" data-testid={e.kind === 'comment' ? 'comment-author' : undefined}><ActorName id={e.who} name={e.whoName} /></span>{' '}
-                {e.kind === 'comment' ? 'commented' : e.retirement ? (e.retirement.action === 'retired' ? 'retired this' : 'reactivated this') : e.resolution ? (e.resolution.decision === 'keep' ? 'kept their correction' : 'adopted the import value') : e.importRun ? 'imported' : e.created ? 'created' : 'edited'}
+                <span className="font-medium text-ink" data-testid={e.kind === 'comment' ? 'comment-author' : undefined}><ActorName id={e.who} name={e.whoName} /></span>
+                {e.kind === 'version' && <ActingBy mark={e.acting} beside={e.who} />}{' '}
+                {e.kind === 'comment' ? 'commented' : e.undo ? 'undid what was changed while acting' : e.retirement ? (e.retirement.action === 'retired' ? 'retired this' : 'reactivated this') : e.resolution ? (e.resolution.decision === 'keep' ? 'kept their correction' : 'adopted the import value') : e.importRun ? 'imported' : e.created ? 'created' : 'edited'}
                 {e.kind === 'version' && <AgentMark label={e.agent} />} ·{' '}
                 <span className="whitespace-nowrap" data-testid="activity-time">{fmtInstant(e.at)}</span>
               </div>
@@ -106,7 +113,7 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
                   {e.importRun && <li className="break-all">Import: {e.importRun}</li>}
                   {e.resolution && <li className="break-words">{columnLabel(e.resolution.field)}: {e.resolution.decision === 'keep' ? `kept the current value instead of ${fmt(e.resolution.field, e.resolution.incoming)}` : 'accepted the source; future imports can update this field'}</li>}
                   {e.retirement?.reason && <li className="whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="activity-retired-reason">Reason: {e.retirement.reason}</li>}
-                  {e.changes.length === 0 && !e.importRun && !e.resolution && !e.retirement && <li>row updated</li>}
+                  {e.changes.length === 0 && !e.importRun && !e.resolution && !e.retirement && <li>{e.undo ? 'row put back' : 'row updated'}</li>}
                   {e.changes.map(([column, from, to], j) => (
                     <li key={j} className="[overflow-wrap:anywhere]">
                       <span className="font-medium text-ink">{columnLabel(column)}</span>:{' '}

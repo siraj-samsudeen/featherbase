@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, getSessionUser } from '../lib/api'
 import { setViewedPerson, viewedPerson } from '../lib/viewing-as'
+import { ActSessionChanges, ExitActAs, actSessionQuery, countOf, namesOf } from './ActAs'
 import { Card, EmptyState, Eye, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, useTopLayer } from '@featherbase/shop-floor'
 
 export interface ViewAsPerson {
@@ -23,7 +24,16 @@ export interface ViewAsPerson {
 }
 export interface ViewAsState {
   may: boolean
-  viewing?: (ViewAsPerson & { expires_at: string }) | null
+  /** #1469: what the one button offers this person: acting as someone, or only viewing as them. */
+  mode?: 'act' | 'view'
+  viewing?: (ViewAsPerson & {
+    expires_at: string
+    /** #1469: acting: what the tester changes is saved as this person's. With who the tester is, the session and how many rows it has changed. */
+    acting?: boolean
+    tester_name?: string
+    session?: string
+    changes?: number
+  }) | null
   recent?: ViewAsPerson[]
   frequent?: ViewAsPerson[]
   minutes?: number
@@ -33,6 +43,11 @@ export interface ViewAsState {
 
 /** On the document's root while viewing, for an app's own page to hide what would change something. */
 export const VIEWING_AS_ATTRIBUTE = 'data-featherbase-viewing-as'
+/** #1469: on the document's root while acting instead: an app's page keeps what the person could change. */
+export const ACTING_AS_ATTRIBUTE = 'data-featherbase-acting-as'
+
+/** #1469: the one button's words: "Act as" for someone who may act, "View as" for someone who may only view. */
+export const wordFor = (state: Pick<ViewAsState, 'mode'>) => (state.mode === 'act' ? 'Act as' : 'View as')
 
 /** Whether this person may view as someone, whom they view now, and their Recent and Frequently used. */
 export function useViewAs() {
@@ -90,25 +105,25 @@ async function changeView(path: string, body: unknown, onError: (message: string
 }
 
 /** One person: their record (a link when the tester may open it, #1227) and the button that views as them. */
-function PersonRow({ person, onPick }: { person: ViewAsPerson; onPick: (person: ViewAsPerson) => void }) {
+function PersonRow({ person, onPick, word }: { person: ViewAsPerson; onPick: (person: ViewAsPerson) => void; word: string }) {
   return (
     <div className="flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-action-tint" data-testid="view-as-person">
       {/* In a picker the row's action wins: the name views as this person, it does not open their record. */}
       <button type="button" onClick={() => onPick(person)} data-testid="view-as-pick-name" className="min-w-0 flex-1 truncate text-left text-sm">
         <RecordLink table="Person" rowId={person.person} name={person.name} detail={identityLine(person)} layout="two-lines" canOpen={false} />
       </button>
-      <button type="button" onClick={() => onPick(person)} aria-label={`View as ${person.name}`} data-testid="view-as-pick"
-        className={buttonClasses({ variant: 'secondary', className: 'shrink-0 px-2 text-xs max-sm:min-h-11' })}>View as</button>
+      <button type="button" onClick={() => onPick(person)} aria-label={`${word} ${person.name}`} data-testid="view-as-pick"
+        className={buttonClasses({ variant: 'secondary', className: 'shrink-0 px-2 text-xs max-sm:min-h-11' })}>{word}</button>
     </div>
   )
 }
 
-function Section({ title, icon, people, onPick, testid }: { title: string; icon: ReactNode; people: ViewAsPerson[]; onPick: (p: ViewAsPerson) => void; testid: string }) {
+function Section({ title, icon, people, onPick, testid, word }: { title: string; icon: ReactNode; people: ViewAsPerson[]; onPick: (p: ViewAsPerson) => void; testid: string; word: string }) {
   if (!people.length) return null
   return (
     <div data-testid={testid}>
       <h3 className="flex items-center gap-1.5 px-2 pb-0.5 pt-2 text-xs font-medium text-ink-subtle">{icon}{title}</h3>
-      {people.map((person) => <PersonRow key={person.person} person={person} onPick={onPick} />)}
+      {people.map((person) => <PersonRow key={person.person} person={person} onPick={onPick} word={word} />)}
     </div>
   )
 }
@@ -131,15 +146,18 @@ export function ViewAsPicker({ state, autoFocus = false }: {
     queryFn: () => api.get<ViewAsPerson[]>(`/api/view_as/people?q=${encodeURIComponent(query)}`),
     enabled: query.length >= 2,
   })
-  const pick = (person: ViewAsPerson) => void changeView('/api/view_as/start', { person: person.person }, setError, person)
+  // #1469: from inside a session, the picker is Switch: the server moves an acting session on only when told so.
+  const pick = (person: ViewAsPerson) => void changeView('/api/view_as/start', { person: person.person, ...(state.viewing ? { switch: true } : {}) }, setError, person)
   const viewing = state.viewing?.person
+  const word = wordFor(state)
+  const acts = state.mode === 'act'
   const cap = 5
   const recent = (state.recent ?? []).filter((p) => p.person !== viewing).slice(0, cap)
   // Like Featherbase's sidebar, someone can be both recent and frequent.
   const frequent = (state.frequent ?? []).filter((p) => p.person !== viewing).slice(0, cap)
   return (
     <div className="flex flex-col gap-1" data-testid="view-as-picker">
-      <label htmlFor={inputId} className="sr-only">Find a person to view as</label>
+      <label htmlFor={inputId} className="sr-only">Find a person to {word.toLowerCase()}</label>
       <div className="relative">
         <Search aria-hidden size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-subtle" />
         <input
@@ -160,20 +178,22 @@ export function ViewAsPicker({ state, autoFocus = false }: {
           found.isPending ? <p className="px-2 py-2 text-xs text-ink-subtle">Looking…</p>
             : found.data && found.data.length > 0 ? (
               <div data-testid="view-as-results">
-                {found.data.map((person) => <PersonRow key={person.person} person={person} onPick={pick} />)}
+                {found.data.map((person) => <PersonRow key={person.person} person={person} onPick={pick} word={word} />)}
               </div>
             ) : <p className="px-2 py-2 text-xs text-ink-subtle" data-testid="view-as-none">No one found. Try a name, an employee code, or a job and a store, like “Team Leader Lakeside”.</p>
         ) : (
           <>
-            <Section title="Recent" icon={<History aria-hidden size={12} />} people={recent} onPick={pick} testid="view-as-recent" />
-            <Section title="Frequently used" icon={<Clock aria-hidden size={12} />} people={frequent} onPick={pick} testid="view-as-frequent" />
+            <Section title="Recent" icon={<History aria-hidden size={12} />} people={recent} onPick={pick} testid="view-as-recent" word={word} />
+            <Section title="Frequently used" icon={<Clock aria-hidden size={12} />} people={frequent} onPick={pick} testid="view-as-frequent" word={word} />
             {!recent.length && !frequent.length && (
-              <p className="px-2 py-2 text-xs text-ink-subtle">You haven’t viewed as anyone yet. Search by name, employee code, or job and store.</p>
+              <p className="px-2 py-2 text-xs text-ink-subtle">You haven’t {acts ? 'acted' : 'viewed'} as anyone yet. Search by name, employee code, or job and store.</p>
             )}
           </>
         )}
       </div>
-      <p className="mt-1 border-t border-border px-2 pt-2 text-xs text-ink-subtle">For looking only: you see what they see. Ends after {state.minutes ?? 60} minutes.</p>
+      <p className="mt-1 border-t border-border px-2 pt-2 text-xs text-ink-subtle" data-testid="view-as-terms">
+        {acts ? 'What you change is saved as theirs, and marked with your name.' : 'For looking only: you see what they see.'} Ends after {state.minutes ?? 60} minutes.
+      </p>
     </div>
   )
 }
@@ -209,12 +229,15 @@ export function ViewAsBanner() {
   const wrapper = useRef<HTMLDivElement>(null)
   useDismiss(switching, () => setSwitching(false), wrapper)
   const viewing = data?.may ? data.viewing : null
-  // The page is marked while viewing, so an app's own page hides what would change something.
+  const acting = Boolean(viewing?.acting)
+  const [panel, setPanel] = useState<'changes' | 'exit' | null>(null)
+  // The page is marked while viewing, so an app's own page hides what would change something;
+  // while acting (#1469) it is marked as that instead, and the app keeps what the person could change.
   useEffect(() => {
     const root = document.documentElement
-    if (viewing) root.setAttribute(VIEWING_AS_ATTRIBUTE, '')
-    else root.removeAttribute(VIEWING_AS_ATTRIBUTE)
-  }, [viewing])
+    root.toggleAttribute(VIEWING_AS_ATTRIBUTE, Boolean(viewing) && !acting)
+    root.toggleAttribute(ACTING_AS_ATTRIBUTE, acting)
+  }, [viewing, acting])
   // When its time is up the server reads as the tester again: reload, so nothing on the page mixes the two.
   const endsAt = viewing?.expires_at
   useEffect(() => {
@@ -224,19 +247,27 @@ export function ViewAsBanner() {
   }, [endsAt])
   if (!data || !viewing) return null
   const line = identityLine(viewing)
+  const made = viewing.changes ?? 0
+  const exit = () => void changeView('/api/view_as/exit', {}, setError, null)
   return (
     <div ref={wrapper} role="status" data-testid="view-as-banner" className="relative z-30 shrink-0 bg-ink px-3 py-1.5 text-surface">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Eye aria-hidden size={16} className="shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
-          Viewing as <strong data-testid="view-as-name"><RecordLink table="Person" rowId={viewing.person} name={viewing.name} canOpen={Boolean(data.person_link)} className="text-surface" /></strong>
+          {acting ? 'Acting as' : 'Viewing as'} <strong data-testid="view-as-name"><RecordLink table="Person" rowId={viewing.person} name={viewing.name} canOpen={Boolean(data.person_link)} className="text-surface" /></strong>
           {line && <span className="opacity-80"> · {line}</span>}
-          <span className="ml-2 inline-block rounded-full bg-caution px-2 py-0.5 align-middle text-xs font-semibold uppercase tracking-wide text-surface">For viewing only</span>
+          {acting
+            ? <span className="ml-2 opacity-90" data-testid="acting-terms">What you change is saved as theirs · you are {viewing.tester_name}</span>
+            : <span className="ml-2 inline-block rounded-full bg-caution px-2 py-0.5 align-middle text-xs font-semibold uppercase tracking-wide text-surface">For viewing only</span>}
         </p>
         <div className="flex shrink-0 items-center gap-2">
+          {acting && viewing.session && (
+            <button type="button" onClick={() => setPanel(panel === 'changes' ? null : 'changes')} aria-expanded={panel === 'changes'} data-testid="acting-changes"
+              className="rounded-control px-2 py-1 text-sm underline-offset-2 hover:underline max-sm:min-h-11">{countOf(made)}</button>
+          )}
           <button type="button" onClick={() => setSwitching((s) => !s)} aria-expanded={switching} data-testid="view-as-switch"
-            className="rounded-control border border-surface/40 px-3 py-1 text-sm font-medium hover:bg-surface/10 max-sm:min-h-11">Switch</button>
-          <button type="button" onClick={() => void changeView('/api/view_as/exit', {}, setError, null)} data-testid="view-as-exit"
+            className="rounded-control border border-surface/40 px-3 py-1 text-sm font-medium hover:bg-surface/10 max-sm:min-h-11">{acting ? 'Switch person' : 'Switch'}</button>
+          <button type="button" onClick={() => (acting && made > 0 ? setPanel('exit') : exit())} data-testid="view-as-exit"
             className="rounded-control bg-surface px-3 py-1 text-sm font-semibold text-ink hover:opacity-90 max-sm:min-h-11">Exit</button>
         </div>
       </div>
@@ -246,8 +277,23 @@ export function ViewAsBanner() {
           <ViewAsPicker state={data} autoFocus />
         </div>
       )}
+      {panel === 'changes' && viewing.session && (
+        <div className={raisedClasses('absolute right-2 top-full z-40 mt-1 w-[min(34rem,calc(100vw-1rem))] p-3 text-ink')} data-testid="acting-changes-panel">
+          <ActSessionChanges session={viewing.session} />
+        </div>
+      )}
+      {panel === 'exit' && viewing.session && createPortal(
+        <ActSessionExit session={viewing.session} changes={made} onExit={exit} onClose={() => setPanel(null)} />,
+        document.body,
+      )}
     </div>
   )
+}
+
+/** The Exit question, once the session's people are known. */
+function ActSessionExit({ session, changes, onExit, onClose }: { session: string; changes: number; onExit: () => void; onClose: () => void }) {
+  const found = useQuery(actSessionQuery(session))
+  return <ExitActAs session={session} changes={changes} people={namesOf(found.data?.people ?? [])} onExit={onExit} onClose={onClose} />
 }
 
 /**
@@ -269,6 +315,7 @@ export function ViewAsButton({ compact, place = 'bar' }: {
   const dropdown = useRef<HTMLDivElement>(null)
   useTopLayer(open === 'dropdown', dropdown, button, place === 'bar' ? 'below-end' : 'below-start')
   const may = Boolean(data?.may)
+  const word = data ? wordFor(data) : 'View as'
   useEffect(() => {
     if (!may) return
     const onKey = (e: KeyboardEvent) => {
@@ -282,15 +329,15 @@ export function ViewAsButton({ compact, place = 'bar' }: {
     <div className="relative" ref={open === 'dropdown' ? panel : undefined}>
       {/* While viewing, the banner's Switch and Exit take its place; Ctrl+Shift+K still opens the picker. */}
       {!data.viewing && <button ref={button} type="button" onClick={() => setOpen(open === 'dropdown' ? null : 'dropdown')} aria-expanded={open === 'dropdown'} data-testid="view-as-button"
-        aria-label={place === 'bar' && !compact ? undefined : 'View as someone'}
-        title="View as someone (Ctrl+Shift+K)"
+        aria-label={place === 'bar' && !compact ? undefined : `${word} someone`}
+        title={`${word} someone (Ctrl+Shift+K)`}
         className={place === 'bar'
           ? buttonClasses({ variant: 'secondary', className: compact ? 'size-control px-0' : 'gap-1.5' })
           : iconButtonClasses(place === 'rail' ? 'size-10 text-ink-muted hover:bg-border/50 hover:text-ink' : 'size-8 text-ink-muted hover:bg-border/50 hover:text-ink')}>
-        <UserRoundSearch aria-hidden size={place === 'rail' ? 18 : 16} />{place === 'bar' && !compact && <span>View as</span>}
+        <UserRoundSearch aria-hidden size={place === 'rail' ? 18 : 16} />{place === 'bar' && !compact && <span>{word}</span>}
       </button>}
       {open === 'dropdown' && (
-        <div ref={dropdown} className={raisedClasses(`absolute ${place === 'bar' ? 'right-0' : 'left-0'} top-full z-40 mt-1 w-[min(26rem,calc(100vw-1rem))] p-2`)} role="dialog" aria-label="View as" data-testid="view-as-dropdown">
+        <div ref={dropdown} className={raisedClasses(`absolute ${place === 'bar' ? 'right-0' : 'left-0'} top-full z-40 mt-1 w-[min(26rem,calc(100vw-1rem))] p-2`)} role="dialog" aria-label={word} data-testid="view-as-dropdown">
           <ViewAsPicker state={data} autoFocus />
         </div>
       )}
@@ -298,8 +345,8 @@ export function ViewAsButton({ compact, place = 'bar' }: {
           this fixed window to its own width instead of the middle of the page. */}
       {open === 'window' && createPortal(
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-scrim/40 px-2 pt-[12vh]" data-testid="view-as-palette">
-          <div ref={panel} role="dialog" aria-modal="true" aria-label="View as" className={cardClasses('w-[min(36rem,100%)] p-3')}>
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><UserRoundSearch aria-hidden size={16} />View as someone</h2>
+          <div ref={panel} role="dialog" aria-modal="true" aria-label={word} className={cardClasses('w-[min(36rem,100%)] p-3')}>
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><UserRoundSearch aria-hidden size={16} />{word} someone</h2>
             <ViewAsPicker state={data} autoFocus />
           </div>
         </div>,

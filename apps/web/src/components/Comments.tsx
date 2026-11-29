@@ -1,3 +1,4 @@
+import type { ActingMark } from './ActAs'
 import { useMemo, useRef, useState } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isOpaqueId, usePrincipalName } from '../lib/people'
@@ -27,6 +28,9 @@ export interface VersionRow {
     retirement?: { action: 'retired' | 'reactivated'; reason?: string }
     // #1083 (D8): made by an agent through /mcp, with this access token.
     agent?: { token_id: string; token_label: string }
+    // #1469: made by a tester acting as the person; and the entry an Undo of such a session left.
+    acting?: ActingMark
+    undo?: { session: string; by: string; restored: boolean }
   } | null
 }
 
