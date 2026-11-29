@@ -48,7 +48,8 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
     : admin ? chain.people.find(p => p.role === 'Store Manager' && p.places.some(x => x.store === STORE)) : undefined
   const header = chainHeader(chain, manager?.name ?? 'Store Manager', 'Store Manager', STORE)
   // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the manager's
-  const actor = actorOf(me, manager)
+  // (an administrator at a store with no Store Manager on the chart sees the page as one would)
+  const actor = actorOf(me, manager) ?? (me?.admin ? { employees: [], jobs: [{ role: 'Store Manager' as const, store: STORE }] } : null)
   const may = (action: Action, l: Line) => can(actor, action, lineAt(l))
   const decides = can(actor, 'approve', { store: STORE, section: null, head: null })
   const review = useChainReview(chain.proposals.filter(p => ids.has(p.line)), { chain, person: header.person, role: 'Store Manager' })

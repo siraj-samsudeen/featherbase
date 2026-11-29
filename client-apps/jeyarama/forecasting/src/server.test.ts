@@ -291,7 +291,12 @@ describe('a change on the managers\' pages (#1442)', () => {
       // nobody answers for them, and they change nothing else
       await expect(call('forecasting.forecast_question', 'u_tara', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
       await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Omar', question_text: 'Other words' }, asked)).rejects.toThrow(/nothing more/)
-      await expect(call('forecasting.forecast_question', 'u_sam', { question_status: 'answered', answered_by: 'Sam' }, asked)).rejects.toThrow(/cannot act as Priya/)
+      await expect(call('forecasting.forecast_question', 'u_sam', { question_status: 'answered', answered_by: 'Sam' }, asked)).rejects.toThrow(/cannot act as Omar/)
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Tara' }, asked)).rejects.toThrow(/nothing more/)
+      // the asker cannot answer their own question, and still marks the answer seen once it is there
+      await expect(call('forecasting.forecast_question', 'u_priya', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
+      const answered = { ...asked, question_status: 'answered', answered_by: 'Omar', answered_at: '2026-11-29T10:00:00.000Z' }
+      await expect(call('forecasting.forecast_question', 'u_priya', { answer_seen_at: '2026-11-29T11:00:00.000Z' }, answered)).resolves.toMatchObject({ answer_seen_at: '2026-11-29T11:00:00.000Z', answered_by: 'Omar' })
     }))
   })
 

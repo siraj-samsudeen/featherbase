@@ -83,7 +83,8 @@ async function reviewer(ctx: Context, named: unknown, line: Row, action: Action,
   const store = String(line.store_short_code)
   const byStore = roleFor(live, action, { store, section: null, head: null }, page)
   if (byStore) return who(byStore)
-  const { at, sectionName } = await whereIs(ctx, line, row)
+  // an org chart that can't be read places no line: nobody acts on it from a section or as its head
+  const { at, sectionName } = await whereIs(ctx, line, row).catch((): never => ctx.reject('The org chart cannot be read just now, so the forecast cannot be changed; try again shortly'))
   const role = roleFor(live, action, at, page)
   if (!role) {
     const covers = rolesOn(live, at)
@@ -263,11 +264,12 @@ async function prepareQuestion(ctx: Context) {
   }
   // the line's code is stamped afresh from the Run (a question asked before 0.14.0 had none)
   const line = await lineOf(ctx)
-  // the person a change's question was put to answers it, as themselves
-  if (old?.about === 'change' && old.asked_of && String(row.answered_by ?? '') === String(old.asked_of) && String(old.asked_by) !== String(old.asked_of)) {
+  // the person a change's question was put to answers it, as themselves (a save that moves who answered or the status)
+  const answering = unchanged(ctx, []).some(k => k === 'answered_by' || k === 'question_status')
+  if (answering && old?.about === 'change' && old.asked_of && String(old.asked_by) !== String(old.asked_of)) {
     await reviewer(ctx, old.asked_of, line, 'ask', { row: old })
     const moved = unchanged(ctx, ['question_status', 'answered_by', 'answered_at', 'subcategory_code'])
-    if (moved.length || row.question_status !== 'answered') ctx.reject('Answering a question marks it answered, by you, and nothing more')
+    if (moved.length || row.question_status !== 'answered' || String(row.answered_by ?? '') !== String(old.asked_of)) ctx.reject('Answering a question marks it answered, by you, and nothing more')
     row.answered_at = new Date().toISOString()
     return
   }
