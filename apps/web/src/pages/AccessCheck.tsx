@@ -104,7 +104,7 @@ function StepLine({ step, check }: { step: Step; check: AccessCheck }) {
 function Result({ check }: { check: AccessCheck }) {
   const person = <AdminRecordLink table="Person" rowId={check.person.id} name={check.person.name} />
   const table = <TableLink table={check.table.name} label={check.table.label} />
-  const of = check.total === null ? 'the rows' : `the ${rowsWord(check.total)}`
+  const of = check.total ? `the ${rowsWord(check.total)}` : 'the rows'
   const shared = check.shared ? ` ${rowsWord(check.shared)} shared with them ${check.shared === 1 ? 'opens' : 'open'} by ${check.shared === 1 ? 'its' : 'their'} link, outside the list.` : ''
   const change = check.can.change ? 'can change them' : 'cannot change them'
   return (

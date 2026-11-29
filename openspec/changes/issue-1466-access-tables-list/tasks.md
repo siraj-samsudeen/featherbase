@@ -13,5 +13,5 @@
 
 ## 4. Proof
 
-- [ ] 4.1 The list and the group driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
+- [x] 4.1 The list and the group driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
 - [ ] 4.2 An independent verifier checks the issue's numbered checklist against the real screens

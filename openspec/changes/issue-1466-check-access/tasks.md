@@ -16,6 +16,6 @@
 
 ## 4. Proof
 
-- [ ] 4.1 The check and section 4 driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
+- [x] 4.1 The check and section 4 driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
 - [ ] 4.2 An independent verifier checks the issue's numbered checklist against the real screens
 - [ ] 4.3 A code review of the two new server reads
