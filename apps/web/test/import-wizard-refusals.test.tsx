@@ -13,6 +13,7 @@ import { clearSession } from '../src/lib/import-session'
 import { setSession } from '../src/lib/api'
 import { ImportWizard } from '../src/pages/ImportWizard'
 import { grantRole, makeTable } from 'server/test/fixtures'
+import { ToastProvider } from '@featherbase/shop-floor'
 
 async function upload(csv: string, name = 'zones.csv') {
   const bytes = new TextEncoder().encode(csv).buffer
@@ -344,7 +345,8 @@ test('#851 readable append-only coverage warns without offering a matching actio
   // Component boundary only: the production route remains ManageOnly. This
   // real restricted session calls Hono/Postgres via pg-test's fetch bridge;
   // it is not a normally reachable non-manager browser route or network test.
-  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>)
+  // #1466: the wizard says a new Table is closed in a toast, so it sits under the shell's ToastProvider.
+  render(<QueryClientProvider client={client}><ToastProvider><RouterProvider router={router} /></ToastProvider></QueryClientProvider>)
   await upload(consentCsv(rows))
   await waitFor(() => expect(screen.getByTestId('iw-target-0')).toHaveValue('Iwr Zone'))
   const user = userEvent.setup()
