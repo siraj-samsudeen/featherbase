@@ -1,6 +1,8 @@
 import { AppError } from './errors'
 import { isPrivileged } from './permissions'
 import { getMeta } from './meta'
+import { actingAs } from './view-as-context'
+import { closedToActing } from './acting-tables'
 
 // #437: the Tables that decide who may do what. Writing them is System
 // Manager work whatever the Permission rows say: a grant on one of them must
@@ -84,6 +86,9 @@ export async function assertSecurityWriter(
   user: string,
   opts: { trusted?: boolean } = {},
 ): Promise<void> {
+  // #1469: while acting as someone, the Tables that hold people, access and settings are closed to everyone.
+  if (actingAs() && (await closedToActing(table)))
+    throw new AppError('PermissionError', `${table} rows cannot be changed while acting as someone`)
   if (!(await isSecurityTable(table))) return
   if (!opts.trusted && (await isPrivileged(user))) return
   throw securityRefusal(`${table} rows`)

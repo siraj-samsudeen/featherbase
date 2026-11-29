@@ -10,6 +10,7 @@
 // as soon as the tester no longer holds the role or the person can no longer
 // be viewed. Every start, switch and end is an Access Log row under the
 // tester naming the person; Recent and Frequently used are read from them.
+import { randomUUID } from 'node:crypto'
 import { sql, type TxSql } from './db'
 import { AppError } from './errors'
 import { logAccess } from './audit'
@@ -21,10 +22,13 @@ const packages = () => import('./runtime-packages')
 const closeSockets = async (session: string) => (await import('./realtime')).closeViewAsSockets(session)
 import { activeApps } from './app-lifecycle'
 import type { SessionUser } from './auth'
-import type { ViewingAs } from './view-as-context'
+import { NOT_WHILE_ACTING, type ViewingAs } from './view-as-context'
+export { NOT_WHILE_ACTING }
 
 /** The answer to the one request that finds its View as has just ended. */
 export const VIEW_AS_ENDED = 'View as has ended. Reload the page to see your own view.'
+/** #1469: the answer to a change while only viewing. */
+export const VIEW_AS_READ_ONLY = 'View as is read-only. Exit View as to change something as yourself.'
 
 /** How long one View as lasts from its start (or its last switch). */
 export const VIEW_AS_MINUTES = 60
@@ -33,7 +37,7 @@ const FREQUENT = 5
 const FREQUENT_DAYS = 30
 const SEARCH_LIMIT = 20
 
-const STARTED = ['view_as_start', 'view_as_switch']
+const STARTED = ['view_as_start', 'view_as_switch', 'act_as_start', 'act_as_switch']
 
 /** What a person is in the picker: their name and, when the app knows, who they are. */
 export interface ViewAsPerson {
@@ -43,7 +47,10 @@ export interface ViewAsPerson {
   jobs?: string[]
 }
 
-/** The View as app this tester may use: the first that is switched on and whose role they hold. */
+/**
+ * The View as app this tester may use: the first that is switched on and whose View as or Act as
+ * role they hold. `acts` says they hold its Act as role (#1469), so they act instead of viewing.
+ */
 async function testerApp(tester: string) {
   const declared = (await packages()).viewAsApps()
   if (!declared.length) return null
@@ -51,7 +58,10 @@ async function testerApp(tester: string) {
   const on = new Set((await sql`select name from installed_app where enabled and not activation_pending and name in ${sql(declared.map((d) => d.app))}`)
     .map((r) => String(r.name)).filter((name) => activeApps.has(name)))
   const roles = new Set(await getRoles(tester))
-  return declared.find((entry) => on.has(entry.app) && roles.has(entry.role)) ?? null
+  const acting = declared.find((entry) => on.has(entry.app) && entry.actRole && roles.has(entry.actRole))
+  if (acting) return { ...acting, acts: true }
+  const viewing = declared.find((entry) => on.has(entry.app) && roles.has(entry.role))
+  return viewing ? { ...viewing, acts: false } : null
 }
 
 export async function mayViewAs(user: SessionUser): Promise<boolean> {
@@ -64,15 +74,19 @@ async function assertMayViewAs(user: SessionUser) {
     throw new AppError('PermissionError', 'Only a View As Tester can view as someone else')
 }
 
-/** Why `person` can't be viewed by `tester`, or null when they can. */
-async function unviewable(tester: string, person: string): Promise<string | null> {
+/** Why `person` can't be viewed (or, `acting`, acted as) by `tester`, or null when they can. */
+async function unviewable(tester: string, person: string, acting = false): Promise<string | null> {
   if (person === tester) return 'You are already yourself: choose someone else'
   const [row] = await sql`select row_id, enabled, built_in from person where row_id = ${person}`
   if (!row) return 'That person was not found'
   if (row.built_in) return 'A built-in account cannot be viewed'
   if (!row.enabled) return 'That person is turned off and cannot sign in, so there is nothing to view'
   // Read-only as a System Manager would still read the whole instance.
-  if (await isPrivileged(person)) return 'A System Manager or Administrator cannot be viewed: they can read everything'
+  if (await isPrivileged(person)) {
+    // #1469: acting changes things, so only someone who already holds that power acts as its holder.
+    if (!acting) return 'A System Manager or Administrator cannot be viewed: they can read everything'
+    if (!(await isPrivileged(tester))) return 'Only a System Manager can act as a System Manager'
+  }
   return null
 }
 
@@ -89,7 +103,7 @@ async function nameOf(person: string): Promise<string> {
 export async function activeViewAs(user: SessionUser, { told = true }: { told?: boolean } = {}): Promise<{ as: ViewingAs; user: SessionUser } | null> {
   const session = user.sign_in?.session_id
   if (!session || user.kind !== 'person') return null
-  const [row] = await sql`select tester, person, expires_at <= now() as expired, ended_at is not null as ended from view_as_session where session_id = ${session}`
+  const [row] = await sql`select tester, person, acting, act_session, expires_at <= now() as expired, ended_at is not null as ended from view_as_session where session_id = ${session}`
   if (!row) return null
   if (row.expired || row.ended) {
     // Its end is logged (by the sweep, or here); this session's next request is told, once.
@@ -102,13 +116,16 @@ export async function activeViewAs(user: SessionUser, { told = true }: { told?: 
     throw new AppError('ConflictError', VIEW_AS_ENDED)
   }
   const person = String(row.person)
-  if (String(row.tester) !== user.row_id || !(await testerApp(user.row_id)) || (await unviewable(user.row_id, person))) {
+  const acting = Boolean(row.acting)
+  const app = await testerApp(user.row_id)
+  // #1469: an acting session needs the Act as grant at every request; without it, it ends.
+  if (String(row.tester) !== user.row_id || !app || (acting && !app.acts) || (await unviewable(user.row_id, person, acting))) {
     // Marked ended (and logged), not removed: whichever request or socket check finds it first,
     // the page's next request is still told, and reloads rather than mixing two people.
     await sql.begin(async (tx) => {
       await lockSession(tx, session)
-      const [ended] = await tx`update view_as_session set ended_at = now() where session_id = ${session} and ended_at is null returning tester, person`
-      if (ended) await logAccess(String(ended.tester), 'view_as_end', { table: 'Person', row_id: String(ended.person), method: 'no_longer_allowed', required: true }, tx)
+      const [ended] = await tx`update view_as_session set ended_at = now() where session_id = ${session} and ended_at is null returning tester, person, acting, act_session`
+      if (ended) await logEnd(tx, ended, 'no_longer_allowed')
       if (told) await tx`delete from view_as_session where session_id = ${session} and ended_at is not null`
     })
     await closeSockets(session)
@@ -117,7 +134,7 @@ export async function activeViewAs(user: SessionUser, { told = true }: { told?: 
   const [viewed] = await sql`select row_id, email, full_name from person where row_id = ${person}`
   const name = await nameOf(person)
   return {
-    as: { tester: user.row_id, person, name },
+    as: { tester: user.row_id, person, name, ...(acting ? { acting: true, session: String(row.act_session) } : {}) },
     // The tester's sign-in claims stay: they are this session's, and sign-out ends it.
     user: { row_id: person, kind: 'person', email: (viewed.email as string | null) ?? null, full_name: (viewed.full_name as string | null) ?? null, sign_in: user.sign_in },
   }
@@ -154,11 +171,16 @@ export async function whileViewAsHolds(session: string, person: string, send: ()
   })
 }
 
-/** Start viewing as `person`, or switch to them. */
-export async function startViewAs(user: SessionUser, person: unknown): Promise<void> {
+/**
+ * Start viewing as `person`, or switch to them. #1469: a tester who holds the Act as grant acts
+ * instead. It is always the signed-in tester's own grant that is checked, never that of the
+ * person they view or act as, and from inside an acting session only Switch (`switching`) moves on.
+ */
+export async function startViewAs(user: SessionUser, person: unknown, switching = false): Promise<void> {
   await assertMayViewAs(user)
   if (typeof person !== 'string' || !person) throw new AppError('ValidationError', 'Expected { person }')
-  const reason = await unviewable(user.row_id, person)
+  const acting = (await testerApp(user.row_id))!.acts
+  const reason = await unviewable(user.row_id, person, acting)
   if (reason) throw new AppError('PermissionError', reason)
   const session = user.sign_in!.session_id
   // Never outlives the session it belongs to.
@@ -170,11 +192,19 @@ export async function startViewAs(user: SessionUser, person: unknown): Promise<v
     /* v8 ignore next -- a race: a request from a revoked session is refused before it gets here; only a sign-out landing between that check and this lock reaches it */
     if (revoked) throw new AppError('AuthenticationError', 'Invalid or expired session')
     await endExpired(tx)
-    const [before] = await tx`select person from view_as_session where session_id = ${session} and ended_at is null`
-    await tx`insert into view_as_session (session_id, tester, person, expires_at)
-      values (${session}, ${user.row_id}, ${person}, ${new Date(ends)})
-      on conflict (session_id) do update set tester = excluded.tester, person = excluded.person, started_at = now(), expires_at = excluded.expires_at, ended_at = null`
-    await logAccess(user.row_id, before ? 'view_as_switch' : 'view_as_start', { table: 'Person', row_id: person, method: 'view_as', required: true }, tx)
+    const [before] = await tx`select person, acting, act_session from view_as_session where session_id = ${session} and ended_at is null`
+    if (acting && before && !switching)
+      throw new AppError('PermissionError', 'You are already in a session. Use Switch person on the bar, or Exit first.')
+    // #1469: one Act as session from start to Exit, across switches, so its changes are listed and undone together.
+    const actSession = !acting ? null : before?.acting ? String(before.act_session) : `act_${randomUUID()}`
+    if (acting && !before?.acting) await tx`insert into act_as_session (id, tester) values (${actSession}, ${user.row_id})`
+    if (before?.acting && !acting) await tx`update act_as_session set ended_at = now() where id = ${String(before.act_session)}`
+    await tx`insert into view_as_session (session_id, tester, person, expires_at, acting, act_session)
+      values (${session}, ${user.row_id}, ${person}, ${new Date(ends)}, ${acting}, ${actSession})
+      on conflict (session_id) do update set tester = excluded.tester, person = excluded.person, started_at = now(), expires_at = excluded.expires_at, ended_at = null,
+        acting = excluded.acting, act_session = excluded.act_session`
+    await logAccess(user.row_id, `${acting ? 'act' : 'view'}_as_${before ? 'switch' : 'start'}`,
+      { table: 'Person', row_id: person, method: acting ? 'act_as' : 'view_as', ...(actSession ? { scope: sessionScope(actSession) } : {}), required: true }, tx)
   })
   await closeSockets(session)
 }
@@ -192,11 +222,23 @@ export async function endViewAs(user: SessionUser, method = 'exit'): Promise<voi
 export async function endViewAsSession(session: string, method: string): Promise<void> {
   await sql.begin(async (tx) => {
     await lockSession(tx, session)
-    const [ended] = await tx`delete from view_as_session where session_id = ${session} returning tester, person, ended_at`
+    const [ended] = await tx`delete from view_as_session where session_id = ${session} returning tester, person, ended_at, acting, act_session`
     // One whose time already ran out had its end logged then.
-    if (ended && ended.ended_at == null) await logAccess(String(ended.tester), 'view_as_end', { table: 'Person', row_id: String(ended.person), method, required: true }, tx)
+    if (ended && ended.ended_at == null) await logEnd(tx, ended, method)
   })
   await closeSockets(session)
+}
+
+/** How the Access Log names an Act as session, so its start, end and undo are found together (#1469). */
+export const sessionScope = (actSession: string) => `session ${actSession}`
+
+/** The end of one View as or Act as, logged under its tester naming the person; an Act as session is closed. */
+async function logEnd(tx: TxSql, ended: Record<string, unknown>, method: string, scope?: string) {
+  const acting = Boolean(ended.acting)
+  if (acting) await tx`update act_as_session set ended_at = now() where id = ${String(ended.act_session)} and ended_at is null`
+  const scopes = [...(acting ? [sessionScope(String(ended.act_session))] : []), ...(scope ? [scope] : [])]
+  await logAccess(String(ended.tester), acting ? 'act_as_end' : 'view_as_end', { table: 'Person', row_id: String(ended.person), method,
+    ...(scopes.length ? { scope: scopes.join('; ') } : {}), required: true }, tx)
 }
 
 /** Start, switch and every ending of one session's View as happen one at a time, row or no row. */
@@ -208,9 +250,8 @@ async function lockSession(tx: TxSql, session: string) {
 async function endExpired(tx: TxSql) {
   // Kept, marked, so its own session is still told it ended; removed once nobody can come back for it.
   await tx`delete from view_as_session where ended_at < now() - interval '31 days'`
-  for (const ended of await tx`update view_as_session set ended_at = now() where expires_at <= now() and ended_at is null returning tester, person, expires_at`)
-    await logAccess(String(ended.tester), 'view_as_end', { table: 'Person', row_id: String(ended.person), method: 'expired',
-      scope: `ended ${new Date(ended.expires_at as string).toISOString()}`, required: true }, tx)
+  for (const ended of await tx`update view_as_session set ended_at = now() where expires_at <= now() and ended_at is null returning tester, person, expires_at, acting, act_session`)
+    await logEnd(tx, ended, 'expired', `ended ${new Date(ended.expires_at as string).toISOString()}`)
 }
 
 const SWEEP_MS = 60_000
@@ -282,7 +323,9 @@ export async function searchViewAs(user: SessionUser, q: unknown): Promise<ViewA
 export async function viewAsState(user: SessionUser) {
   if (!(await mayViewAs(user))) return { may: false as const }
   const tester = user.row_id
-  const [row] = await sql`select person, expires_at from view_as_session where session_id = ${user.sign_in!.session_id} and expires_at > now() and ended_at is null`
+  const mode = (await testerApp(tester))!.acts ? 'act' as const : 'view' as const
+  const [row] = await sql`select person, expires_at, acting, act_session from view_as_session where session_id = ${user.sign_in!.session_id} and expires_at > now() and ended_at is null`
+  const [made] = row?.acting ? await sql`select count(*)::int as n from act_as_change where session = ${String(row.act_session)}` : []
   const recentIds = (await sql`
     select reference_name as person from access_log
     where "user" = ${tester} and operation in ${sql(STARTED)} and ref_table = 'Person' and reference_name is not null
@@ -298,7 +341,10 @@ export async function viewAsState(user: SessionUser) {
   const usable = async (ids: string[], cap: number) => (await viewableOnly(tester, ids.map((id) => described.get(id)!))).slice(0, cap)
   return {
     may: true as const,
-    viewing: row ? { ...described.get(String(row.person))!, expires_at: new Date(row.expires_at as string).toISOString() } : null,
+    // #1469: what the one button offers this tester: acting, or only viewing.
+    mode,
+    viewing: row ? { ...described.get(String(row.person))!, expires_at: new Date(row.expires_at as string).toISOString(),
+      ...(row.acting ? { acting: true, tester_name: await nameOf(tester), session: String(row.act_session), changes: Number(made!.n) } : {}) } : null,
     recent: await usable(recentIds, RECENT),
     frequent: await usable(frequentIds, FREQUENT),
     minutes: VIEW_AS_MINUTES,
@@ -308,15 +354,22 @@ export async function viewAsState(user: SessionUser) {
 }
 
 /** Featherbase's reads that are sent as POST (a body too large for an address), and the record of an export, which is a read's own audit row. */
-const READ_POSTS = new Set(['/api/access_request', '/api/access_log', '/api/dashboard/count', '/api/dashboard/chart', '/api/report_chart', '/api/run_script_report', '/api/row_titles', '/api/people/names', '/api/people/actor_names'])
+const READ_POSTS = new Set(['/api/access_request', '/api/access_log', '/api/acting_marks', '/api/dashboard/count', '/api/dashboard/chart', '/api/report_chart', '/api/run_script_report', '/api/row_titles', '/api/people/names', '/api/people/actor_names'])
+
+/** #1469: the tester's own preferences: theirs in either mode, never the person's. */
+const OWN_PREFERENCE = /^\/api\/(?:set_theme|set_language|user_settings\/[^/]+(?:\/reset)?)$/
+/** #1469: the changes open to acting: a row of a Table, and an app's action (each checked again where it runs). */
+const ACTING_CHANGE = /^\/api\/(?:save_row|table\/[^/]+(?:\/[^/]+)?|app_actions\/[^/]+\/[^/]+)$/
 
 /**
- * How the middleware treats a request while viewing:
+ * How the middleware treats a request while viewing or acting:
  * - `read`: a read, run as the person viewed;
  * - `drop`: the browser's recent-pages trail, accepted and not recorded;
- * - `tester`: everything else (the View as controls, any change), run as the tester themself.
+ * - `tester`: the View as controls, and the tester's own account and preferences, run as the tester themself;
+ * - `person`: while acting (#1469), a change that is open to acting, run as the person and marked;
+ * - `refuse`: any other change. Nothing is open unless it is listed here.
  */
-export function viewAsRoute(method: string, path: string, tester?: string): 'read' | 'drop' | 'tester' {
+export function viewAsRoute(method: string, path: string, tester?: string, acting = false): 'read' | 'drop' | 'tester' | 'person' | 'refuse' {
   if (path === '/api/view_as' || path.startsWith('/api/view_as/')) return 'tester'
   // The account pages are always the signed-in person's own: what they show is what their buttons change.
   if (path === '/api/me' || path.startsWith('/api/me/') || path === '/api/oauth/google/link' || path === '/api/oauth/microsoft/link') return 'tester'
@@ -329,5 +382,7 @@ export function viewAsRoute(method: string, path: string, tester?: string): 'rea
   // #1340: an app's facts about rows of its Table are a read sent as POST, answered as the person viewed.
   if (method === 'POST' && (/^\/api\/app_reads\/[^/]+\/[^/]+$/.test(path) || /^\/api\/records\/[^/]+\/describe$/.test(path) || READ_POSTS.has(path))) return 'read'
   if (method === 'POST' && path === '/api/events') return 'drop'
-  return 'tester'
+  if (OWN_PREFERENCE.test(path)) return 'tester'
+  if (acting && ACTING_CHANGE.test(path)) return 'person'
+  return 'refuse'
 }

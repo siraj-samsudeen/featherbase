@@ -7,6 +7,7 @@ import { AppError } from './errors'
 import { PLATFORM_SCHEMA } from './platform-schema'
 import { anyTableLinkCount } from './any-table-link'
 import { actorNames } from './actor-names'
+import type { ActingMark } from './view-as-context'
 
 // Platform records that name one row by its id in plain text, beside a column
 // naming its Table: its timeline, attachments, shares, assignments, tags,
@@ -130,8 +131,13 @@ export async function documentActivity(table: string, name: string, user: string
     ...entry,
     author_name: names.get(String(entry.created_by)) ?? 'Unknown person',
   })
+  // #1469: a change made while acting names the tester and the person acted as.
+  const acted = versions.flatMap((version) => (version.data as { acting?: ActingMark } | null)?.acting ?? [])
+  const actedNames = await actorNames(acted.flatMap((mark) => [mark.tester, mark.person]))
+  const marks = new Map(acted.map((mark) => [mark.tester + mark.person, { tester: mark.tester, person: mark.person,
+    tester_name: actedNames.get(mark.tester) ?? 'Unknown person', person_name: actedNames.get(mark.person) ?? 'Unknown person' }]))
   const visibleVersions = versions.map((version) => {
-    const data = version.data as { changed?: [string, unknown, unknown][]; created?: boolean; import_run?: string; resolution?: { field: string; decision: string; incoming: unknown }; retirement?: { action: string; reason?: string }; agent?: { token_id: string; token_label: string } } | null
+    const data = version.data as { changed?: [string, unknown, unknown][]; created?: boolean; import_run?: string; resolution?: { field: string; decision: string; incoming: unknown }; retirement?: { action: string; reason?: string }; agent?: { token_id: string; token_label: string }; acting?: ActingMark; undo?: { session: string; by: string; restored: boolean } } | null
     return {
       ...withAuthor(version),
       data: {
@@ -139,6 +145,9 @@ export async function documentActivity(table: string, name: string, user: string
         ...(data?.import_run ? { import_run: data.import_run } : {}),
         // #1083 (D8): made by an agent through /mcp, with this access token.
         ...(data?.agent ? { agent: data.agent } : {}),
+        // #1469: made by a tester acting as the person, and what an Undo put back.
+        ...(data?.acting ? { acting: marks.get(data.acting.tester + data.acting.person) } : {}),
+        ...(data?.undo ? { undo: data.undo } : {}),
         // #859: who retired or reactivated the row, and why.
         ...(data?.retirement ? { retirement: data.retirement } : {}),
         ...(data?.resolution && visibleFields.has(data.resolution.field) ? { resolution: data.resolution } : {}),
