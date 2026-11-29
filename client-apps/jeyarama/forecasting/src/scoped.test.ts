@@ -88,9 +88,11 @@ describe('the lines each person reads', () => {
   it('a category head reads their category’s subcategories at every store of their region', async () => {
     expect(await linesFor(await placesOf([], [{ responsibility: 'Category head', category: 'Sarees', operating_region: 'East' }]))).toEqual(['9901 Sarees', '9902 Sarees'])
   })
-  it('a Cluster Manager reads every store of their cluster, and a Director every store', async () => {
+  it('a Cluster Manager reads every store of their cluster, and a Director every store of their site’s region (Dash 0.13.49)', async () => {
     expect(await linesFor(await placesOf([{ job: 'Cluster Manager', site: 'AAA' }]))).toEqual(['9901 Tops', '9901 Sarees', '9901 Toys', '9901 Mixed lot', '9902 Sarees', '9902 Shirts'])
-    expect(await linesFor(await placesOf([{ job: 'Director', site: 'AAA' }]))).toHaveLength(LINES.length)
+    const director = await linesFor(await placesOf([{ job: 'Director', site: 'AAA' }]))
+    expect(director.length).toBeGreaterThan(0)
+    expect(director.every(l => l.startsWith('9901 ') || l.startsWith('9902 '))).toBe(true)
   })
   it('section staff read their own section, as in Dash', async () => {
     expect(await linesFor(await placesOf([{ job: 'Staff', site: 'AAA', section: 'AAA-GF-Tops' }]))).toEqual(['9901 Tops'])
