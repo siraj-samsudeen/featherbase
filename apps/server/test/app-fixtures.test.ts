@@ -3,8 +3,6 @@
 // only what the install genuinely CREATED (adopt-don't-record, exactly like
 // roles/grants), and uninstall removes exactly those rows: reverse order,
 // before the app's tables drop, skipping rows the user already deleted.
-// The helpdesk sample app is the flagship consumer — its full
-// install → verify → uninstall round trip is pinned at the bottom.
 
 import { describe, expect } from 'vitest'
 import { test } from './pg-test'
@@ -262,106 +260,18 @@ describe('PLAT-006: app fixtures install through the real lifecycle', () => {
   })
 })
 
-describe('helpdesk: a registered app that installs and uninstalls cleanly', () => {
-  test('full round trip: install brings up the whole structure, uninstall removes exactly it', async ({
-    createUser,
-  }) => {
-    // Table deletion (docs/specs/0003-table-deletion.md) paying its
-    // hermeticity dividend: a dev database may carry committed helpdesk
-    // structure (seed:helpdesk / the ticketing e2e), so PRE-CLEAN it rather
-    // than skipping — a skipped round trip reports green while proving
-    // nothing. The removal happens inside the test's own transaction, so the
-    // rollback hands the database back exactly as it was.
-    if (await isInstalled('helpdesk')) await uninstallApp('helpdesk')
-    // The look-alike below must genuinely PREDATE the install for adoption to
-    // mean anything, so no earlier run's copy may survive into this one. An
-    // adopted account is never in the ledger, so uninstall leaves it standing
-    // — which is exactly why clearing it has to be its own step.
-    await sql`delete from email_account where row_id = 'Helpdesk Notifications'`
-
-    // A look-alike fixture row that PREDATES the app: install must adopt it,
-    // uninstall must leave it standing.
-    await saveDoc('Email Account', {
-      row_id: 'Helpdesk Notifications',
-      email_id: 'pre-existing@corp.test',
-    })
-
-    const res = await installApp('helpdesk')
-    try {
-      expect(res.tables).toEqual(['HD Ticket'])
-      expect(res.roles).toEqual(['Support Agent', 'Support Manager', 'Customer'])
-      // One row per operation: 9 HD Ticket + 4 ToDo + 9 Comment + 9 File + 2 Version.
-      expect(res.perms).toHaveLength(33)
-      // 6 fixture rows declared, 5 created — the Email Account was adopted.
-      expect(res.fixtures.map((f) => f.table)).toEqual([
-        'Workflow',
-        'Email Rule',
-        'Server Script',
-        'Service Level Agreement',
-        'Web Form',
-      ])
-
-      // Structure present: workflow with sub-rows, SLA with priorities, the
-      // published web form, the automation rows.
-      expect((await sql`select 1 from workflow where row_id = 'HD Ticket Flow'`).length).toBe(1)
-      expect((await sql`select 1 from workflow_document_state where parent = 'HD Ticket Flow'`).length).toBe(4)
-      expect((await sql`select 1 from workflow_transition where parent = 'HD Ticket Flow'`).length).toBe(4)
-      expect((await sql`select 1 from sla_priority where parent = 'HD Ticket SLA'`).length).toBe(4)
-      expect((await sql`select 1 from web_form where row_id = 'New Ticket' and published = true`).length).toBe(1)
-      expect((await sql`select 1 from server_script where row_id = 'HD Ticket Defaults'`).length).toBe(1)
-      expect((await sql`select 1 from email_rule where row_id = 'HD Ticket Resolved Notice'`).length).toBe(1)
-      // The adopted account kept ITS email and never became app property.
-      const [acct] = await sql`select email_id from email_account where row_id = 'Helpdesk Notifications'`
-      expect(acct).toMatchObject({ email_id: 'pre-existing@corp.test' })
-
-      // The app actually works end-to-end: a customer files through the
-      // public web form and the SLA/server-script fixtures stamp the row.
-      const customer = await createUser({ roles: ['Customer'] })
-      const filed = await customer.post<{ row_id: string }>('/api/web_form/new-ticket', {
-        values: { subject: 'Round-trip ticket', priority: 'Urgent' },
-      })
-      expect(filed.row_id).toMatch(/^HDT-\d{5}$/)
-      const [ticket] = await sql`
-        select raised_by, sla_status from featherbase.hd_ticket where row_id = ${filed.row_id}`
-      expect(ticket).toMatchObject({ raised_by: customer.user, sla_status: 'On Track' })
-    } finally {
-      await uninstallApp('helpdesk')
-    }
-
-    // Uninstall removed EXACTLY what install created — table, grants,
-    // roles, workflow (and its sub-rows), SLA, scripts, web form — and the
-    // ledger row. User tickets go with the table (it is the app's table).
-    expect(await isInstalled('helpdesk')).toBe(false)
-    expect((await sql`select 1 from table_def where name = 'HD Ticket'`).length).toBe(0)
-    expect((await sql`select 1 from information_schema.tables where table_name = 'hd_ticket'`).length).toBe(0)
-    expect((await sql`select 1 from workflow where row_id = 'HD Ticket Flow'`).length).toBe(0)
-    expect((await sql`select 1 from workflow_document_state where parent = 'HD Ticket Flow'`).length).toBe(0)
-    expect((await sql`select 1 from workflow_transition where parent = 'HD Ticket Flow'`).length).toBe(0)
-    expect((await sql`select 1 from service_level_agreement where row_id = 'HD Ticket SLA'`).length).toBe(0)
-    expect((await sql`select 1 from sla_priority where parent = 'HD Ticket SLA'`).length).toBe(0)
-    expect((await sql`select 1 from server_script where row_id = 'HD Ticket Defaults'`).length).toBe(0)
-    expect((await sql`select 1 from email_rule where row_id = 'HD Ticket Resolved Notice'`).length).toBe(0)
-    expect((await sql`select 1 from web_form where row_id = 'New Ticket'`).length).toBe(0)
-    expect((await sql`select 1 from permission where role in ('Support Agent', 'Support Manager', 'Customer')`).length).toBe(0)
-
-    // The pre-existing look-alike Email Account survives (adopted, so never
-    // in the ledger) — and it was never the app's default to dangle.
-    const [acct] = await sql`select email_id from email_account where row_id = 'Helpdesk Notifications'`
-    expect(acct).toMatchObject({ email_id: 'pre-existing@corp.test' })
-  })
-
+describe('a registered app', () => {
   test('registration only lists an app — packaging never auto-installs it', async ({ admin }) => {
     // The claim here is about the registry, so it has to be made with an app
-    // whose install state this test owns. It used to be made about helpdesk:
-    // any developer who had ever installed helpdesk locally left a row in
-    // `installed_app` that outlives the sandbox transaction, so the assertion
-    // graded their session history rather than the code. Register the
-    // test-only app, never install it, and the claim holds on every database.
+    // whose install state this test owns: a shipped app a developer once
+    // installed locally leaves a row in `installed_app` that outlives the
+    // sandbox transaction. Register the test-only app, never install it, and
+    // the claim holds on every database.
     registerApp(manifest())
     expect(await isInstalled(APP)).toBe(false)
 
     const apps = await admin.get<{ available: string[]; installed: { row_id: string }[] }>('/api/apps')
-    expect(apps.available).toEqual(expect.arrayContaining([APP, 'helpdesk']))
+    expect(apps.available).toEqual(expect.arrayContaining([APP, 'checklists']))
     expect(apps.installed.map((a) => a.row_id)).not.toContain(APP)
   })
 })

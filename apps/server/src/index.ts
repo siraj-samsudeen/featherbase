@@ -103,7 +103,6 @@ import { agentMark } from './agent-context'
 import { composeRuntimeShell } from './runtime-shell'
 import { privacyNoticePage } from './privacy-notice'
 import { assertServerStart, readVariable } from './env'
-import helpdesk from './sample-apps/helpdesk'
 import checklists from './sample-apps/checklists'
 import { loadScriptReports, runScriptReport, scriptReportMeta } from './script-report'
 import { readGlossary, takeAppWording } from './glossary'
@@ -122,11 +121,8 @@ await loadJobs()
 await loadScriptReports()
 // PLAT-001: register the apps this build ships, then re-wire the doc_events of
 // any that are already installed (their Tables persist in the DB).
-// Registered, NOT installed: a fresh deployment has zero helpdesk tables
-// until POST /api/install_app { name: 'helpdesk' } (PLAT-006, #78).
-registerApp(helpdesk)
-// Same discipline: checklist tables exist only after
-// POST /api/install_app { name: 'checklists' }.
+// Registered, NOT installed: checklist tables exist only after
+// POST /api/install_app { name: 'checklists' } (PLAT-006, #78).
 registerApp(checklists)
 await discoverAppLibrary(appPathsFromEnvironment())
 await loadInstalledApps()

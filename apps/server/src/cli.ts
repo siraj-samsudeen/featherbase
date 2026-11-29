@@ -402,9 +402,7 @@ async function cmdInstallApp(io: CommandIO, positional: string[]) {
   const { registerApp, installApp, isInstalled, getAvailableApps } = await import('./apps')
   const { discoverPackages, repinToFolder } = await import('./runtime-packages')
   const { appLibraryPaths } = await import('./app-library')
-  const { default: helpdesk } = await import('./sample-apps/helpdesk')
   const { default: checklists } = await import('./sample-apps/checklists')
-  registerApp(helpdesk)
   registerApp(checklists)
   await discoverPackages(await appLibraryPaths(JSON.parse(readVariable('FEATHERBASE_APP_PATHS') ?? '[]') as string[]))
   if (await isInstalled(name)) {
