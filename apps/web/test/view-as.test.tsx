@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { fmtClockTime } from '@featherbase/shop-floor'
 import type { ViewAsPerson, ViewAsState } from '../src/components/ViewAs'
 
 class FakeApiError extends Error {
@@ -222,8 +223,7 @@ describe('the banner', () => {
     show(<ViewAsBanner />)
     const banner = await screen.findByTestId('view-as-banner')
     expect(banner.textContent).toContain('Viewing as Asha Leader · 2001 · Team Leader · Lakeside')
-    const clock = ends.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-    expect(screen.getByTestId('view-as-terms').textContent).toBe(`Read-only · you are Priya Tester · ends ${clock}`)
+    expect(screen.getByTestId('view-as-terms').textContent).toBe(`Read-only · you are Priya Tester · ends ${fmtClockTime(ends)}`)
     // both people are records: links, since a person's record opens for whoever the page reads as
     expect(banner.querySelector('a[data-record-link="link"][data-table="Person"][data-row="P-1"]')?.textContent).toBe('Asha Leader')
     expect(banner.querySelector('a[data-record-link="link"][data-table="Person"][data-row="tester"]')?.textContent).toBe('Priya Tester')

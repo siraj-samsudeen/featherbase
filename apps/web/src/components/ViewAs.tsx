@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, getSessionUser } from '../lib/api'
 import { setViewedPerson, viewedPerson } from '../lib/viewing-as'
-import { Card, EmptyState, Eye, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, useTopLayer } from '@featherbase/shop-floor'
+import { Card, EmptyState, Eye, fmtClockTime, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, useTopLayer } from '@featherbase/shop-floor'
 
 export interface ViewAsPerson {
   person: string
@@ -253,9 +253,6 @@ export function NotWhileViewing({ what }: { what: string }) {
   )
 }
 
-/** "14:32", the time on this device's clock. */
-const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-
 /** The bar while viewing, on every page (#1466, screen A4): who is viewed, that it is read-only, who is really
  *  signed in, when it ends, Switch person and Exit. */
 export function ViewAsBanner() {
@@ -295,7 +292,7 @@ export function ViewAsBanner() {
           <span className="text-ink-muted" data-testid="view-as-terms">
             <span className="font-medium text-caution">Read-only</span>
             {tester && <> · you are <RecordLink table="Person" rowId={tester.person} name={tester.name} canOpen={Boolean(data.person_link)} /></>}
-            {' · '}ends <time dateTime={viewing.expires_at}>{clock(viewing.expires_at)}</time>
+            {' · '}ends <time dateTime={viewing.expires_at}>{fmtClockTime(new Date(viewing.expires_at))}</time>
           </span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
