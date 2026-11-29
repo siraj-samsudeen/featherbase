@@ -24,57 +24,7 @@ import type { AddressInfo } from 'node:net'
 import WebSocket from 'ws'
 import { attachRealtime, publishUserEvent, recheckSessionSockets } from '../src/realtime'
 
-const BAR_PROOF = resolve('../..', 'test-apps/fixtures/bar-proof')
-const TESTER = 'Bar Tester'
-const tableRead = { policy: { kind: 'table' }, authorization: { kind: 'generic' } }
-
-const directories: string[] = []
-afterEach(async () => {
-  for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true })
-})
-
-/** bar-proof with View as: `Bar Tester` may view as someone, and `people` finds them. */
-async function viewable(viewAs: Record<string, unknown> = { role: TESTER, people: 'people' }, roles = ['Bar Reader', TESTER], records = false) {
-  const directory = await mkdtemp(resolve('test/.b5-1222-view-as-'))
-  directories.push(directory)
-  await cp(BAR_PROOF, directory, { recursive: true })
-  const file = resolve(directory, 'featherbase.json')
-  const manifest = JSON.parse(await readFile(file, 'utf8'))
-  manifest.roles = roles
-  manifest.permissions = [...manifest.permissions, { table: 'barproof.note', role: TESTER, can_read: true }]
-  manifest.reads.operations = { ...manifest.reads.operations, people: tableRead }
-  manifest.viewAs = viewAs
-  // #1340: an app that describes its notes, saying whose roles it was asked with.
-  if (records) { manifest.reads.operations.describe_notes = tableRead; manifest.records = { 'barproof.note': { describe: 'describe_notes' } } }
-  await writeFile(file, JSON.stringify(manifest))
-  // People are made up from the payload. Each answer carries an email the picker must never show.
-  await appendFile(resolve(directory, 'server.mjs'), `
-reads.people = ({ payload, roles, reject }) => {
-  if (!roles.includes('${TESTER}')) reject('Only a Bar Tester')
-  if (globalThis.__viewAsPeopleFails) throw new Error('down')
-  if (globalThis.__viewAsPeopleShape === 'object') return { not: 'a list' }
-  if (globalThis.__viewAsPeopleShape === 'junk') return [{ nobody: true }]
-  const ids = payload.persons ?? (payload.q ? globalThis.__viewAsPeople ?? [] : [])
-  return ids.map(person => ({ person, name: 'Made-up ' + person.slice(-4), code: 'C-' + person.slice(-4), jobs: ['Team Leader · Lakeside'], email: 'secret@example.test' }))
-}
-${records ? "reads.describe_notes = ({ payload, roles }) => ({ version: 1, rows: Object.fromEntries(payload.rows.map(r => [r, { header: roles.includes('" + TESTER + "') ? 'Asked as the tester' : 'Asked as the person viewed' }])) })" : ''}
-`)
-  return directory
-}
-
-const json = { 'content-type': 'application/json' }
-const start = (client: TestClient, person: unknown) => client.fetch('/api/view_as/start', { method: 'POST', headers: json, body: JSON.stringify({ person }) })
-const status = async (sent: Promise<Response>) => { const r = await sent; return [r.status, await r.text()] as const }
-
-async function install(admin: TestClient, createUser: CreateUserFn) {
-  const directory = await viewable()
-  expect(await discoverPackages([directory])).toEqual([])
-  await admin.post('/api/install_app', { name: 'barproof' })
-  const tester = await createUser({ email: 'tester@example.test', roles: [TESTER] })
-  const person = await createUser({ email: 'person@example.test', roles: ['Bar Reader'] })
-  const manager = await createUser({ email: 'manager@example.test', roles: ['System Manager'] })
-  return { tester, person, manager, directory }
-}
+import { BAR_PROOF, TESTER, directories, install, json, start, status, viewable } from './view-as-app'
 
 describe('View as: what an app declares', () => {
   test("a View as role that is not one of the app's roles is refused", async () => {
