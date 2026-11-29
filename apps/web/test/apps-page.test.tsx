@@ -334,3 +334,19 @@ committedTest('an app being prepared shows so in the list, and the page follows 
   })
 }, 30000)
 
+
+test('#1466: the address names an app, whose details are the ones shown; the list still chooses another', async ({ admin }) => {
+  await discoverAppLibrary([])
+  await renderApp('/featherbase/admin/apps?app=tickets', admin)
+  expect(await screen.findByRole('region', { name: 'Tickets details' })).toHaveTextContent('tickets.ticket')
+  const list = screen.getByRole('navigation', { name: 'Available apps' })
+  expect(within(list).getByRole('button', { name: /Tickets/ })).toHaveAttribute('aria-current', 'true')
+  await userEvent.click(within(list).getByRole('button', { name: /Tasker/ }))
+  expect(screen.getByRole('region', { name: 'Tasker details' })).toBeInTheDocument()
+})
+
+test('#1466: an address that names no app of the catalog shows the first, as with none named', async ({ admin }) => {
+  await discoverAppLibrary([])
+  await renderApp('/featherbase/admin/apps?app=no-such-app', admin)
+  expect(await screen.findByRole('region', { name: 'Assets details' })).toBeInTheDocument()
+})

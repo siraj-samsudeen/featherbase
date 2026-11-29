@@ -38,6 +38,15 @@ And it says a grant reaches only those who also hold "Notes Member"
 And "Member Notes" is named without a link to its rows
 ```
 
+#### Scenario: A policy that admits System Managers does not say it keeps them out
+
+```gherkin
+Given a table "Member Notes" whose access policy admits the roles "Notes Member" and "System Manager"
+When a System Manager opens the access page of "Member Notes"
+Then it says a grant reaches only those who also hold "Notes Member" or "System Manager"
+And it does not say a System Manager is kept out
+```
+
 ### Requirement: Grants are changed on the page
 The page SHALL list the roles that hold a grant on the table, and SHALL let a System Manager change what each may do and give a grant to another role.
 
@@ -70,6 +79,23 @@ And the change is in the Access Log
 Given a table "Vendor Visits" that gives each person their own rows
 When a System Manager names the role "Store Manager" as reading every row, and saves
 Then "Vendor Visits" gives every row to the role "Store Manager"
+```
+
+#### Scenario: A role that reads every row is named once
+
+```gherkin
+Given a table "Vendor Visits" that gives each person their own rows, and every row to the roles "Store Manager" and "System Manager"
+When a System Manager opens the access page of "Vendor Visits"
+Then the page says those holding "Store Manager" read every row, and that System Managers always do, once
+```
+
+#### Scenario: An app policy that narrows the rows is said with the rule
+
+```gherkin
+Given a table "Member Notes" that gives every row, whose access policy leaves each person the rows marked "Shared" and their own
+When a System Manager opens the access page of "Member Notes"
+Then the page does not say everyone reads every row
+And it says everyone reads the rows marked "Shared" and the rows they created
 ```
 
 #### Scenario: Rows are read through the table they belong to
@@ -161,22 +187,22 @@ For a table an app brings, the page SHALL say whether its row rule is the app's 
 ```gherkin
 Given an app brings the table "answer" with a row rule of its own
 When a System Manager opens the access page of "answer"
-Then the page says the rule is set by the app
+Then the page says the rule is set by the app, and its path starts at the app's details
 And once the System Manager changes it for this instance and saves, the page says it is set on this instance
 And once they return to the app's rule, "answer" keeps this instance's rule until it is saved
 And once saved, the page says it is set by the app again
 ```
 
 ### Requirement: Further limits are shown with the rule
-The page SHALL show what else narrows the table's rows: how many people have a Data Scope (a limit a System Manager puts on one person) on it, how many of its rows are shared, and the app's access policy. It SHALL show no row. Each count SHALL lead to the list where that limit is edited, narrowed to this table.
+The page SHALL show what else narrows the table's rows, and what opens them further: how many people have a Data Scope (a limit a System Manager puts on one person) on it, saying that such a limit applies on top of the rule; how many of its rows are shared, said as rows opened to more people; and the app's access policy. It SHALL show no row. Each count SHALL lead to the list where that limit is edited, narrowed to this table.
 
 #### Scenario: A limited person and a shared row are counted
 
 ```gherkin
 Given a table "Vendor Visits" where one person has a Data Scope and one visit is shared with another person
 When a System Manager opens the access page of "Vendor Visits"
-Then the page says Data Scope limits 1 person
-And it says 1 row is shared with 1 person
+Then the page says Data Scope limits 1 person, on top of the rule
+And it says 1 row is also opened to 1 person
 And it says the table has no access policy
 ```
 

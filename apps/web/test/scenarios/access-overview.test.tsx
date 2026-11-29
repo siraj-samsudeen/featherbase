@@ -2,12 +2,14 @@
 // scenario of the access-overview spec, step by step. Every name and row is made up.
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe } from 'vitest'
+import { afterEach, describe } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
 import { tableHref } from 'shared'
 import { sql } from 'server/src/db'
 import { invalidateMeta } from 'server/src/meta'
+import { discoverPackages } from 'server/src/runtime-packages'
 import { createUserWithRole, expectRefused, grantRole, makeTable, tableRef } from 'server/test/fixtures'
+import { ANSWER, APP, removeScopedFolders, writeApp } from 'server/test/scoped-proof-app'
 import { scenarioFor } from 'server/test/scenario'
 import { test, expect, renderSession, byTestId, type Session } from '../pg-test'
 
@@ -50,6 +52,8 @@ const recordLink = (within_: HTMLElement, table: string, row: string) => within_
 const chip = (name: RegExp) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name })
 const pick = (name: RegExp) => userEvent.click(chip(name))
 
+afterEach(removeScopedFolders)
+
 describe('access-overview', () => {
   scenario('One line per table', async ({ admin }, step) => {
     let session!: Session
@@ -87,6 +91,19 @@ describe('access-overview', () => {
     })
   })
 
+  scenario('An app\'s table names its app', async ({ admin }, step) => {
+    await step('an app brings the table "answer"', async () => {
+      expect(await discoverPackages([await writeApp()])).toEqual([])
+      await admin.post('/api/install_app', { name: APP })
+    })
+    await step('a System Manager opens the list of access to tables', async () => { await open(admin) })
+    await step('"answer" names its app, leading to that app\'s details', () => {
+      const app = recordLink(lineEl(ANSWER), 'Installed App', APP)
+      expect(app).toHaveTextContent('Scoped Table proof')
+      expect(app).toHaveAttribute('href', `/featherbase/admin/apps?app=${APP}`)
+    })
+  })
+
   scenario('Someone who is not a System Manager is sent away', async ({ admin, createUser }, step) => {
     let reader!: TestClient
     let router: unknown
@@ -107,9 +124,9 @@ describe('access-overview', () => {
     let router: unknown
     await step('a table "Vendor Visits" with no row rule and no grants', () => visits(admin))
     await step('a System Manager opens the list of access to tables', async () => { ;({ router } = await open(admin)) })
-    await step('"Vendor Visits" reads "No one yet" and "Closed · no rule yet"', () => {
+    await step('"Vendor Visits" reads "System Managers only" and "Closed · no rule yet"', () => {
       const cells = within(lineEl(VISITS.name)).getAllByRole('cell').map((cell) => cell.textContent)
-      expect(cells.slice(1, 3)).toEqual(['No one yet', 'Closed · no rule yet'])
+      expect(cells.slice(1, 3)).toEqual(['System Managers only', 'Closed · no rule yet'])
       expect(lineEl(VISITS.name).querySelector('[data-testid="rule-tag"] [data-chip]')).toHaveAttribute('data-chip', 'red')
     })
     await step('its action is "Set up"', async () => {
@@ -155,8 +172,14 @@ describe('access-overview', () => {
     })
     await step('a table "Member Notes" whose access policy admits only the role "Notes Member"', () => memberNotes(admin))
     await step('a System Manager opens the list of access to tables', async () => { ;({ session } = await open(admin)) })
-    await step('"Vendor Visits" says Data Scope limits 1 person', () =>
-      session.within(lineOf(VISITS.name), (line) => line.within(byTestId('also-narrowed'), (cell) => cell.assertText('Data Scope: 1 person'))))
+    await step('"Vendor Visits" says Data Scope limits 1 person, leading to the Data Scopes on "Vendor Visits"', async () => {
+      await session.within(lineOf(VISITS.name), (line) => line.within(byTestId('also-narrowed'), (cell) => cell.assertText('Data Scope: 1 person')))
+      const link = within(lineEl(VISITS.name)).getByRole('link', { name: '1 person' })
+      const href = new URL(link.getAttribute('href')!, 'http://made-up.invalid')
+      expect(href.pathname).toBe(tableHref('Data Scope'))
+      // the address carries the filters as the list reads them: text, which the router quotes once more
+      expect(JSON.parse(JSON.parse(href.searchParams.get('filters')!) as string)).toEqual([['allow_table', 'in', [VISITS.name]]])
+    })
     await step('"Member Notes" says its app policy admits only "Notes Member"', async () => {
       await session.within(lineOf(NOTES.name), (line) => line.within(byTestId('also-narrowed'), (cell) => cell.assertText('App policy: only Notes Member')))
       expect(recordLink(lineEl(NOTES.name), 'Role', 'Notes Member')).toHaveTextContent('Notes Member')
@@ -172,11 +195,14 @@ describe('access-overview', () => {
       await grantRole(admin, { table: VENDORS.name, role: 'All', can_read: true })
     })
     await step('a table "Member Notes" whose access policy admits only the role "Notes Member"', () => memberNotes(admin))
+    await step('a table "Store Notes" that gives each person their own rows', () => makeTable(admin, { name: 'Store Notes', row_rule: { kind: 'own' }, columns: ['body'] }).then(() => {}))
     await step('a System Manager opens the list of access to tables', async () => { ;({ session } = await open(admin)) })
     await step('each filter says how many tables it holds', async () => {
-      const lines = (await admin.get<{ data: { rule: unknown; everyone_reads_whole: boolean; data_scope_people: number; policy: unknown }[] }>('/api/access/tables')).data
+      const lines = (await admin.get<{ data: { rule: { kind: string } | null; everyone_reads_whole: boolean; data_scope_people: number; policy: unknown }[] }>('/api/access/tables')).data
       all = lines.length
-      const counts = [all, lines.filter((l) => l.everyone_reads_whole).length, lines.filter((l) => !l.rule).length, lines.filter((l) => l.data_scope_people > 0 || l.policy).length]
+      // narrowed: by the rule itself, a Data Scope or an app policy
+      const narrowed = lines.filter((l) => l.data_scope_people > 0 || l.policy || (l.rule && l.rule.kind !== 'all' && !l.everyone_reads_whole))
+      const counts = [all, lines.filter((l) => l.everyone_reads_whole).length, lines.filter((l) => !l.rule).length, narrowed.length]
       const chips = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button')
       expect(chips.map((button) => button.textContent)).toEqual([`All ${counts[0]}`, `Everyone reads every row ${counts[1]}`, `Closed, no rule yet ${counts[2]}`, `Narrowed ${counts[3]}`])
       // these three Tables are among them, whatever else the instance holds
@@ -194,9 +220,10 @@ describe('access-overview', () => {
       await pick(/^Everyone reads every row/)
       shows(VENDORS.name, VISITS.name)
     })
-    await step('"Narrowed" lists "Member Notes" and not "Vendors"', async () => {
+    await step('"Narrowed" lists "Member Notes" and "Store Notes", and not "Vendors"', async () => {
       await pick(/^Narrowed/)
       shows(NOTES.name, VENDORS.name)
+      shows('Store Notes', VISITS.name)
     })
     await step('searching "vendor v" under "All" lists "Vendor Visits" and not "Vendors"', async () => {
       await pick(/^All/)

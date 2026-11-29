@@ -118,6 +118,52 @@ describe('table-access', () => {
     })
   })
 
+  scenario('A policy that admits System Managers does not say it keeps them out', async ({ admin }, step) => {
+    const NOTES = tableRef('Member Notes')
+    let session!: Session
+    await step('a table "Member Notes" whose access policy admits the roles "Notes Member" and "System Manager"', async () => {
+      await makeTable(admin, { name: NOTES.name, row_rule: { kind: 'all' }, columns: ['body'] })
+      await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Notes Member' } })
+      await sql`update featherbase.table_def set access_policy = ${sql.json({ version: 1, roles: ['Notes Member', 'System Manager'] })} where name = ${NOTES.name}`
+      invalidateMeta(NOTES.name)
+    })
+    await step('a System Manager opens the access page of "Member Notes"', async () => { ;({ session } = await open(admin, NOTES.name)) })
+    await step('it says a grant reaches only those who also hold "Notes Member" or "System Manager"', () =>
+      session.within(byTestId('grants-policy'), (line) => line.assertText('A grant here reaches only those who also hold Notes Member or System Manager: the app’s access policy lets in no one else.'))
+        .within(byTestId('limit-policy'), (line) => line.assertText('App policy: only those holding Notes Member or System Manager reach this Table.')))
+    await step('it does not say a System Manager is kept out', () =>
+      session.within(byTestId('grants-policy'), (line) => line.refuteText('not even a System Manager'))
+        .within(byTestId('limit-policy'), (line) => line.refuteText('A System Manager needs one of these roles too')))
+  })
+
+  scenario('A role that reads every row is named once', async ({ admin }, step) => {
+    let session!: Session
+    await step('a table "Vendor Visits" that gives each person their own rows, and every row to the roles "Store Manager" and "System Manager"', async () => {
+      await visits(admin)
+      // the API takes System Manager among them; the page does not offer it
+      await admin.put(`${VISITS.defUrl}/row_rule`, { row_rule: { kind: 'own', whole_for: ['Store Manager', 'System Manager'] } })
+    })
+    await step('a System Manager opens the access page of "Vendor Visits"', async () => { ;({ session } = await open(admin)) })
+    await step('the page says those holding "Store Manager" read every row, and that System Managers always do, once', () =>
+      session.within(byTestId('rule-words'), (words) => words.assertText('In words: A person reads the rows they created. Those holding Store Manager read every row. System Managers always read every row.')))
+  })
+
+  scenario('An app policy that narrows the rows is said with the rule', async ({ admin }, step) => {
+    const NOTES = tableRef('Member Notes')
+    let session!: Session
+    await step('a table "Member Notes" that gives every row, whose access policy leaves each person the rows marked "Shared" and their own', async () => {
+      await makeTable(admin, { name: NOTES.name, row_rule: { kind: 'all' }, columns: ['body', { column_name: 'is_shared', label: 'Shared', column_type: 'Check' }] })
+      await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Notes Member' } })
+      await sql`update featherbase.table_def set access_policy = ${sql.json({ version: 1, roles: ['Notes Member'], shared_column: 'is_shared' })} where name = ${NOTES.name}`
+      invalidateMeta(NOTES.name)
+    })
+    await step('a System Manager opens the access page of "Member Notes"', async () => { ;({ session } = await open(admin, NOTES.name)) })
+    await step('the page does not say everyone reads every row', () => session.within(byTestId('rule-words'), (words) => words.refuteText('reads every row')))
+    await step('it says everyone reads the rows marked "Shared" and the rows they created', () =>
+      session.within(byTestId('rule-words'), (words) => words.assertText('In words: Everyone who reaches this Table reads the rows the app’s access policy leaves them: the rows marked Shared and the rows they created. It narrows System Managers too.'))
+        .within(byTestId('limit-policy'), (line) => line.assertText('They read the rows marked Shared and the rows they created.')))
+  })
+
   scenario('Another role is given the table', async ({ admin, createUser }, step) => {
     let session!: Session
     await step('a table "Vendor Visits" that the role "Store Staff" may read', async () => {
@@ -324,11 +370,13 @@ describe('table-access', () => {
       for (const name of [APP, 'placeroster']) await admin.post('/api/install_app', { name })
     })
     await step('a System Manager opens the access page of "answer"', async () => { ;({ session } = await open(admin, ANSWER)) })
-    await step('the page says the rule is set by the app', async () => {
+    await step('the page says the rule is set by the app, and its path starts at the app\'s details', async () => {
+
       await session.within(byTestId('rule-source'), (source) => source.assertText('Set by the Scoped Table proof app.'))
         .within(byTestId('rule-words'), (words) => words.assertText('by store (Store) and section (Section)'))
-      // the app is a record: named, it is a link
+      // the app is a record: named, it is a link to its own details, and the page's path starts there
       expect(recordLink('Installed App', APP)).toHaveTextContent('Scoped Table proof')
+      expect(within(screen.getByTestId('page-header-breadcrumb')).getByRole('link', { name: 'Scoped Table proof' })).toHaveAttribute('href', `/featherbase/admin/apps?app=${APP}`)
       // the app's rule is shown, not offered, until the System Manager asks to change it
       expect(screen.getByRole('button', { name: 'Their places' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Their places' })).toHaveAttribute('aria-pressed', 'true')
@@ -364,8 +412,11 @@ describe('table-access', () => {
       await admin.post('/api/save_row', { table: 'Share', row: { share_table: VISITS.name, share_name: 'visit-1', person: bram.user, read: true } })
     })
     await step('a System Manager opens the access page of "Vendor Visits"', async () => { ;({ session } = await open(admin)) })
-    await step('the page says Data Scope limits 1 person', () => session.within(byTestId('limit-scope'), (line) => line.assertText('Data Scope: limits 1 person on this Table.')))
-    await step('it says 1 row is shared with 1 person', () => session.within(byTestId('limit-shares'), (line) => line.assertText('Shares: 1 row shared with 1 person.')))
+    await step('the page says Data Scope limits 1 person, on top of the rule', () =>
+      session.within(byTestId('access-limits'), (limits) => limits.assertText('3 · Further limits and shares'))
+        .within(byTestId('limit-scope'), (line) => line.assertText('Data Scope: limits 1 person on this Table.'))
+        .within(byTestId('limit-scope-note'), (line) => line.assertText('A Data Scope limit applies on top of the rule, including to rows that name the person.')))
+    await step('it says 1 row is also opened to 1 person', () => session.within(byTestId('limit-shares'), (line) => line.assertText('Shares: 1 row also opened to 1 person, beyond the rule.')))
     await step('it says the table has no access policy', () => session.within(byTestId('limit-policy'), (line) => line.assertText('App policy: none.')))
   })
 
@@ -390,7 +441,7 @@ describe('table-access', () => {
     })
     await step('the shares count leads to the shares of "Vendor Visits"', async () => {
       ;({ session, router } = await renderSession(accessPage(VISITS.name), admin))
-      await session.clickLink('1 row shared with 1 person')
+      await session.clickLink('1 row also opened to 1 person')
       await screen.findByTestId('list-view', {}, LONG)
       expect(pathOf(router)).toBe(tableHref('Share'))
       expect(JSON.parse(search()!)).toEqual([['share_table', '=', VISITS.name]])

@@ -25,15 +25,23 @@ Then the user is sent to the Admin's home
 And the server refuses them the list
 ```
 
+#### Scenario: An app's table names its app
+
+```gherkin
+Given an app brings the table "answer"
+When a System Manager opens the list of access to tables
+Then "answer" names its app, leading to that app's details
+```
+
 ### Requirement: A closed table and an open one stand out
-A table with no row rule SHALL read "Closed · no rule yet" and offer to set it up. A table whose every row is read by everyone who signs in SHALL say so and be marked as a warning. A table no role may read SHALL say no one reaches it yet.
+A table with no row rule SHALL read "Closed · no rule yet" and offer to set it up. A table whose every row is read by everyone who signs in SHALL say so and be marked as a warning. A table no role holds a read grant on SHALL say that only System Managers reach it.
 
 #### Scenario: A table with no rule offers to set it up
 
 ```gherkin
 Given a table "Vendor Visits" with no row rule and no grants
 When a System Manager opens the list of access to tables
-Then "Vendor Visits" reads "No one yet" and "Closed · no rule yet"
+Then "Vendor Visits" reads "System Managers only" and "Closed · no rule yet"
 And its action is "Set up"
 ```
 
@@ -49,7 +57,7 @@ And the action of each is "Open"
 ```
 
 ### Requirement: Further limits are named beside the rule
-The list SHALL name what else narrows a table's rows: Data Scope (a limit a System Manager puts on one person) with the number of people it limits, and an app's access policy in words.
+The list SHALL name what else narrows a table's rows: Data Scope (a limit a System Manager puts on one person) with the number of people it limits, leading to where those limits are edited, and an app's access policy in words.
 
 #### Scenario: Data Scope and an access policy are named
 
@@ -57,12 +65,12 @@ The list SHALL name what else narrows a table's rows: Data Scope (a limit a Syst
 Given a table "Vendor Visits" where one person has a Data Scope
 And a table "Member Notes" whose access policy admits only the role "Notes Member"
 When a System Manager opens the list of access to tables
-Then "Vendor Visits" says Data Scope limits 1 person
+Then "Vendor Visits" says Data Scope limits 1 person, leading to the Data Scopes on "Vendor Visits"
 And "Member Notes" says its app policy admits only "Notes Member"
 ```
 
 ### Requirement: The list is filtered and searched
-The list SHALL offer filters, each with its count: all tables, those everyone reads whole, those closed with no rule yet, and those narrowed further. A search box SHALL narrow the list by table name.
+The list SHALL offer filters, each with its count: all tables, those everyone reads whole, those closed with no rule yet, and those narrowed: the tables where not everyone who reaches them reads every row, because of the rule, a Data Scope or an app's access policy. A search box SHALL narrow the list by table name.
 
 #### Scenario: The filters count and narrow
 
@@ -70,11 +78,12 @@ The list SHALL offer filters, each with its count: all tables, those everyone re
 Given a table "Vendor Visits" with no row rule
 And a table "Vendors" that everyone who signs in may read, giving every row
 And a table "Member Notes" whose access policy admits only the role "Notes Member"
+And a table "Store Notes" that gives each person their own rows
 When a System Manager opens the list of access to tables
 Then each filter says how many tables it holds
 And "Closed, no rule yet" lists "Vendor Visits" and not "Vendors"
 And "Everyone reads every row" lists "Vendors" and not "Vendor Visits"
-And "Narrowed" lists "Member Notes" and not "Vendors"
+And "Narrowed" lists "Member Notes" and "Store Notes", and not "Vendors"
 And searching "vendor v" under "All" lists "Vendor Visits" and not "Vendors"
 ```
 
