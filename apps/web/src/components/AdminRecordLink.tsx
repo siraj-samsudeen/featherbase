@@ -19,12 +19,6 @@ export const appDetailsHref = (name: string) => `/featherbase/admin/apps?app=${e
 /** An app by its title, opening that app's details on the Apps page. */
 export const AppLink = ({ name, title }: { name: string; title: string }) => <AdminRecordLink table="Installed App" rowId={name} name={title} href={appDetailsHref(name)} />
 
-/** "Check access" for a person and a Table; either may be left to choose on the page. */
-export function checkAccessHref(person?: string, table?: string): string {
-  const search = new URLSearchParams({ ...(person ? { person } : {}), ...(table ? { table } : {}) }).toString()
-  return `/featherbase/admin/access/check${search ? `?${search}` : ''}`
-}
-
 /** A list of the Admin narrowed to the rows that concern one Table: where a further limit on it is edited. */
 export function ListLink({ table, filters, testid, children }: { table: string; filters: [string, string, unknown][]; testid: string; children: ReactNode }) {
   return <Link to="/featherbase/admin/table/$table" params={{ table }} search={{ filters: JSON.stringify(filters) }} className="font-medium text-action underline-offset-2 hover:underline" data-testid={testid}>{children}</Link>

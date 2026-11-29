@@ -7,7 +7,7 @@ import {
   buttonClasses, labelClasses, type DataColumn,
 } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
-import { AdminRecordLink, AppLink, ListLink, Listed, RoleLink, TableLink, checkAccessHref } from '../components/AdminRecordLink'
+import { AdminRecordLink, AppLink, ListLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
 import { ModuleCrumb } from '../components/ModuleCrumb'
 import { LeaveQuestion, UnsavedBar, useLeaveGuard } from '../components/UnsavedChanges'
 
