@@ -26,7 +26,9 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
   /** The store's usual December rise, for a group's sentences (a subcategory has its own). */
   storeStep: number
   state: ReviewState
-  actions: ReviewActions
+  /** What the reader may do on a line; none for someone who only looks (not this section's Team Leader): the
+   *  figures show, and no answer or question is offered that the server would refuse. */
+  actions?: ReviewActions
   /** Where a subcategory opens on its own (its RecordLink): this screen with it open. */
   hrefFor: (line: Line) => string
   /** A subcategory to open on arrival (a link to it, or a jump from My questions). */
@@ -53,7 +55,7 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
     setOpenState(key)
     setBand(null)
     onOpenLine?.(isLine(key) ? key : null)
-    if (key && isLine(key)) void actions.seen(key)
+    if (key && isLine(key)) void actions?.seen(key)
   }
   const jumpTo = (name: string) => { setTab('review'); setHelp({ at: null, from: null }); setOpen(name); setFlash(f => ({ key: name, n: (f?.n ?? 0) + 1 })) }
 
@@ -109,11 +111,11 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, hre
     return (
       <LinePanel item={l} header={header} storeStep={storeStep} aop={view.aop} width={width} band={band} onBand={setBand}
         onHelp={topic => { setTab('help'); setHelp({ at: topic, from: row.key }) }}
-        answer={own && <>
+        answer={own && (actions ? <>
           <ChangeForm key={`${own.rowId}:${state.answers[own.name]?.status ?? ''}`} l={own} answer={state.answers[own.name]} month={header.month}
             onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={p => { void actions.propose(own, p); setOpen(null) }} />
           <Questions l={own} questions={state.questions.filter(q => q.line === own.name)} initial={header.person.slice(0, 1)} onAsk={text => void actions.ask(own, text)} />
-        </>} />
+        </> : <p className="fr-dim" data-testid="look-only">Only {header.person}, this section's Team Leader, answers its subcategories.</p>)} />
     )
   }
 

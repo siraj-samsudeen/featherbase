@@ -60,10 +60,18 @@ const reachInAddress = (): Reach | null => {
 const reachParams = (r: Reach | null): Record<string, string> => (!r ? {} : r.kind === 'store' ? { reach: 'store', store: r.store } : { reach: 'region', region: r.region })
 
 // #1385 (slice 4): the pages are rows the shared sidebar draws from data, in its Forecasts section.
+// Approvals is its own row, shown only to whoever decides sent changes (a Store Manager today, or an administrator):
+// Store Manager Review's Approvals tab, addressed directly.
+const APPROVALS = { id: 'approvals', label: 'Approvals', icon: 'check' as SidebarIcon }
+const approvalsAddress = () => address('store-review', { tab: 'approvals' })
 function Sidebar({ current }: { current: View }) {
+  const [decides, setDecides] = useState(false)
+  useEffect(() => { void loadMe().then(me => setDecides(!!me?.decides)) }, [])
   const where = (key: View) => key === 'attention' || key === 'days' ? address(key, reachInAddress() ? reachParams(reachInAddress()) : sectionInAddress()) : address(key)
-  const rows = [{ id: 'forecasts', title: 'Forecasts', items: VIEWS.map(v => ({ id: v.key, label: v.label, address: where(v.key), icon: v.icon })) }]
-  useSidebarRows({ current: where(current), sections: rows })
+  const items = VIEWS.flatMap(v => [{ id: v.key as string, label: v.label as string, address: where(v.key), icon: v.icon },
+    ...(v.key === 'store-review' && decides ? [{ ...APPROVALS, address: approvalsAddress() }] : [])])
+  const onApprovals = current === 'store-review' && new URLSearchParams(window.location.search).get('tab') === 'approvals'
+  useSidebarRows({ current: onApprovals && decides ? approvalsAddress() : where(current), sections: [{ id: 'forecasts', title: 'Forecasts', items }] })
   return createElement('featherbase-sidebar', { 'aria-label': 'Forecasting navigation' })
 }
 /**

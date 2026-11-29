@@ -1935,6 +1935,12 @@
           "destructive": true
         }
       ]
+    },
+    {
+      "id": "approvals_in_sidebar",
+      "fromVersion": "0.16.0",
+      "toVersion": "0.16.1",
+      "operations": []
     }
   ],
   "tables": [
