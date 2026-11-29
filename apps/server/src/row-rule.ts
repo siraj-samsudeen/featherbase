@@ -165,6 +165,13 @@ export async function setRowRule(name: string, input: unknown, user: string): Pr
   return { table: meta.name, row_rule: rule }
 }
 
+/** Whether every row is read by everyone who signs in: a read grant everyone holds (`readers`: the roles a grant
+ *  reaches every row through), on a rule that narrows no one or names a role everyone holds. */
+export function everyoneReadsWhole(rule: RowRule | null, readers: readonly string[], everyone: ReadonlySet<string>): boolean {
+  return readers.some((role) => everyone.has(role)) && !!rule &&
+    (rule.kind === 'all' || ('whole_for' in rule && (rule.whole_for ?? []).some((role) => everyone.has(role))))
+}
+
 export interface RowRuleLine {
   table: string
   app: string | null
@@ -199,9 +206,7 @@ export async function rowRuleReport(): Promise<RowRuleLine[]> {
       table: String(row.name), app: (row.owner_app as string | null) ?? null, rule,
       from: row.row_rule != null ? 'instance' : rule ? 'app' : 'none',
       readers,
-      // whole to everyone: a read grant everyone holds, on a rule that narrows no one or names a role everyone holds
-      everyone_reads_whole: readers.some((role) => everyone.has(role)) && !!rule &&
-        (rule.kind === 'all' || ('whole_for' in rule && (rule.whole_for ?? []).some((role) => everyone.has(role)))),
+      everyone_reads_whole: everyoneReadsWhole(rule, readers, everyone),
     })
   }
   return lines

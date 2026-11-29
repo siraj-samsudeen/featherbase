@@ -20,7 +20,7 @@ type Admin = Parameters<typeof makeTable>[0]
 async function visits(admin: Admin, rule: Record<string, unknown> | null = null) {
   await makeTable(admin, { name: VENDOR.name, id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: ['title'] })
   await makeTable(admin, { name: ITEM.name, kind: 'sub_table', columns: ['what'] })
-  await makeTable(admin, { name: VISIT.name, label: 'Vendor Visit', id_pattern: 'prompt', row_rule: rule, columns: [
+  await makeTable(admin, { name: VISIT.name, id_pattern: 'prompt', row_rule: rule, columns: [
     { column_name: 'store_code', label: 'Store code', column_type: 'Data' },
     { column_name: 'host', label: 'Host', column_type: 'Reference', reference_table: 'Person' },
     { column_name: 'vendor', label: 'Vendor', column_type: 'Reference', reference_table: VENDOR.name },
@@ -44,7 +44,7 @@ describe('#1466 what the list of access to Tables reads', () => {
     await admin.post('/api/table_def', { name: 'At Recent Visits', kind: 'view', view_of: VISIT.name, view_filters: [['store_code', '=', 'N1']] })
     const all = await lines(admin)
     expect(all.find((found) => found.table === VISIT.name)).toEqual({
-      table: VISIT.name, label: 'Vendor Visit', app: null, readers: [], everyone: false, rule: null, from: 'none', rule_columns: [],
+      table: VISIT.name, label: VISIT.name, app: null, readers: [], everyone: false, rule: null, from: 'none', rule_columns: [],
       everyone_reads_whole: false, data_scope_people: 0, policy: null,
     })
     expect(all.map((found) => found.table)).not.toContain(ITEM.name)

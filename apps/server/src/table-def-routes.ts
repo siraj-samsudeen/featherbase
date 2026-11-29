@@ -9,6 +9,7 @@ import { assertSystemManager } from './permissions'
 import { ensureHomePageForTable } from './home-pages'
 import { rowRuleReport, setRowRule } from './row-rule'
 import { saveTableAccess, tableAccess } from './table-access'
+import { accessTablesReport } from './access-tables'
 import { logAccess } from './audit'
 import { who, type Env } from './route-context'
 
@@ -66,6 +67,12 @@ tableDefRoutes.put('/api/table_def/:name/access', async (c) => {
   const body = (await c.req.json()) as { grants?: unknown; row_rule?: unknown }
   await saveTableAccess(await resolveTableName(c.req.param('name')), body, who(c))
   return c.json({ ok: true })
+})
+
+// #1466: the list "Access to Tables": every Table with who reaches it, its rule and what else narrows its rows.
+tableDefRoutes.get('/api/access/tables', async (c) => {
+  await assertSystemManager(who(c))
+  return c.json({ data: await accessTablesReport() })
 })
 
 tableDefRoutes.get('/api/row_rules', async (c) => {
