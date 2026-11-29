@@ -349,8 +349,8 @@ test('a sidebar the app takes out and puts back draws its frame again', async ({
 test('everything in the sidebar reads in Title Case, the words the data gives included', async ({ admin }) => {
   const { sidebar } = openAppPage(admin, {
     sections: [{ id: 'types', title: 'ticket types', items: [
-      { label: 'Access request', address: '#access', children: [{ label: 'needs a manager', address: '#access-manager' }] },
-      { label: 'stock and pricing', address: '#stock' },
+      { label: 'Access request', address: '#access', icon: 'tag', children: [{ label: 'needs a manager', address: '#access-manager' }] },
+      { label: 'stock and pricing', address: '#stock', icon: 'box' },
     ] }],
   })
   const view = shadow(sidebar)
