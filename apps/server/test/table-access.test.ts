@@ -154,4 +154,82 @@ describe('#1466 what one Table\'s Access page reads', () => {
     expect(await policy({ roles: ['Ta Member'], shared_column: 'is_shared', inherit_column: 'visit' }))
       .toEqual({ roles: ['Ta Member'], shared: 'Shared', follows: 'Visit' })
   })
+
+  // A3: the Access page reads a Table's definition and settings, never its rows, so the policy that keeps a System
+  // Manager from the rows does not keep them from the page.
+  test('a System Manager reads and saves the access of a Table whose access policy does not admit them', async ({ admin }) => {
+    await makeTable(admin, { name: 'Ta Members Only', row_rule: { kind: 'all' }, columns: ['body'] })
+    const members = tableRef('Ta Members Only')
+    await sql`update table_def set access_policy = ${sql.json({ version: 1, roles: ['Ta Member'] })} where name = ${members.name}`
+    const { invalidateMeta } = await import('../src/meta')
+    invalidateMeta(members.name)
+    await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Ta Member' } })
+    // the policy keeps the Administrator from the Table itself
+    await expectRefused(admin.get(members.url), 403)
+    expect(await admin.get<TableAccess>(access(members))).toMatchObject({ table: members.name, rule: { kind: 'all' }, limits: { policy: { roles: ['Ta Member'] } } })
+    await admin.put(access(members), { grants: [{ role: 'Ta Member', can_read: true }], row_rule: { kind: 'own' } })
+    expect(await admin.get<TableAccess>(access(members))).toMatchObject({ rule: { kind: 'own' } })
+    expect((await admin.get<{ perms: { role: string; can_read: boolean }[] }>(`/api/permissions/${encodeURIComponent(members.name)}`)).perms
+      .filter((line) => line.can_read).map((line) => line.role)).toEqual(['Ta Member'])
+  })
+})
+
+describe('#1466 a Table\'s access is saved whole or not at all', () => {
+  const grantsOf = async (admin: Parameters<typeof makeTable>[0], table: string) =>
+    (await admin.get<{ perms: ({ role: string } & Record<string, boolean>)[] }>(`/api/permissions/${encodeURIComponent(table)}`)).perms
+      .filter((line) => Object.entries(line).some(([key, value]) => key !== 'role' && value === true))
+  const storedRule = async (table: string) => (await sql`select row_rule from table_def where name = ${table}`)[0]!.row_rule as unknown
+  const roles = async (admin: Parameters<typeof makeTable>[0]) => {
+    for (const row_id of ['Ta Clerk', 'Ta Lead']) await admin.post('/api/save_row', { table: 'Role', row: { row_id } })
+  }
+
+  test('grants and the row rule are saved in one request, each in the Access Log', async ({ admin }) => {
+    await visits(admin)
+    await roles(admin)
+    await admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: true, can_create: true }, { role: 'Ta Lead', can_read: true }], row_rule: { kind: 'own', columns: ['host'] } })
+    expect(await grantsOf(admin, VISIT.name)).toEqual([
+      expect.objectContaining({ role: 'Ta Clerk', can_read: true, can_create: true, can_write: false }),
+      expect.objectContaining({ role: 'Ta Lead', can_read: true, can_create: false }),
+    ])
+    expect(await storedRule(VISIT.name)).toEqual({ kind: 'own', columns: ['host'] })
+    expect((await sql`select operation from access_log where ref_table = ${VISIT.name} and operation = 'set_row_rule'`).length).toBe(1)
+  })
+
+  test('a refused rule saves no grant either', async ({ admin }) => {
+    await visits(admin)
+    await roles(admin)
+    await admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: true }], row_rule: { kind: 'all' } })
+    const refused = await expectRefused(admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: false }, { role: 'Ta Lead', can_read: true }], row_rule: { kind: 'places', columns: {} } }), 417)
+    expect(refused.fields).toEqual({ row_rule: 'Map at least one scope filter to a column' })
+    expect((await grantsOf(admin, VISIT.name)).map((line) => line.role)).toEqual(['Ta Clerk'])
+    expect(await storedRule(VISIT.name)).toEqual({ kind: 'all' })
+  })
+
+  test('a refused grant saves no rule either', async ({ admin }) => {
+    await visits(admin)
+    await roles(admin)
+    // a grant narrowed to a person's own rows is not the simple grid's to clear
+    await admin.post('/api/save_row', { table: 'Permission', row: { ref_table: VISIT.name, role: 'Ta Clerk', operation: 'read', scope_mode: 'creator', column_rule: 'basic' } })
+    await expectRefused(admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: false }], row_rule: { kind: 'all' } }), 417, 'Edit the individual Permission Rows')
+    expect(await storedRule(VISIT.name)).toBeNull()
+  })
+
+  test('the rule is left alone when none is sent, and taken away by null', async ({ admin }) => {
+    await visits(admin)
+    await roles(admin)
+    await admin.put(access(VISIT), { row_rule: { kind: 'all' } })
+    await admin.put(access(VISIT), { grants: [{ role: 'Ta Lead', can_read: true }] })
+    expect(await storedRule(VISIT.name)).toEqual({ kind: 'all' })
+    await admin.put(access(VISIT), { row_rule: null })
+    expect(await storedRule(VISIT.name)).toBeNull()
+    expect((await grantsOf(admin, VISIT.name)).map((line) => line.role)).toEqual(['Ta Lead'])
+  })
+
+  test('only a System Manager saves it, and only in its shape', async ({ admin, createUser }) => {
+    await visits(admin)
+    const reader = await createUserWithRole(admin, createUser, { role: 'Ta Reader', table: VISIT.name, can_read: true })
+    await expectRefused(reader.put(access(VISIT), { row_rule: { kind: 'all' } }), 403, 'System Manager')
+    await expectRefused(admin.put(access(VISIT), { grants: [{ can_read: true }] }), 417, 'Expected { grants: [{ role, … }], row_rule }')
+    await expectRefused(admin.put(access(VISIT), { grants: 'Ta Reader' }), 417, 'Expected { grants: [{ role, … }], row_rule }')
+  })
 })
