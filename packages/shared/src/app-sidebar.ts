@@ -46,6 +46,8 @@ export interface SidebarItem extends SidebarChildItem {
   id?: string
   /** In the rail, the row's initials instead of its icon (rows that share one icon, like Dash's reports). */
   initials?: boolean
+  /** Declared rows only: the app's own roles the row is for. Without it, everyone who can open the app sees it. */
+  roles?: string[]
   children?: SidebarChildItem[]
 }
 
@@ -82,12 +84,16 @@ export function isSidebarAddress(address: string): boolean {
 }
 
 /** The declared sections in their order, each filled by the runtime section of the same id (its rows after the
- *  declared ones); the other runtime sections follow. A section with no rows is not drawn. */
+ *  declared ones); the other runtime sections follow. A runtime row with a declared row's `id` takes that row's
+ *  place, with its own count and children. A section with no rows is not drawn. */
 export function mergeSidebarSections(declared: readonly SidebarSection[], runtime: readonly SidebarSection[]): SidebarSection[] {
   const fills = new Map(runtime.map((section) => [section.id, section]))
   const merged = declared.map((section) => {
     const fill = fills.get(section.id)
-    return fill ? { ...section, title: fill.title ?? section.title, icon: fill.icon ?? section.icon, items: [...section.items, ...fill.items] } : section
+    if (!fill) return section
+    const given = new Map(fill.items.filter((item) => item.id).map((item) => [item.id, item]))
+    const items = [...section.items.map((item) => (item.id && given.get(item.id)) || item), ...fill.items.filter((item) => !item.id || !section.items.some((own) => own.id === item.id))]
+    return { ...section, title: fill.title ?? section.title, icon: fill.icon ?? section.icon, items }
   })
   const known = new Set(declared.map((section) => section.id))
   return [...merged, ...runtime.filter((section) => !known.has(section.id))].filter((section) => section.items.length > 0)

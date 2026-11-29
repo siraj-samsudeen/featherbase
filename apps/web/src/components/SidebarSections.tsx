@@ -67,6 +67,9 @@ function worded(section: ShownSection): ShownSection {
   }
 }
 
+/** The open row on an app's page: the Admin's white tile, in the app's own colour. */
+const APP_ROW_SELECTED = 'font-medium text-action bg-surface shadow-sm'
+
 const ADMIN_PATH = /^\/featherbase\/admin(?:[/?#]|$)/
 const PLAIN_CLICK = (e: MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
 
@@ -80,7 +83,7 @@ function SidebarSection({ section, links }: { section: ShownSection; links: Sect
       {(close) => section.items.flatMap((item) => [item, ...(item.children ?? [])]).map((row) => (
         <RailMenuItem key={row.address + row.label} close={close} current={row.current} onSelect={() => go(row.address)}>
           <span className="truncate">{row.label}</span>
-          {row.count !== undefined && <span className="text-ink-subtle tabular-nums">{fmtCount(row.count)}</span>}
+          {Boolean(row.count) && <span className="text-ink-subtle tabular-nums">{fmtCount(row.count!)}</span>}
         </RailMenuItem>
       ))}
     </RailFold>
@@ -102,7 +105,7 @@ function SidebarSection({ section, links }: { section: ShownSection; links: Sect
   )
 }
 
-function Row({ item, links, tone, rail, go, nested = false }: {
+function Row({ item, links, tone: groupTone, rail, go, nested = false }: {
   item: ShownItem
   links: SectionLinks
   tone: string
@@ -112,6 +115,9 @@ function Row({ item, links, tone, rail, go, nested = false }: {
 }) {
   const mark = !item.glyph && (item.initials || !item.icon) ? railMark(item.label) : undefined
   const Icon = item.icon
+  // Slice 5: on an app's page the open row wears the app's own colour (its accent's action token), icon too.
+  const worn = links === 'page' && item.current
+  const tone = worn ? 'text-action' : groupTone
   const base = rail ? RAIL_ROW : touchRowClasses(`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm${nested ? ' pl-9 text-[13px]' : ''}`)
   const content = (
     <>
@@ -127,10 +133,10 @@ function Row({ item, links, tone, rail, go, nested = false }: {
             ? <Icon aria-hidden size={14} className={`shrink-0 ${tone}`} data-testid="sidebar-item-icon" />
             : <span aria-hidden data-testid="sidebar-item-icon" className={`grid h-5 w-5 shrink-0 place-items-center rounded-md bg-current/15 text-xs font-bold leading-none ${tone}`}>{mark}</span>)}
       <span className={rail ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{item.label}</span>
-      {/* #1248: in the rail a count is a badge on the icon, and a zero one shows none. */}
+      {/* #1248: in the rail a count is a badge on the icon; a zero shows nowhere (slice 5). */}
       {item.count !== undefined && (rail
         ? item.count > 0 && <span data-sidebar-count className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-action px-1 text-xs font-bold leading-none text-action-ink">{fmtCount(item.count)}</span>
-        : <span data-sidebar-count className="shrink-0 text-xs tabular-nums text-ink-subtle">{fmtCount(item.count)}</span>)}
+        : item.count > 0 && <span data-sidebar-count className="shrink-0 text-xs tabular-nums text-ink-subtle">{fmtCount(item.count)}</span>)}
       {item.badge && <span data-sidebar-count className={rail ? 'absolute -right-1.5 -top-1.5 [&>*]:px-1 [&>*]:py-0 [&>*]:text-xs' : 'contents'}>{item.badge}</span>}
     </>
   )
@@ -166,7 +172,7 @@ function Row({ item, links, tone, rail, go, nested = false }: {
           go(item.address)
         }
       }}
-      className={cx(base, item.current ? ROW_SELECTED : ROW_IDLE)}
+      className={cx(base, worn ? APP_ROW_SELECTED : ROW_IDLE)}
     >
       {content}
     </a>
