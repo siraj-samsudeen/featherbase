@@ -263,7 +263,7 @@ try {
   await page.screenshot({ path: resolve(output, 'seeded-my-work.png'), fullPage: true })
 
   await goTo(page, 'Projects', false)
-  await goTo(page, /^September stock review(?: ?\d+)?$/)
+  await goTo(page, /^September Stock Review(?: ?\d+)?$/)
   await expect(page.getByText('Reconcile the first stock variance')).toBeVisible()
   await expect(page.getByLabel('Starred projects').getByRole('button', { name: 'September stock review' })).toBeVisible()
   await page.getByRole('button', { name: 'Rename' }).click()

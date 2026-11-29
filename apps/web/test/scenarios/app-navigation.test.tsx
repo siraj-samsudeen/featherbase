@@ -214,7 +214,7 @@ describe('app-navigation', () => {
     await step('the user opens September stock review through the shared navigation', async () => {
       // #1385 (slice 4): the app's rows are the platform's, in the sidebar's shadow.
       const nav = await openAppPage(reader, 'tasker', '/tasker/')
-      await userEvent.click(await nav.findByRole('link', { name: /^September stock review/ }, WAIT))
+      await userEvent.click(await nav.findByRole('link', { name: /^September stock review/i }, WAIT))
       await loading
     })
     await step("the project's two tasks are shown", async () => {
@@ -223,7 +223,7 @@ describe('app-navigation', () => {
     })
     await step('the shared navigation identifies September stock review as current', async () => {
       const nav = within(sidebar().shadowRoot as unknown as HTMLElement)
-      await waitFor(() => expect(nav.getByRole('link', { name: /^September stock review/ })).toHaveAttribute('aria-current', 'page'), WAIT)
+      await waitFor(() => expect(nav.getByRole('link', { name: /^September stock review/i })).toHaveAttribute('aria-current', 'page'), WAIT)
     })
   })
 
@@ -245,7 +245,7 @@ describe('app-navigation', () => {
     await step('the user opens the report through the shared navigation', async () => {
       // #1385 (slice 4): the app's rows are the platform's, in the sidebar's shadow.
       const nav = within(sidebar().shadowRoot as unknown as HTMLElement)
-      await userEvent.click(await nav.findByRole('link', { name: 'Sales versus target' }, WAIT))
+      await userEvent.click(await nav.findByRole('link', { name: /^Sales versus target$/i }, WAIT))
       await loading
       barView = within(bar!.host.shadowRoot as unknown as HTMLElement)
     })

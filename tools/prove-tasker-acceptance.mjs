@@ -343,7 +343,7 @@ export async function proveTaskerAcceptance({ page, api, expect, output, origin 
     { nav: /^My Work/, name: 'Work boundary', included: 'Corrected Take observation', excluded: ordinary.task_title },
     { nav: 'Together', name: 'Together boundary', included: sharedBoundary.task_title, excluded: matching.task_title },
     { nav: /^Personal Tasks/, name: 'Personal boundary', included: scopedPersonal.task_title, excluded: matching.task_title },
-    { nav: /^Blank context proof(?: ?\d+)?$/, name: 'Project boundary', included: scopedProject.task_title, excluded: matching.task_title },
+    { nav: /^Blank Context Proof(?: ?\d+)?$/, name: 'Project boundary', included: scopedProject.task_title, excluded: matching.task_title },
   ]
   for (const boundary of boundaries) {
     await goTo(boundary.nav)
@@ -399,7 +399,7 @@ export async function proveTaskerAcceptance({ page, api, expect, output, origin 
   }
   await expect.poll(async () => (await api('/api/user_settings/Task%20Management%20Focus')).settings.task_ids).toEqual(originalFocus)
 
-  await goTo(/^Blank context proof(?: ?\d+)?$/)
+  await goTo(/^Blank Context Proof(?: ?\d+)?$/)
   await page.getByRole('button', { name: '☆ Add to tabs', exact: true }).click()
   await expect.poll(async () => (await api('/api/user_settings/tasker.projects')).settings.project_ids.at(-1)).toBe(projectId)
   const originalTabs = (await api('/api/user_settings/tasker.projects')).settings.project_ids

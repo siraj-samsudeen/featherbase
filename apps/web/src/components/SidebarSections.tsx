@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { cx, fmtCount, touchRowClasses, type LucideIcon } from '@featherbase/shop-floor'
 import { GROUP_TONE, RAIL_ROW, ROW_IDLE, ROW_SELECTED, RailFold, RailMenuItem, RailRule, SIDEBAR_HEADING, useSidebarRail, type GroupTone } from './SidebarRail'
 import { useGoTo } from './go-to'
-import { railMark } from '../lib/sidebar-rail'
+import { railMark, sidebarWords } from '../lib/sidebar-rail'
 import { setSidebarDrawerOpen } from '../lib/sidebar-collapsed'
 
 // #1385 (slice 4): the one way a sidebar section is drawn, for the Admin's own
@@ -53,7 +53,18 @@ export type SectionLinks = 'router' | 'page'
 
 export function SidebarSections({ sections, links }: { sections: ShownSection[]; links: SectionLinks }) {
   // A section with no rows is not drawn, heading included.
-  return <>{sections.filter((section) => section.items.length > 0).map((section) => <SidebarSection key={section.id} section={section} links={links} />)}</>
+  return <>{sections.filter((section) => section.items.length > 0).map((section) => <SidebarSection key={section.id} section={worded(section)} links={links} />)}</>
+}
+
+/** The owner's rule (29-Nov-2026): everything in the sidebar reads in Title Case, the words an app's data gives
+ *  ("Access request", a project's name) as much as its own. */
+function worded(section: ShownSection): ShownSection {
+  const row = <T extends ShownChild>(item: T): T => ({ ...item, label: sidebarWords(item.label) })
+  return {
+    ...section,
+    title: section.title && sidebarWords(section.title),
+    items: section.items.map((item) => ({ ...row(item), children: item.children?.map(row) })),
+  }
 }
 
 const ADMIN_PATH = /^\/featherbase\/admin(?:[/?#]|$)/
