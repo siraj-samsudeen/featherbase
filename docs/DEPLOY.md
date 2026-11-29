@@ -683,7 +683,7 @@ credential.
 
 ## Behind a proxy
 
-Public routes (sign-in, OAuth, public web forms, the address hand-off) are
+Public routes (sign-in, OAuth, the address hand-off) are
 rate-limited by source with counters in Postgres shared by every instance, so
 deploy all instances with the same configuration and database. By default the
 socket peer is the source and forwarded headers are ignored. Behind a proxy,
