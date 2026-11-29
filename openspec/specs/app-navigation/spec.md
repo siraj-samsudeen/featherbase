@@ -131,7 +131,7 @@ Every signed-in page with a sidebar, the Admin's and every app's, SHALL offer th
 
 ### Requirement: Every sidebar carries the platform's defaults
 
-For someone who can use the Admin, the Admin's sidebar and every app's SHALL carry the platform's defaults: the bell, Recently Opened, Frequent and Saved Views, in an app drawn by the platform below the app's own rows, each opening by address. Someone who cannot use the Admin SHALL get none of them, and the page SHALL ask for none of them (#1385).
+For someone who can use the Admin, the Admin's sidebar, the account pages' and every app's SHALL carry the platform's defaults: the bell, Recently Opened, Frequent and Saved Views, in an app drawn by the platform below the app's own rows, each opening by address. No app SHALL hide them. Someone who cannot use the Admin SHALL get none of them, and the page SHALL ask for none of them (#1385).
 
 #### Scenario: Recently Opened on an app's page
 
@@ -142,3 +142,88 @@ For someone who can use the Admin, the Admin's sidebar and every app's SHALL car
 
 - **WHEN** someone who can open only an app opens its page
 - **THEN** its sidebar has no bell, no Recently Opened and no Saved Views, and the page asks for neither list
+
+### Requirement: An app gives its sidebar rows as data
+
+An app SHALL give its own sidebar rows as data, never markup: fixed sections in its manifest's `sidebar`, and
+changing rows through one runtime call. The platform SHALL draw both above its defaults, as it draws the Admin's own
+groups, marking the open row. A row named after a platform piece, or going to another site, SHALL never be drawn, and
+nothing an app puts inside the sidebar element SHALL be drawn (#1385).
+
+#### Scenario: Declared rows open under the app
+
+- **WHEN** an app's manifest declares a row whose address is `#jobs`
+- **THEN** its sidebar shows that row, linking to `#jobs` on the app's own page
+
+#### Scenario: Rows given at run time
+
+- **WHEN** an app's page gives a row with a count of 12 and names it the open one
+- **THEN** its sidebar shows the row with 12 beside it, marked as the open page, and in the rail the count is a badge on its icon
+
+#### Scenario: A section that folds
+
+- **WHEN** an app gives a section with its own icon, and the sidebar is collapsed to a rail
+- **THEN** the section is that one icon, whose menu lists its rows
+
+#### Scenario: A copy of a default piece
+
+- **WHEN** an app's manifest names a row Recently Opened
+- **THEN** Featherbase refuses the app when it is found, saying the row is one of the platform's own pieces
+
+### Requirement: Every sidebar reads in Title Case
+
+Every section title and row label in a sidebar SHALL read in Title Case, "and" as "&", the words an app's data gives
+included (#1385).
+
+#### Scenario: Words from the app's data
+
+- **WHEN** an app gives a row named "Access request" in a section titled "ticket types"
+- **THEN** its sidebar shows the row as "Access Request" under "Ticket Types"
+
+### Requirement: The command bar opens pages inside an app
+
+The command bar SHALL list each row an app declares in its sidebar, its nested rows too, as a page of that app,
+for anyone who can open the app, on every page. On an app's page it SHALL also list the rows that app gives its
+sidebar there. Choosing one SHALL open that page of the app (#1385).
+
+#### Scenario: A declared page from anywhere
+
+- **WHEN** someone who can open Tasker types "My Work" in the command bar on another app's page
+- **THEN** it lists "Tasker — My Work", and choosing it opens Tasker's My Work page
+
+#### Scenario: A row the app's page gives
+
+- **WHEN** someone on Tasker's page types the name of a project Tasker lists in its sidebar
+- **THEN** the command bar lists that project's page, and choosing it opens the project in Tasker
+
+### Requirement: A declared sidebar row can be for some roles
+
+A row an app declares in its sidebar MAY name some of the app's own roles. Only someone holding one of them SHALL
+see it, in the sidebar and in the command bar. A row naming a role that is not the app's own SHALL be refused when
+the app is found (#1385).
+
+#### Scenario: A row for leads
+
+- **WHEN** an app declares a Team Board row for its Lead role, and a member without that role opens the app
+- **THEN** the member's sidebar and command bar have no Team Board, and a lead's have it
+
+### Requirement: The sidebar holds still between apps
+
+Moving from one Featherbase page to another (an app, another app, the Admin) SHALL be a cross-page view transition
+in which the sidebar keeps its place. The next page's sidebar SHALL draw what the tab last showed before the server
+answers, and signing out SHALL forget it (#1385).
+
+#### Scenario: Switching apps on a slow connection
+
+- **WHEN** someone moves from Tickets to Tasker and the server is slow to answer
+- **THEN** Tasker's sidebar shows their account and Tasker's rows from the tab's memory at once
+
+### Requirement: The open row and counts read quietly
+
+On an app's page the open row SHALL wear the app's own colour. A count of zero SHALL not be drawn. An item with
+more than eight nested rows SHALL show the first eight and the open one, then Show More (#1385).
+
+#### Scenario: Fifty projects
+
+- **WHEN** Tasker lists twelve projects under Projects
+- **THEN** the sidebar shows eight, and Show 4 More shows the rest

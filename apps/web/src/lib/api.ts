@@ -2,6 +2,7 @@ import type { SignInMethodKind } from 'shared'
 import { setViewedPerson, viewedPerson } from './viewing-as'
 import { followDevice } from '@featherbase/shop-floor/theme'
 import { clearVisitJournal } from './recents'
+import { forgetFrames } from './frame-memory'
 import { pageLoad } from './page-load'
 // Thin authenticated client for the Featherbase server API.
 
@@ -54,6 +55,7 @@ export function getSessionUser(): SessionUser | null {
 export function clearSession() {
   runtimeSnapshot = undefined
   clearVisitJournal()
+  forgetFrames()
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
   setViewedPerson(null)

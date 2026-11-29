@@ -42,7 +42,8 @@ test('the sidebar shows a Home Page with its icon, and one stored with no label 
   expect(iconed).toHaveAccessibleName('Stores')
   expect(within(iconed).getByTestId('sidebar-item-icon')).toHaveTextContent('🏬')
   const unnamed = screen.getByTestId('home-page-link-hpj-unnamed')
-  expect(unnamed).toHaveAccessibleName('hpj-unnamed')
+  // #1385 (29-Nov-2026): everything in the sidebar reads in Title Case, an id given in place of a label too.
+  expect(unnamed).toHaveAccessibleName('Hpj-unnamed')
   // #1253: with no emoji of its own, the row shows its initials, tinted in the group's colour.
   expect(within(unnamed).getByTestId('sidebar-item-icon')).toHaveTextContent(/^Hp$/)
 })
@@ -51,7 +52,7 @@ test('the sidebar shows a Home Page with its icon, and one stored with no label 
 test('the Home Pages are headed like every other sidebar group', async ({ admin }) => {
   await renderApp('/featherbase/admin/home/system', admin)
   const nav = await screen.findByTestId('home-page-nav', {}, WAIT)
-  expect(within(nav).getByTestId('sidebar-group-heading')).toHaveTextContent(/^Modules$/)
+  expect(await within(nav).findByTestId('sidebar-group-heading', {}, WAIT)).toHaveTextContent(/^Modules$/)
   expect(within(nav).getByTestId('sidebar-group-heading').tagName).toBe('H2')
 })
 

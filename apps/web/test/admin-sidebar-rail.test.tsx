@@ -213,3 +213,9 @@ test('New Table and Import Data are links in the Data group, also in the rail', 
   await userEvent.click(within(screen.getByTestId('sidebar-group-data')).getByRole('link', { name: 'New Table' }))
   await waitFor(() => expect((router as unknown as { state: { location: { pathname: string } } }).state.location.pathname).toBe('/featherbase/admin/new-table'), T)
 })
+
+// #1385 (slice 5, the owner's choice A): the browser holds the Admin's sidebar still between pages, as an app's.
+test("the Admin's sidebar is the one the browser holds still between Featherbase pages", async ({ admin }) => {
+  await renderApp('/featherbase/admin/all-tables', admin)
+  await waitFor(() => expect(aside().style.viewTransitionName).toBe('featherbase-sidebar'))
+})
