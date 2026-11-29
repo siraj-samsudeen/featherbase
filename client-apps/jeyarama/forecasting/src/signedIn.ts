@@ -24,6 +24,9 @@ export interface SignedIn {
   employees: string[]
   /** Today's Chief Executive jobs: the signed-in person's own, or for an administrator everyone's. */
   chiefs: Chief[]
+  /** Whether they decide sent changes (Approvals in the sidebar): a Store Manager today, or an administrator. The
+   *  settled rule (27-Nov-2026): the Store Manager of the line's store decides; the server checks each decision. */
+  decides: boolean
 }
 
 const day = (v: unknown) => {
@@ -48,11 +51,11 @@ export const isAdmin = (user: string, roles: string[]) => user === 'Administrato
 export async function signedIn(base: BaseTables | undefined, user: string, roles: string[], today: string): Promise<SignedIn> {
   const admin = isAdmin(user, roles)
   // an instance without the org chart (the made-up one) knows no one: an administrator still views any page
-  if (!base || !(await (base.available?.('Employee', ['person', 'status']) ?? Promise.resolve(true)))) return { admin, orgChart: false, employees: [], chiefs: [] }
+  if (!base || !(await (base.available?.('Employee', ['person', 'status']) ?? Promise.resolve(true)))) return { admin, orgChart: false, employees: [], chiefs: [], decides: admin }
   // one read at a time: the platform refuses a handler's base Table reads awaited together
   const mine = await all(base, 'Employee', ['row_id', 'name'], [['person', '=', user], ['status', '=', 'Current']])
   const employees = mine.map(e => String(e.row_id))
-  if (!admin && !employees.length) return { admin, orgChart: true, employees, chiefs: [] }
+  if (!admin && !employees.length) return { admin, orgChart: true, employees, chiefs: [], decides: false }
   const jobs = (await all(base, 'Job Assignment', ['employee', 'job', 'starts_on', 'ends_on'],
     [['job', 'in', CHIEF_EXECUTIVE_JOBS], ...(admin ? [] : [['employee', 'in', employees] as [string, string, unknown]])])).filter(j => throughEnd(j, today) && j.employee)
   const ids = [...new Set(jobs.map(j => String(j.employee)))]
@@ -66,7 +69,9 @@ export async function signedIn(base: BaseTables | undefined, user: string, roles
   }
   // the Managing Director first, then by Employee row, so the page opens on the same person every load
   chiefs.sort((a, b) => CHIEF_EXECUTIVE_JOBS.indexOf(a.job) - CHIEF_EXECUTIVE_JOBS.indexOf(b.job) || a.id.localeCompare(b.id))
-  return { admin, orgChart: true, employees, chiefs }
+  const decides = admin || (employees.length > 0 && (await all(base, 'Job Assignment', ['employee', 'job', 'starts_on', 'ends_on'],
+    [['job', '=', 'Store Manager'], ['employee', 'in', employees]])).some(j => throughEnd(j, today)))
+  return { admin, orgChart: true, employees, chiefs, decides }
 }
 
 /** One job the signed-in person holds today, as a reviewer of the Run's lines: the role a page names, and where

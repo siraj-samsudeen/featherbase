@@ -20,6 +20,7 @@ const TABLES: Record<string, Row[]> = {
     { employee: 'E3', job: 'Director', starts_on: '2024-01-01', ends_on: '2026-11-27' },
     { employee: 'E4', job: 'Director', starts_on: '2024-01-01', ends_on: null },
     { employee: 'E5', job: 'Store Manager', starts_on: '2024-01-01', ends_on: null },
+    { employee: 'E3', job: 'Store Manager', starts_on: '2024-01-01', ends_on: '2026-11-27' },
     { employee: 'E6', job: 'Chief Operating Officer', starts_on: '2024-01-01', ends_on: null },
   ],
 }
@@ -42,23 +43,29 @@ describe('who is signed in, on the org chart (#1438)', () => {
   })
 
   it("finds the person's current Employee rows by their Person, and their own Chief Executive job today", async () => {
-    expect(await signedIn(base, 'psn_a', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: ['E1'], chiefs: [{ id: 'E1', name: 'Asha', job: 'Director' }] })
+    expect(await signedIn(base, 'psn_a', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: ['E1'], chiefs: [{ id: 'E1', name: 'Asha', job: 'Director' }], decides: false })
   })
 
   it('gives a Store Manager no Chief Executive job, and someone with no Employee row nothing', async () => {
-    expect(await signedIn(base, 'psn_r', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: ['E5'], chiefs: [] })
-    expect(await signedIn(base, 'psn_nobody', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: [], chiefs: [] })
+    // a Store Manager today decides sent changes (Approvals in the sidebar); nobody else does
+    expect(await signedIn(base, 'psn_r', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: ['E5'], chiefs: [], decides: true })
+    expect(await signedIn(base, 'psn_nobody', [], '2026-11-28')).toEqual({ admin: false, orgChart: true, employees: [], chiefs: [], decides: false })
+  })
+
+  it('a Store Manager job that has ended decides nothing', async () => {
+    expect((await signedIn(base, 'psn_l', [], '2026-11-28')).decides).toBe(false)
   })
 
   it("gives an administrator every Chief Executive today, the Managing Director first; not an ended job or a leaver's", async () => {
     const got = await signedIn(base, 'Administrator', [], '2026-11-28')
     expect(got.admin).toBe(true)
+    expect(got.decides).toBe(true)
     expect(got.chiefs.map(c => c.id)).toEqual(['E2', 'E1', 'E6'])
     expect((await signedIn(base, 'psn_x', ['System Manager'], '2026-11-27')).chiefs.map(c => c.id)).toEqual(['E2', 'E1', 'E3', 'E6'])
   })
 
   it('knows no one on an instance without the org chart, but still knows an administrator', async () => {
-    expect(await signedIn(undefined, 'psn_a', [], '2026-11-28')).toEqual({ admin: false, orgChart: false, employees: [], chiefs: [] })
-    expect(await signedIn({ ...base, available: async () => false }, 'psn_a', ['System Manager'], '2026-11-28')).toEqual({ admin: true, orgChart: false, employees: [], chiefs: [] })
+    expect(await signedIn(undefined, 'psn_a', [], '2026-11-28')).toEqual({ admin: false, orgChart: false, employees: [], chiefs: [], decides: false })
+    expect(await signedIn({ ...base, available: async () => false }, 'psn_a', ['System Manager'], '2026-11-28')).toEqual({ admin: true, orgChart: false, employees: [], chiefs: [], decides: true })
   })
 })

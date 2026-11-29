@@ -308,12 +308,14 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['declared_sidebar', '0.13.48', '0.13.49', 0],
       // #1458: Director, MD, COO and Dash All-Stores Reader reach their own region; no Table change.
       ['top_jobs_own_region', '0.13.49', '0.13.50', 0],
+      // a person's jobs are listed highest first (whoIs); no Table change.
+      ['jobs_highest_first', '0.13.50', '0.13.51', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.50')
+    expect(pkg.version).toBe('0.13.51')
   })
 })

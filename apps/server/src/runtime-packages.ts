@@ -649,7 +649,11 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
             row: ctx.row, old: ctx.old, user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
             now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
             documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),
-            reject(message, fields) { throw new AppError('ValidationError', message, fields) },
+            reject(message, fields) {
+              // a refused save says who, on which Table, and why in the server log, so it can be traced afterwards
+              console.warn(JSON.stringify({ event: 'app_save_refused', app: manifest.name, table, person: ctx.user, message }))
+              throw new AppError('ValidationError', message, fields)
+            },
           })
         } finally { await access.close(); await base.close() }
       }) }

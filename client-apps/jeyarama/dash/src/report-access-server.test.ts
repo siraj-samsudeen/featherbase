@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   accessKey, accessPage, addReport, addToBundle, becauseLine, diveChoices, diveChoicesPrepared, giveReport, grantOptions, makeBundle, personLookup, personSearch,
   removeAccess, removeFromBundle, validators, type AccessContext,
+  bySeniority,
 } from './report-access-server'
 import { checkedSave } from './team-access'
 
@@ -179,10 +180,17 @@ describe('telling people with the same name apart (#1216)', () => {
     ])
   })
 
+  it('lists a person\'s jobs highest first, as Job Assignment ranks them; Head office staff with Staff', () => {
+    const order = (jobs: string[]) => jobs.map(job => ({ job, line: job })).sort(bySeniority).map(x => x.job)
+    expect(order(['Staff', 'Store Manager', 'Team Leader'])).toEqual(['Store Manager', 'Team Leader', 'Staff'])
+    expect(order(['Head office staff', 'Team Leader', 'Buyer'])).toEqual(['Team Leader', 'Head office staff', 'Buyer'])
+    expect(order(['Staff', 'Head office staff'])).toEqual(['Head office staff', 'Staff'])
+  })
+
   it('finds a person by part of their code, in any letter case, and lists everyone once in name order', async () => {
     expect((await personSearch(context({ payload: { q: 'e100' } }, SAME_NAMES))).map(found => found.code)).toEqual(['E1001', 'E1002', 'E1003'])
     expect(await personSearch(context({ payload: { q: 'E2001' } }, SAME_NAMES))).toEqual([
-      { person: 'two', name: 'Tara', code: 'E2001', jobs: ['Floor Manager · Lakeside', 'Store Manager · Hilltop'], staff: 'current' },
+      { person: 'two', name: 'Tara', code: 'E2001', jobs: ['Store Manager · Hilltop', 'Floor Manager · Lakeside'], staff: 'current' },
     ])
     // A name and a code can both match the same person: still once.
     const both = { Employee: [{ row_id: 'E1', employee_code: 'AB12', person: 'ab', name: 'Abby', status: 'Current' }] }

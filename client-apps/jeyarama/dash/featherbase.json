@@ -3661,6 +3661,12 @@
       "fromVersion": "0.13.49",
       "toVersion": "0.13.50",
       "operations": []
+    },
+    {
+      "id": "jobs_highest_first",
+      "fromVersion": "0.13.50",
+      "toVersion": "0.13.51",
+      "operations": []
     }
   ],
   "baseTables": {
