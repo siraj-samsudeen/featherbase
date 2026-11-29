@@ -677,6 +677,12 @@ async function runCommand(argv: string[], io: CommandIO): Promise<number> {
     }
     case 'motherduck:umbrella': {
       const { fileReviewTicketsUnderUmbrella, formatUmbrellaFiling } = await import('./motherduck-accounts')
+      // Tickets' actions run in this process: load the apps as the server's boot does, delivered copies included.
+      const { discoverAppLibrary } = await import('./app-library')
+      const { appPathsFromEnvironment } = await import('./app-delivery')
+      const { loadInstalledApps } = await import('./apps')
+      await discoverAppLibrary(appPathsFromEnvironment())
+      await loadInstalledApps()
       const apply = rest.includes('--apply')
       if (apply) {
         const { assertDatabaseEnvironment } = await import('./db-environment')
