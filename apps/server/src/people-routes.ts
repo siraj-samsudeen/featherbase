@@ -7,7 +7,7 @@ import { addIdentifier, addableSystems, deleteIdentifier, findByIdentifier, iden
 import { createServiceAccount, listServiceAccounts, renameServiceAccount, setServiceAccountDisplayName, setServiceAccountEnabled, setServiceAccountRoles } from './service-accounts'
 import { principalReach } from './token-reach'
 import { explainAccess } from './access-explanation'
-import { pickPeople, principalNames, tableMembers } from './people-directory'
+import { chosenPeople, pickPeople, principalNames, tableMembers } from './people-directory'
 import { actorNamesOn } from './actor-names'
 import { googleAuthorizeUrl, googleAvailable, newLoginChallenge, codeChallengeFor } from './oauth'
 import { MICROSOFT_CALLBACK_PATH, microsoftAuthorizeUrl, microsoftAvailable } from './microsoft'
@@ -119,6 +119,9 @@ peopleRoutes.post('/api/people/actor_names', async (c) => {
 peopleRoutes.get('/api/table_members/:table', async (c) => c.json({ data: await tableMembers(c.req.param('table'), who(c)) }))
 
 peopleRoutes.get('/api/people/pick', async (c) => {
+  // #1466: `ids` asks for people already chosen: each by their name, and by what tells them from another of that name
+  const ids = c.req.query('ids')?.split(',').filter(Boolean)
+  if (ids) return c.json({ people: await chosenPeople(ids, who(c)) })
   return c.json({ people: await pickPeople(c.req.query('q') ?? '', who(c), Number(c.req.query('limit') ?? 10)) })
 })
 

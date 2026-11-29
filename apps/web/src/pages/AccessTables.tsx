@@ -17,6 +17,7 @@ interface Line {
   label: string
   app: { name: string; title: string } | null
   readers: string[]
+  own_readers: string[]
   everyone: boolean
   rule: RowRule | null
   rule_columns: string[]
@@ -52,6 +53,25 @@ function RuleTag({ line }: { line: Line }) {
   )
 }
 
+/** Who reaches the Table and, beneath, whose grant is for their own rows only: that narrows before the rule does. */
+function Who({ line }: { line: Line }) {
+  const who = line.everyone ? 'Everyone who signs in'
+    : line.readers.length ? <Listed items={line.readers.map((role) => <RoleLink key={role} role={role} />)} />
+    // no role holds a grant: System Managers still reach it, unless an app's policy keeps them out too
+    : <span className="text-ink-muted">{line.policy && !line.policy.roles.includes('System Manager') ? 'No one yet' : 'System Managers only'}</span>
+  const every = line.own_readers.length === line.readers.length
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <span>{who}</span>
+      {line.own_readers.length > 0 && (
+        <span className="text-[13px] text-ink-muted" data-testid="own-rows-only">
+          {every ? 'their own rows only' : <><Listed items={line.own_readers.map((role) => <RoleLink key={role} role={role} />)} />: their own rows only</>}
+        </span>
+      )}
+    </span>
+  )
+}
+
 function Narrowed({ line }: { line: Line }) {
   const { policy } = line
   return (
@@ -76,13 +96,7 @@ function Narrowed({ line }: { line: Line }) {
 const COLUMNS: DataColumn<Line>[] = [
   { key: 'table', header: 'Table', phone: 'title', cell: (line) => <span className="sm:whitespace-nowrap"><TableLink table={line.table} label={line.label} href={accessHref(line.table)} /></span> },
   { key: 'app', header: 'App', phone: 'meta', cell: (line) => (line.app ? <AppLink {...line.app} /> : '—') },
-  {
-    key: 'who', header: 'Who reaches it', phone: 'value',
-    cell: (line) => line.everyone ? 'Everyone who signs in'
-      : line.readers.length ? <Listed items={line.readers.map((role) => <RoleLink key={role} role={role} />)} />
-      // no role holds a grant: System Managers still reach it, unless an app's policy keeps them out too
-      : <span className="text-ink-muted">{line.policy && !line.policy.roles.includes('System Manager') ? 'No one yet' : 'System Managers only'}</span>,
-  },
+  { key: 'who', header: 'Who reaches it', phone: 'value', cell: (line) => <Who line={line} /> },
   { key: 'rule', header: 'Which rows they read', phone: 'status', cell: (line) => <RuleTag line={line} /> },
   { key: 'narrowed', header: 'Also narrowed by', phone: 'value', cell: (line) => <Narrowed line={line} /> },
   {

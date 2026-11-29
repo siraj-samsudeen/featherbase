@@ -234,8 +234,17 @@ export function LinkControl({
   }
 
   const principalName = usePrincipalName(picker.peopleSearch && value ? String(value) : null)
+  // #1466: a person already chosen who shares their name with someone else reads as the option that was picked
+  // ("Kumar · @kumar.s"), so the two can be told apart in the box too. Anyone else reads by their name.
+  const pickedPerson = useQuery({
+    queryKey: ['people-pick-label', String(value ?? '')],
+    enabled: Boolean(picker.peopleSearch && value),
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: () => api.get<{ people: { row_id: string; label: string }[] }>(`/api/people/pick?ids=${encodeURIComponent(String(value))}`).then((res) => res.people[0]?.label ?? null, () => null),
+  })
   const valueLabel = picker.peopleSearch
-    ? value ? principalLabel(String(value), principalName, principalName === null) : null
+    ? value ? pickedPerson.data ?? principalLabel(String(value), principalName, principalName === null) : null
     : picker.labelField && current.data ? String(current.data[picker.labelField] ?? '') || null : null
   // #881: the Table is the reader's only clue; the row's name stays private.
   const noAccess = anyTable && Boolean(value) && targetMeta.isError

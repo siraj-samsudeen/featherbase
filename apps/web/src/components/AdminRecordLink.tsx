@@ -5,7 +5,7 @@ import { RecordLink } from '@featherbase/shop-floor'
 
 /** A record named on an Admin page, opened in place (no page load), so a page with something unsaved asks before
  *  it is left this way as any other. */
-export function AdminRecordLink(props: { table: string; rowId: string; name: string; href?: string; canOpen?: boolean }) {
+export function AdminRecordLink(props: { table: string; rowId: string; name: string; detail?: string | null; href?: string; canOpen?: boolean; layout?: 'inline' | 'two-lines' }) {
   const navigate = useNavigate()
   return <RecordLink {...props} onNavigate={(href) => void navigate({ href })} />
 }

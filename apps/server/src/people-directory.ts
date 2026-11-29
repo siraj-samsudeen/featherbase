@@ -138,6 +138,28 @@ interface PickedPerson {
  *  when there is no username. Reads Person as the viewer (scopedWhere), so a
  *  person found is a person they may read. */
 export async function pickPeople(q: string, viewer: string, limit = 10): Promise<PickedPerson[]> {
+  return (await pickedPeople(q, viewer, limit)).map(({ row_id, name, detail }) => ({ row_id, label: [name, detail].filter(Boolean).join(' · ') || '(no name)' }))
+}
+
+/** #1466: people already chosen, as a page names them: by their name, and by what the picker's options tell them
+ *  apart with only when someone else the viewer may read has the same name ("Kumar · @kumar.s"). */
+export async function chosenPeople(ids: readonly string[], viewer: string): Promise<PickedPerson[]> {
+  const wanted = [...new Set(ids)].slice(0, 50)
+  if (!wanted.length) return []
+  return (await pickedPeople('', viewer, wanted.length, wanted)).map(({ row_id, name, detail, shared }) =>
+    ({ row_id, label: [name, shared ? detail : ''].filter(Boolean).join(' · ') || '(no name)' }))
+}
+
+/** #1466: what tells each of `ids` from someone of the same name, for those who share their name with someone else
+ *  the viewer may read: the picker's own words ("@username", else the address, else the employee code). */
+export async function peopleDetails(ids: readonly string[], viewer: string): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids)].slice(0, 50)
+  if (!wanted.length) return new Map()
+  return new Map((await pickedPeople('', viewer, wanted.length, wanted)).filter((person) => person.shared && person.detail).map((person) => [person.row_id, person.detail]))
+}
+
+/** The picker's people, name and what tells them apart held separately; `only` keeps it to those ids. */
+async function pickedPeople(q: string, viewer: string, limit: number, only?: readonly string[]): Promise<{ row_id: string; name: string; detail: string; shared: boolean }[]> {
   // #859: a retired person is not offered either (names of people already
   // chosen resolve through the names lookup, which is unaffected).
   const { table, where, cols, readExpression } = await scopedWhere('Person', viewer, hideRetired(await getMeta('Person'), []))
@@ -146,13 +168,17 @@ export async function pickPeople(q: string, viewer: string, limit = 10): Promise
   const selected = (c: string) => cols.has(c) ? readExpression(c) : sql`null::text`
   const like = `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
   const rows = await sql`
+    with readable as (select row_id, replaced_by, ${selected('full_name')} as full_name,
+      ${selected('username')} as username, ${selected('email')} as email
+      from ${sql(table)} where ${where} and not coalesce(built_in, false))
     select p.row_id, ${col('full_name')} as full_name, ${col('username')} as username, ${col('email')} as email,
       (select min(i.value) from person_identifier i join identifier_system s on s.row_id = i.system and s.kind = 'employee-record'
-       where i.person_id = p.row_id and upper_inf(i.valid)) as code
-    from (select row_id, replaced_by, ${selected('full_name')} as full_name,
-      ${selected('username')} as username, ${selected('email')} as email
-      from ${sql(table)} where ${where} and not coalesce(built_in, false)) p
-    where p.replaced_by is null
+       where i.person_id = p.row_id and upper_inf(i.valid)) as code,
+      -- asked only of people already chosen: whether someone else the viewer may read has their name
+      (${Boolean(only)}::boolean and exists (select 1 from readable o where o.row_id <> p.row_id and o.replaced_by is null
+        and lower(trim(o.full_name)) = lower(trim(p.full_name)))) as shared
+    from readable p
+    where p.replaced_by is null and (${!only}::boolean or p.row_id in ${sql(only?.length ? [...only] : [''])})
       and (${q.trim() === ''}::boolean or ${col('full_name')} ilike ${like} or ${col('username')} ilike ${like}
         or ${col('email')} ilike ${like}
         or exists (
@@ -163,7 +189,7 @@ export async function pickPeople(q: string, viewer: string, limit = 10): Promise
   return rows.map((r) => {
     const name = String(r.full_name ?? '').trim()
     const detail = r.username ? `@${String(r.username)}` : (r.email as string | null) || (r.code as string | null) || ''
-    return { row_id: String(r.row_id), label: [name, detail].filter(Boolean).join(' · ') || '(no name)' }
+    return { row_id: String(r.row_id), name, detail, shared: r.shared === true }
   })
 }
 

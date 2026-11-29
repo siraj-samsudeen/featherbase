@@ -27,7 +27,7 @@ interface Step {
 }
 /** What the server says of one person on one Table (apps/server/src/access-check.ts). */
 interface AccessCheck {
-  person: { id: string; name: string }
+  person: { id: string; name: string; detail: string | null }
   table: { name: string; label: string; app: { name: string; title: string } | null }
   steps: Step[]
   total: number | null
@@ -102,7 +102,7 @@ function StepLine({ step, check }: { step: Step; check: AccessCheck }) {
 
 /** The outcome in one sentence: how many of how many rows, and whether they can change them. */
 function Result({ check }: { check: AccessCheck }) {
-  const person = <AdminRecordLink table="Person" rowId={check.person.id} name={check.person.name} />
+  const person = <AdminRecordLink table="Person" rowId={check.person.id} name={check.person.name} detail={check.person.detail} />
   const table = <TableLink table={check.table.name} label={check.table.label} />
   const of = check.total ? `the ${rowsWord(check.total)}` : 'the rows'
   const shared = check.shared ? ` ${rowsWord(check.shared)} shared with them ${check.shared === 1 ? 'opens' : 'open'} by ${check.shared === 1 ? 'its' : 'their'} link, outside the list.` : ''
@@ -147,7 +147,7 @@ export function AccessCheckPage({ person, table, onChoose }: { person?: string; 
         </Select>
         {data?.view_as && (
           <Button className="ml-auto" data-testid="check-view-as" onClick={() => void startViewingAs({ person: data.person.id, name: data.person.name }, setViewError)}>
-            View as {data.person.name}
+            View as {data.person.name}{data.person.detail && <span className="font-normal text-ink-muted"> · {data.person.detail}</span>}
           </Button>
         )}
       </div>

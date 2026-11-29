@@ -12,6 +12,8 @@ export interface AccessTableLine {
   app: { name: string; title: string } | null
   /** Roles that hold a read grant, own rows only included. */
   readers: string[]
+  /** Those of them whose grant is for the rows they created only: the grant narrows before the rule does. */
+  own_readers: string[]
   /** One of them is held by everyone who signs in: All, or a role System Settings gives everyone. */
   everyone: boolean
   rule: RowRule | null
@@ -19,7 +21,8 @@ export interface AccessTableLine {
   /** The labels of the columns the rule names, in its order. */
   rule_columns: string[]
   everyone_reads_whole: boolean
-  /** Not everyone who reaches the Table reads every row: its rule, a Data Scope or an app's access policy narrows. */
+  /** Not everyone who reaches the Table reads every row: a grant for their own rows, its rule, a Data Scope or an
+   *  app's access policy narrows. */
   narrowed: boolean
   /** People and service accounts whose Data Scope narrows this Table's rows. */
   data_scope_people: number
@@ -86,6 +89,7 @@ export async function accessTablesReport(): Promise<AccessTableLine[]> {
     const table = String(row.name)
     const label = (column: string) => labels.get(`${table}\n${column}`) ?? column
     const readers = row.readers as string[]
+    const ownReaders = readers.filter((role) => !(row.whole_readers as string[]).includes(role))
     const scope = tableScope({ name: table, columns: naming.get(table) ?? [], scope_on: row.scope_on as string[] | null, scope_required: row.scope_required as boolean | null }, scoped)
     const people = new Set(scope ? [...(scope.own ?? []), ...scope.refs.flatMap((ref) => [...ref.allowed])] : [])
     // an access policy admits its roles only, so its Table is never read whole by everyone
@@ -93,11 +97,11 @@ export async function accessTablesReport(): Promise<AccessTableLine[]> {
     return {
       table, label: String(row.label),
       app: row.owner_app ? { name: String(row.owner_app), title: apps.get(String(row.owner_app)) ?? String(row.owner_app) } : null,
-      readers, everyone: readers.some((role) => everyone.has(role)),
+      readers, own_readers: ownReaders, everyone: readers.some((role) => everyone.has(role)),
       rule, from: row.row_rule != null ? 'instance' : rule ? 'app' : 'none',
       rule_columns: ruleColumns(rule).map(label),
       everyone_reads_whole: whole,
-      narrowed: people.size > 0 || !!policy || (!!rule && rule.kind !== 'all' && !whole),
+      narrowed: people.size > 0 || !!policy || ownReaders.length > 0 || (!!rule && rule.kind !== 'all' && !whole),
       data_scope_people: people.size,
       data_scope_tables: scope ? [...new Set([...(scope.own ? [table] : []), ...scope.refs.map((ref) => ref.table)])] : [],
       policy: policy ? { roles: [...policy.roles], shared: policy.shared_column ? label(policy.shared_column) : null, follows: policy.inherit_column ? label(policy.inherit_column) : null } : null,

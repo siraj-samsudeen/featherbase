@@ -82,7 +82,7 @@ tableDefRoutes.get('/api/access/check', async (c) => {
   await assertSystemManager(who(c))
   const { mayViewAsPerson } = await import('./view-as')
   const table = c.req.query('table')
-  return c.json(await checkAccess(c.req.query('person'), table ? await resolveTableName(table) : table, (person) => mayViewAsPerson(c.get('user'), person)))
+  return c.json(await checkAccess(c.req.query('person'), table ? await resolveTableName(table) : table, who(c), (person) => mayViewAsPerson(c.get('user'), person)))
 })
 
 // #1466: section 4 of a Table's Access page: what a few of the people who reach it would read with the rule as
@@ -94,7 +94,7 @@ tableDefRoutes.get('/api/table_def/:name/access/preview', async (c) => {
   if (sent !== undefined) {
     try { input = { row_rule: JSON.parse(sent) as unknown } } catch { throw new AppError('ValidationError', 'row_rule must be JSON') }
   }
-  return c.json(await previewAccess(await resolveTableName(c.req.param('name')), input))
+  return c.json(await previewAccess(await resolveTableName(c.req.param('name')), input, who(c)))
 })
 
 tableDefRoutes.get('/api/row_rules', async (c) => {

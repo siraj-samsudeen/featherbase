@@ -120,13 +120,23 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 interface Preview {
   problem: string | null
   total: number | null
-  people: { id: string; name: string; through: string[]; rows: number | null }[]
+  people: { id: string; name: string; detail: string | null; through: string[]; rows: number | null }[]
   more: boolean
+}
+
+/** Why no System Manager is among the people counted for, true to the Table's app policy: it may keep them out, or
+ *  leave them only some rows, and then they do not read every row. */
+function ManagersNote({ policy }: { policy: TableAccess['limits']['policy'] }) {
+  const narrowing = policyNarrowing(policy)
+  if (policy && !policy.roles.includes('System Manager'))
+    return <>System Managers are not listed: the app’s access policy lets in only those holding <Listed last="or" items={policy.roles.map((role) => <RoleLink key={role} role={role} />)} />, a System Manager included.</>
+  if (narrowing) return <>System Managers are not listed: the app’s access policy narrows their rows too ({narrowing}).</>
+  return <>System Managers read every row and are not listed.</>
 }
 
 /** Section 4: for a few of the people who reach the Table, the rows each would read with the rule as it is chosen
  *  on the page, saved or not. The server counts each through the code that reads their lists. */
-function WhatThisGives({ table, rule, sent }: { table: string; rule: RowRuleDraft | null; sent: boolean }) {
+function WhatThisGives({ table, rule, sent, policy }: { table: string; rule: RowRuleDraft | null; sent: boolean; policy: TableAccess['limits']['policy'] }) {
   const search = sent ? `?row_rule=${encodeURIComponent(JSON.stringify(rule))}` : ''
   const preview = useQuery({
     queryKey: ['access-preview', table, search],
@@ -137,7 +147,7 @@ function WhatThisGives({ table, rule, sent }: { table: string; rule: RowRuleDraf
   const data = preview.data
   const total = data?.total ?? null
   const columns: DataColumn<Preview['people'][number]>[] = [
-    { key: 'person', header: 'Person', phone: 'title', cell: (person) => <AdminRecordLink table="Person" rowId={person.id} name={person.name} /> },
+    { key: 'person', header: 'Person', phone: 'title', cell: (person) => <AdminRecordLink table="Person" rowId={person.id} name={person.name} detail={person.detail} layout="two-lines" /> },
     { key: 'through', header: 'Reaches it through', phone: 'meta', cell: (person) => <Listed items={person.through.map((role) => <RoleLink key={role} role={role} />)} /> },
     { key: 'rows', header: 'Rows they read', align: 'end', phone: 'value', cell: (person) => (person.rows === null ? 'not counted' : fmtCount(person.rows)) },
     {
@@ -164,7 +174,7 @@ function WhatThisGives({ table, rule, sent }: { table: string; rule: RowRuleDraf
               empty={{ title: 'No one to count for', body: 'No one but System Managers reaches this Table yet. Give a role a read grant in section 1, and save.' }} />
             {data && data.people.length > 0 && (
               <p className="text-[13px] text-ink-muted" data-testid="gives-note">
-                {data.more ? `The first ${data.people.length} people who reach this Table.` : 'Everyone who reaches this Table through a role.'} System Managers read every row and are not listed.
+                {data.more ? `The first ${data.people.length} people who reach this Table.` : 'Everyone who reaches this Table through a role.'} <ManagersNote policy={policy} />
                 {' '}Grants are counted as saved.
               </p>
             )}
@@ -284,7 +294,11 @@ export function TableAccessPage({ address, problem }: { address: string; problem
     setDirtyRoles(new Set())
     setRuleDirty(false)
     setReturning(false)
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ['permissions', table] }), queryClient.invalidateQueries({ queryKey: ['table-access', address] })])
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['permissions', table] }), queryClient.invalidateQueries({ queryKey: ['table-access', address] }),
+      // section 4 counts the grants as saved: it is counted again from what was just saved
+      queryClient.invalidateQueries({ queryKey: ['access-preview', table] }), queryClient.invalidateQueries({ queryKey: ['access-tables'] }),
+    ])
     setSavedAt(Date.now())
     setSaving(false)
   }
@@ -484,7 +498,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
         </p>
       </Section>
       {info.kinds.length > 0 && info.kind === 'table' && !info.connected && (
-        <WhatThisGives table={info.table} sent={ruleDirty} rule={returning ? info.app_rule : draft.kind ? ruleOf(draft, draft.kind) : null} />
+        <WhatThisGives table={info.table} policy={policy} sent={ruleDirty} rule={returning ? info.app_rule : draft.kind ? ruleOf(draft, draft.kind) : null} />
       )}
       {dirty && <UnsavedBar onSave={() => void save()} saving={saving} disabled={saving} />}
       <LeaveQuestion guard={leaveGuard} body="Your changes to this Table’s access haven’t been saved." />

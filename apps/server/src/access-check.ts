@@ -6,6 +6,7 @@
 import { policyNarrowing, rowRuleSchema, type RowRule, type RuleWord } from 'shared'
 import { explainRoles, tableLabel } from './access-explanation'
 import { actorNames } from './actor-names'
+import { peopleDetails } from './people-directory'
 import { rowRuleProblem } from './app-row-rules'
 import { sql } from './db'
 import { AppError } from './errors'
@@ -16,12 +17,13 @@ import { placesOf } from './place-scope'
 import { ACCESS_LAYERS, hideRetired, scopedWhere, type AccessLayer } from './query'
 import { declaredRule, readsConnectedRows, rowRuleOf, withRuleTried } from './row-rule'
 import { withinTime } from './table-counts'
+import { rowTitles } from './row-titles'
 import { tableRelation } from './table-engine'
 
 type Frag = ReturnType<typeof sql>
 
-/** The longest one count may take before the page says "not counted" instead of waiting. */
-export const CHECK_COUNT_MS = 1_500
+/** The longest all the counts of one answer may take together: one not had by then reads "not counted". */
+export const CHECK_BUDGET_MS = 2_000
 /** How many people section 4 of a Table's Access page counts for. */
 export const PREVIEW_PEOPLE = 8
 
@@ -45,7 +47,8 @@ export interface CheckStep {
 }
 
 export interface AccessCheck {
-  person: { id: string; name: string }
+  /** `detail` tells the person from another of the same name, as the picker's options do; null when there is none. */
+  person: { id: string; name: string; detail: string | null }
   table: { name: string; label: string; app: { name: string; title: string } | null }
   steps: CheckStep[]
   /** Every row of the Table (retired rows apart, as a list leaves them out). Null when not counted. */
@@ -65,9 +68,46 @@ const listed = (items: RuleWord[], last = 'and'): RuleWord[] => items.flatMap((i
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`
 const day = (at: string | null) => (at ? new Date(at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/ /g, '-') : null)
 
-async function count(table: string, where: Frag): Promise<number | null> {
-  const counted = await withinTime<{ rows: string | number }[]>(sql`select count(*)::bigint as rows from ${sql(table)} where ${where}`, CHECK_COUNT_MS)
-  return counted ? Number(counted[0]!.rows) : null
+/** Counts rows, or answers null ("not counted") once the time its answer has is spent. */
+export type Counter = (table: string, where: Frag) => Promise<number | null>
+
+/** The counts of one answer share one length of time, however many they are: each is cancelled when it ends, and
+ *  one asked for after it is not run. They are asked for together, so a slow one does not hold up the others. */
+export function counterWithin(ms = CHECK_BUDGET_MS): Counter {
+  const until = Date.now() + ms
+  return async (table, where) => {
+    const left = until - Date.now()
+    if (left <= 0) return null
+    const counted = await withinTime<{ rows: string | number }[]>(sql`select count(*)::bigint as rows from ${sql(table)} where ${where}`, left)
+    return counted ? Number(counted[0]!.rows) : null
+  }
+}
+
+/** A count asked for now and read later: one never read (the check stopped before it) fails without a sound. */
+function started<T>(asked: Promise<T>): Promise<T> {
+  asked.catch(() => {})
+  return asked
+}
+
+/** Every row of a Table a list would count: retired rows apart. */
+export async function countAllRows(meta: TableMeta, count: Counter): Promise<number | null> {
+  const tbl = await tableRelation(meta.name)
+  return count(tbl, hideRetired(meta, []).length ? sql`${sql(tbl)}.retired_at is null` : sql`true`)
+}
+
+/** The rows of a Table a person reads in a list: the whole of the WHERE their list is read by. */
+export async function countRowsRead(meta: TableMeta, person: string, count: Counter): Promise<number | null> {
+  const scoped = await scopedWhere(meta.name, person, hideRetired(meta, []))
+  return count(scoped.table, scoped.where as Frag)
+}
+
+/** Who did something, as a link to their record: a person or a service account; a step of the system as its words. */
+function actor(id: unknown, names: Map<string, string>): RuleWord {
+  const who = String(id ?? '')
+  const name = names.get(who)
+  if (!name) return 'the system'
+  if (who === 'Administrator' || who.startsWith('psn_')) return record('Person', who, name)
+  return who.startsWith('svc_') ? record('Service Account', who, name) : name
 }
 
 async function personOf(id: unknown): Promise<{ id: string; name: string; enabled: boolean }> {
@@ -87,7 +127,7 @@ async function roleSources(person: string, roles: string[]): Promise<RuleWord[]>
     out.push(record('Role', role.role))
     if (role.everyone) out.push(': given to everyone who signs in.')
     else if (role.through && role.app) out.push(role.through.startsWith('the org chart') ? `: given by ${role.through}.` : `: an app role that comes with their role ${role.through}.`)
-    else out.push(`: given by ${(role.given_by && names.get(role.given_by)) || 'the system'}${role.given_at ? `, ${day(role.given_at)}` : ''}.`)
+    else out.push(': given by ', actor(role.given_by, names), `${role.given_at ? `, ${day(role.given_at)}` : ''}.`)
   }
   return out
 }
@@ -102,14 +142,17 @@ async function readerRoles(person: string, table: string): Promise<{ role: strin
 
 const RULE_TITLE: Record<RowRule['kind'], string> = { all: 'every row', own: 'their own', places: 'their places', through: 'through another', administrators: 'administrators' }
 
-/** The rule as it falls on this person, in words. */
-async function ruleWords(meta: TableMeta, rule: RowRule, person: string): Promise<RuleWord[]> {
+/** The rule as it falls on this person, in words. `own`: their grant already left them only the rows they created,
+ *  so a rule that would give every row gives every row of those. */
+async function ruleWords(meta: TableMeta, rule: RowRule, person: string, viewer: string, own = false): Promise<RuleWord[]> {
   const label = (name: string) => meta.columns.find((c) => c.column_name === name)?.label ?? name
-  if (rule.kind === 'all') return ['Whoever reaches this Table reads every row.']
+  if (rule.kind === 'all') return [own ? 'No further narrowing: every row the grant leaves, which is the rows they created.' : 'Whoever reaches this Table reads every row.']
   if (rule.kind === 'administrators') return ['Only System Managers read its rows.']
   const whole = (rule.whole_for ?? []).filter((role) => role !== 'System Manager')
   const held = whole.length ? (await getRoles(person)).filter((role) => whole.includes(role)) : []
-  if (held.length) return ['Every row: they hold ', ...listed(held.map((role) => record('Role', role)), 'and'), ', which this rule gives every row.']
+  if (held.length) return own
+    ? ['No further narrowing: they hold ', ...listed(held.map((role) => record('Role', role)), 'and'), ', which this rule gives every row, so every row the grant leaves: the rows they created.']
+    : ['Every row: they hold ', ...listed(held.map((role) => record('Role', role)), 'and'), ', which this rule gives every row.']
   if (rule.kind === 'own') return [`The rows they created${rule.columns?.length ? `, and those naming them in ${rule.columns.map(label).join(' or ')}` : ''}.`]
   if (rule.kind === 'through') {
     const column = meta.columns.find((c) => c.column_name === rule.column)
@@ -120,15 +163,28 @@ async function ruleWords(meta: TableMeta, rule: RowRule, person: string): Promis
   const kinds = Object.keys(rule.columns)
   const within = places.filter((place) => Object.keys(place.filters).length && Object.keys(place.filters).every((kind) => kinds.includes(kind)))
   if (!within.length) return ['The org chart gives them no place this Table is read by, so only the rows they created.']
-  return [`Their places on the org chart: ${within.slice(0, 4).map((place) => place.label).join('; ')}${within.length > 4 ? ` and ${within.length - 4} more` : ''}. Also the rows they created.`]
+  const shown = await Promise.all(within.slice(0, 4).map((place) => placeWords(meta, rule.columns, place, viewer)))
+  return ['Their places on the org chart: ', ...shown.flatMap((words, i) => (i ? ['; ', ...words] : words)), `${within.length > 4 ? ` and ${within.length - 4} more` : ''}. Also the rows they created.`]
+}
+
+/** One place, by its label: the org chart's own words, not a record. Where this Table's column for a kind of place
+ *  links to a Table, the rows the place names there follow as links, for those the viewer may read. */
+async function placeWords(meta: TableMeta, columns: Record<string, string>, place: { label: string; filters: Readonly<Record<string, readonly string[]>> }, viewer: string): Promise<RuleWord[]> {
+  const refs: { table: string; row_id: string }[] = []
+  for (const [kind, values] of Object.entries(place.filters)) {
+    const column = meta.columns.find((c) => c.column_name === columns[kind])
+    const target = column?.column_type === 'Reference' ? column.reference_base ?? column.reference_table : null
+    if (target) refs.push(...values.slice(0, 3).map((row_id) => ({ table: target, row_id })))
+  }
+  const rows = refs.length ? await rowTitles(viewer, refs) : []
+  return rows.length ? [`${place.label} (`, ...listed(rows.map((row) => record(row.table, row.row_id, row.title)), 'and'), ')'] : [place.label]
 }
 
 async function ruleSource(meta: TableMeta, app: AccessCheck['table']['app']): Promise<RuleWord[]> {
   if (meta.row_rule == null) return app ? ['Set by the ', record('Installed App', app.name, app.title), ' app.'] : []
   const [set] = await sql`select created_by, created_at from access_log where operation = 'set_row_rule' and ref_table = ${meta.name} order by created_at desc limit 1`
   if (!set) return ['Set on this instance.']
-  const name = (await actorNames([set.created_by])).get(String(set.created_by)) ?? 'the system'
-  return [`Set on this instance by ${name}, ${day((set.created_at as Date).toISOString())}.`]
+  return ['Set on this instance by ', actor(set.created_by, await actorNames([set.created_by])), `, ${day((set.created_at as Date).toISOString())}.`]
 }
 
 const STEP_TITLES: Record<CheckStepKey, string> = { signed_in: 'Signed in', reaches: 'Reaches the Table', rule: 'Row rule', data_scope: 'Data Scope', policy: 'App policy', shared: 'Shared with them' }
@@ -137,7 +193,7 @@ const step = (key: CheckStepKey, state: CheckStep['state'], words: RuleWord[], e
 
 /** The rows shared with the person for reading that they would not read otherwise: a share opens a row directly,
  *  past the grant, the rule and Data Scope, but never past the app's access policy (getDoc). */
-async function sharedBeyond(meta: TableMeta, person: string, listedWhere: Frag | null): Promise<number | null> {
+async function sharedBeyond(meta: TableMeta, person: string, listedWhere: Frag | null, count: Counter): Promise<number | null> {
   if (meta.data_source || meta.kind !== 'table') return null
   const tbl = await tableRelation(meta.name)
   const policy = (await mandatoryWhere(meta, person)).frag
@@ -149,9 +205,10 @@ async function sharedBeyond(meta: TableMeta, person: string, listedWhere: Frag |
  * The check. `viewer` is a System Manager (the route refuses anyone else); `mayViewAs` is asked by the route, which
  * holds the viewer's session.
  */
-export async function checkAccess(personId: unknown, tableName: unknown, viewAs: (person: string) => Promise<boolean>): Promise<AccessCheck> {
+export async function checkAccess(personId: unknown, tableName: unknown, viewer: string, viewAs: (person: string) => Promise<boolean>): Promise<AccessCheck> {
   if (typeof tableName !== 'string' || !tableName) throw new AppError('ValidationError', 'Choose a Table', { table: 'Choose a Table' })
   const person = await personOf(personId)
+  const count = counterWithin()
   const named = await getMeta(tableName)
   // a view is read as its base, and a Sub-table's rows as the rows that hold them: the check is of a Table that has its own rows
   if (named.kind === 'sub_table') throw new AppError('ValidationError', `${tableLabel(named.name, named.label)} is a Sub-table: its rows follow the row that holds them. Check the Table that holds them.`)
@@ -159,24 +216,24 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
   const [app] = meta.owner_app ? await sql`select name, manifest->>'title' as title from installed_app where name = ${meta.owner_app}` : []
   const table: AccessCheck['table'] = { name: meta.name, label: tableLabel(meta.name, meta.label), app: app ? { name: String(app.name), title: String(app.title ?? app.name) } : null }
   const steps: CheckStep[] = []
-  const answer = (rest: Partial<AccessCheck> = {}): AccessCheck => {
+  const answer = async (rest: Partial<AccessCheck> = {}): Promise<AccessCheck> => {
     const stopped = steps.find((s) => s.state === 'stops')?.key ?? null
     for (const key of CHECK_STEPS) if (!steps.some((s) => s.key === key)) steps.push(step(key, 'not_reached', []))
     steps.sort((a, b) => CHECK_STEPS.indexOf(a.key) - CHECK_STEPS.indexOf(b.key))
-    return { person: { id: person.id, name: person.name }, table, steps, total: null, reads: stopped ? 0 : null, shared: null, stopped_at: stopped, can: { change: false, create: false, delete: false }, view_as: false, ...rest }
+    return { person: { id: person.id, name: person.name, detail }, table, steps, total: await totalAsked, reads: stopped ? 0 : null, shared: null, stopped_at: stopped, can: { change: false, create: false, delete: false }, view_as: false, ...rest }
   }
   const outside = Boolean(meta.data_source)
   const countable = !outside && meta.kind === 'table'
-  const tbl = countable ? await tableRelation(meta.name) : ''
-  // every row a list would count: retired rows apart
-  const total = countable ? await count(tbl, sql`${hideRetired(meta, []).length ? sql`${sql(tbl)}.retired_at is null` : sql`true`}`) : null
+  // asked for now and read when the answer is put together, so the steps' own counts run beside it
+  const totalAsked = started(countable ? countAllRows(meta, count) : Promise.resolve(null))
+  const detail = (await peopleDetails([person.id], viewer)).get(person.id) ?? null
   const uncounted = (rows: number | null): Pick<CheckStep, 'rows' | 'uncounted'> => ({ rows, uncounted: rows === null ? (countable ? 'slow' : 'outside') : null })
 
   // 1 · signed in
   const source: RuleWord[] = ['Their record: ', record('Person', person.id, person.name), '.']
   if (!person.enabled) {
     steps.push(step('signed_in', 'stops', ['Turned off: this person cannot sign in.'], { source }))
-    return answer({ total })
+    return answer()
   }
   steps.push(step('signed_in', 'passes', ['An active account: they can sign in.'], { source }))
 
@@ -192,9 +249,9 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
       ? ['No role they hold has a read grant on this Table.']
       : ['The app’s access policy lets in only those holding ', ...listed(policy!.roles.map((role) => record('Role', role)), 'or'), ', and they hold none of them.'],
     { source: admitted ? [] : table.app ? ['Set by the ', record('Installed App', table.app.name, table.app.title), ' app.'] : [] }))
-    const shared = await sharedBeyond(meta, person.id, null)
+    const shared = await sharedBeyond(meta, person.id, null, count)
     steps.push(shared ? step('shared', 'passes', [`${plural(shared, 'row')} shared with them directly: they open by their link, and are not in the list.`], { rows: shared }) : step('shared', 'not_applying', ['No rows shared directly.'], { rows: shared }))
-    return answer({ total, shared, view_as })
+    return answer({ shared, view_as })
   }
   const can = {
     change: (await permissionScope(person.id, meta.name, 'write')) !== 'none',
@@ -212,37 +269,47 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
       { source: privileged ? [] : await roleSources(person.id, readers.map((r) => r.role)), ...uncounted(null) }))
     const rule = await rowRuleOf(meta)
     const reads = privileged || (outside ? await readsConnectedRows(meta, person.id) : rule?.kind === 'all')
-    const words: RuleWord[] = privileged ? ['Does not narrow a System Manager.'] : !rule ? ['Closed: no rule yet. Only System Managers read its rows.'] : await ruleWords(meta, rule, person.id)
+    const words: RuleWord[] = privileged ? ['Does not narrow a System Manager.'] : !rule ? ['Closed: no rule yet. Only System Managers read its rows.'] : await ruleWords(meta, rule, person.id, viewer)
     steps.push(step('rule', privileged ? 'not_applying' : reads ? 'passes' : 'stops', words, { title: rule && !privileged ? `Row rule: ${RULE_TITLE[rule.kind]}` : 'Row rule', source: await ruleSource(meta, table.app), ...(reads ? uncounted(null) : {}) }))
     if (reads) {
       const why = outside ? 'A connected Table is read whole or not at all: its rows live on its source.' : 'A Settings Table has one row.'
       for (const key of ['data_scope', 'policy', 'shared'] as const) steps.push(step(key, 'not_applying', [why]))
     }
-    return answer({ total, reads: reads ? null : 0, can, view_as })
+    return answer({ reads: reads ? null : 0, can, view_as })
   }
 
   const scoped = await scopedWhere(meta.name, person.id, hideRetired(meta, []))
   const upTo = (layer: AccessLayer): Frag => ACCESS_LAYERS.slice(0, ACCESS_LAYERS.indexOf(layer) + 1).reduce<Frag>((all, part) => sql`${all} and ${scoped.parts[part]}`, scoped.parts.base)
   const own = scope === 'own_rows'
-  const afterGrant = await count(scoped.table, upTo('grant'))
+  const rule = await rowRuleOf(meta)
+  /** The rule lets no one but a System Manager on: nothing after it is counted. */
+  const closed = !privileged && (!rule || rule.kind === 'administrators')
+  // every count the answer needs is asked for at once, within the one length of time they share
+  const asked = {
+    grant: started(count(scoped.table, upTo('grant'))),
+    rule: closed || privileged ? null : started(count(scoped.table, upTo('rule'))),
+    scope: closed ? null : started(count(scoped.table, upTo('scope'))),
+    reads: closed ? null : started(count(scoped.table, scoped.where as Frag)),
+    shared: started(sharedBeyond(meta, person.id, closed ? null : scoped.where as Frag, count)),
+  }
+  const afterGrant = await asked.grant
   steps.push(step('reaches', 'passes', privileged
     ? [`A System Manager reaches every Table.${operations}`]
     : ['Reads through ', ...listed(readers.map((r) => record('Role', r.role))), own ? ', a grant for the rows they created only.' : '.', operations],
   { source: privileged ? [] : await roleSources(person.id, readers.map((r) => r.role)), ...uncounted(afterGrant) }))
 
   // 3 · the row rule
-  const rule = await rowRuleOf(meta)
   const ruleStep = { title: rule && !privileged ? `Row rule: ${RULE_TITLE[rule.kind]}` : 'Row rule', source: await ruleSource(meta, table.app) }
   if (privileged) steps.push(step('rule', 'not_applying', ['Does not narrow a System Manager.'], { ...ruleStep, ...uncounted(afterGrant) }))
   else if (!rule || rule.kind === 'administrators') {
     steps.push(step('rule', 'stops', rule ? ['Only System Managers read its rows.'] : ['Closed: no rule yet. Only System Managers read its rows.'], ruleStep))
-    const shared = await sharedBeyond(meta, person.id, null)
+    const shared = await asked.shared
     steps.push(shared ? step('shared', 'passes', [`${plural(shared, 'row')} shared with them directly: they open by their link, and are not in the list.`], { rows: shared }) : step('shared', 'not_applying', ['No rows shared directly.'], { rows: shared }))
-    return answer({ total, shared, can, view_as })
-  } else steps.push(step('rule', 'passes', await ruleWords(meta, rule, person.id), { ...ruleStep, ...uncounted(await count(scoped.table, upTo('rule'))) }))
+    return answer({ shared, can, view_as })
+  } else steps.push(step('rule', 'passes', await ruleWords(meta, rule, person.id, viewer, own), { ...ruleStep, ...uncounted(await asked.rule!) }))
 
   // 4 · Data Scope
-  const afterScope = await count(scoped.table, upTo('scope'))
+  const afterScope = await asked.scope!
   const limit = privileged ? null : tableScope(meta, await getScopeMap(person.id))
   if (privileged) steps.push(step('data_scope', 'not_applying', ['Does not narrow a System Manager.'], uncounted(afterScope)))
   else if (!limit) steps.push(step('data_scope', 'not_applying', ['No limit set for this person on this Table.'], uncounted(afterScope)))
@@ -256,11 +323,11 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
         ...(limit.own ? [`${plural(limit.own.size, 'row')} of this Table`] : []),
         ...limit.refs.map((ref) => `rows whose ${meta.columns.find((c) => c.column_name === ref.column)?.label ?? ref.column} is one of ${plural(ref.allowed.size, 'row')} they are limited to`),
       ]), '. It applies on top of the rule, to rows that name them too.']
-    steps.push(step('data_scope', 'passes', words, { source: setters.length ? [`Set by ${[...new Set(setters.map((row) => names.get(String(row.created_by)) ?? 'the system'))].join(', ')}.`] : [], ...uncounted(afterScope) }))
+    steps.push(step('data_scope', 'passes', words, { source: setters.length ? ['Set by ', ...listed(setters.map((row) => actor(row.created_by, names))), '.'] : [], ...uncounted(afterScope) }))
   }
 
   // 5 · the app's access policy: the whole of what a list gives them
-  const reads = await count(scoped.table, scoped.where as Frag)
+  const reads = await asked.reads!
   const narrowing = policyNarrowing(policy && {
     shared: policy.shared_column ? meta.columns.find((c) => c.column_name === policy.shared_column)?.label ?? policy.shared_column : null,
     follows: policy.inherit_column ? meta.columns.find((c) => c.column_name === policy.inherit_column)?.label ?? policy.inherit_column : null,
@@ -272,18 +339,18 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
   ], { source: table.app ? ['Set by the ', record('Installed App', table.app.name, table.app.title), ' app.'] : [], ...uncounted(reads) }))
 
   // 6 · rows shared with them
-  const shared = await sharedBeyond(meta, person.id, scoped.where as Frag)
+  const shared = await asked.shared
   steps.push(shared
     ? step('shared', 'passes', [`${plural(shared, 'more row')} shared with them directly: they open by their link, and are not in the list.`], { rows: shared })
     : step('shared', 'not_applying', [shared === null ? 'Shares were not counted.' : 'No rows shared beyond those above.'], { rows: shared, uncounted: shared === null ? 'slow' : null }))
-  return answer({ total, reads, shared, can, view_as })
+  return answer({ reads, shared, can, view_as })
 }
 
 export interface AccessPreview {
   /** Why the rule as chosen cannot be counted with (what a save would refuse it for), else null. */
   problem: string | null
   total: number | null
-  people: { id: string; name: string; through: string[]; rows: number | null }[]
+  people: { id: string; name: string; detail: string | null; through: string[]; rows: number | null }[]
   /** More people reach the Table than are counted for. */
   more: boolean
 }
@@ -292,7 +359,7 @@ export interface AccessPreview {
  * Section 4 of a Table's Access page: for a few of the people who reach the Table, the rows each would read with
  * `rule` (the rule as chosen on the page, saved or not). Each is counted through scopedWhere with the rule tried.
  */
-export async function previewAccess(tableName: string, input: { row_rule?: unknown }): Promise<AccessPreview> {
+export async function previewAccess(tableName: string, input: { row_rule?: unknown }, viewer: string): Promise<AccessPreview> {
   const meta = await getMeta(tableName)
   const none: AccessPreview = { problem: null, total: null, people: [], more: false }
   if (meta.kind !== 'table' || meta.data_source) return none
@@ -306,12 +373,13 @@ export async function previewAccess(tableName: string, input: { row_rule?: unkno
     if (problem) return { ...none, problem }
     rule = parsed.data
   }
-  const tbl = await tableRelation(meta.name)
-  const total = await count(tbl, sql`${hideRetired(meta, []).length ? sql`${sql(tbl)}.retired_at is null` : sql`true`}`)
+  // the total and each person's rows share one length of time, and are counted side by side
+  const count = counterWithin()
+  const totalAsked = started(countAllRows(meta, count))
   // the roles that hold a read grant, and the people who hold one of them themselves; a role that reaches a person
   // another way (everyone, an app's binding, the org chart) is found by asking for each candidate
   const granted = (await sql`select distinct role from permission where ref_table = ${meta.name} and operation = 'read' and parent_permission is null`).map((row) => String(row.role))
-  if (!granted.length) return { ...none, total }
+  if (!granted.length) return { ...none, total: await totalAsked }
   const { everyoneRoles } = await import('./everyone-roles')
   const everyone = new Set(['All', ...(await everyoneRoles(sql))])
   const candidates = granted.some((role) => everyone.has(role))
@@ -321,18 +389,19 @@ export async function previewAccess(tableName: string, input: { row_rule?: unkno
         or exists (select 1 from has_role h join app_role_binding b on b.bound_role = h.role where h.parent = p.row_id and h.parenttype = 'Person' and b.app_role in ${sql(granted)})
         or exists (select 1 from app_role_from_org_chart o where o.person = p.row_id and o.app_role in ${sql(granted)}))
       order by full_name, row_id limit ${PREVIEW_PEOPLE * 4}`
-  const people: AccessPreview['people'] = []
+  const reaching: string[] = []
   let more = false
   for (const candidate of candidates) {
     const id = String(candidate.row_id)
     if (await isPrivileged(id)) continue
     if ((await permissionScope(id, meta.name, 'read')) === 'none') continue
-    if (people.length === PREVIEW_PEOPLE) { more = true; break }
-    const rows = await withRuleTried(meta.name, rule, async () => {
-      const scoped = await scopedWhere(meta.name, id, hideRetired(meta, []))
-      return count(scoped.table, scoped.where as Frag)
-    })
-    people.push({ id, name: (await personOf(id)).name, through: (await readerRoles(id, meta.name)).map((r) => r.role), rows })
+    if (reaching.length === PREVIEW_PEOPLE) { more = true; break }
+    reaching.push(id)
   }
-  return { problem: null, total, people, more }
+  const details = await peopleDetails(reaching, viewer)
+  const people = await Promise.all(reaching.map(async (id) => ({
+    id, name: (await personOf(id)).name, detail: details.get(id) ?? null, through: (await readerRoles(id, meta.name)).map((r) => r.role),
+    rows: await withRuleTried(meta.name, rule, () => countRowsRead(meta, id, count)),
+  })))
+  return { problem: null, total: await totalAsked, people, more }
 }
