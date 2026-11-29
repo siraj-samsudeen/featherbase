@@ -534,10 +534,11 @@ export function tellingRoles(roles: string[], everyoneRoles: readonly string[] =
  *  their top job and its store as the app that describes people says it, else their telling roles: the
  *  first and how many more. Nothing while the app's answer is on its way, so the line doesn't jump. */
 export function accountLine(
-  who: { roles: string[]; capabilities: { manage: boolean } },
+  who: { roles: string[]; capabilities: { manage: boolean } } | undefined,
   facts: AccountFacts | null | undefined,
   pending = false,
 ): string {
+  if (!who) return ''
   if (who.capabilities.manage) return 'System Manager'
   if (pending) return ''
   if (facts?.job) return [facts.job.role, facts.job.site?.name].filter(Boolean).join(' · ')
@@ -557,7 +558,7 @@ function AccountMenu({ inMenu, inSidebar }: {
   const navigate = useNavigate()
   const whoami = useWhoAmI().data
   const account = useAccountFacts()
-  const line = whoami ? accountLine(whoami, account.data, account.isPending && account.fetchStatus !== 'idle') : ''
+  const line = accountLine(whoami, account.data, account.isPending && account.fetchStatus !== 'idle')
   const caps = whoami?.capabilities
   const [open, setOpen] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -651,7 +652,6 @@ function AccountMenu({ inMenu, inSidebar }: {
             <AccountStanding
               job={account.data?.job ?? null}
               roles={tellingRoles(whoami.roles)}
-              manage={Boolean(caps?.manage)}
               canOpenRole={Boolean(caps && (caps.manage || caps.tables.includes('Role')))}
               onNavigate={(href) => { setOpen(false); void navigate({ href }) }}
             />
@@ -711,16 +711,14 @@ function AccountMenu({ inMenu, inSidebar }: {
  *  hold (not All or Guest), so nothing the sidebar's one line leaves out is lost. Each record is a
  *  RecordLink (#1227): the job's records were named only where the person may read them; a role opens
  *  for someone who may read Role. */
-function AccountStanding({ job, roles, manage, canOpenRole, onNavigate }: {
+function AccountStanding({ job, roles, canOpenRole, onNavigate }: {
   job: AccountFacts['job']
   roles: string[]
-  manage: boolean
   canOpenRole: boolean
   onNavigate: (href: string) => void
 }) {
   const { t } = useI18n()
-  const shownRoles = manage && !roles.includes('System Manager') ? ['System Manager', ...roles] : roles
-  if (!job && !shownRoles.length) return null
+  if (!job && !roles.length) return null
   return (
     <div className="border-t border-border px-3 py-2 text-xs" data-testid="account-standing">
       {job && (
@@ -734,11 +732,11 @@ function AccountStanding({ job, roles, manage, canOpenRole, onNavigate }: {
           </div>
         </div>
       )}
-      {shownRoles.length > 0 && (
+      {roles.length > 0 && (
         <div data-testid="account-roles">
           <div className="text-ink-muted">{t('Roles')}</div>
           <ul className="text-sm text-ink">
-            {shownRoles.map((role) => (
+            {roles.map((role) => (
               <li key={role} className="truncate">
                 <RecordLink table="Role" rowId={role} name={role} canOpen={canOpenRole} onNavigate={onNavigate} />
               </li>
