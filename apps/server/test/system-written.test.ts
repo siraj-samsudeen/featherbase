@@ -50,6 +50,7 @@ const SYSTEM_WRITTEN = [
   'Job Execution',
   'Leaver Sign In',
   'Notification Log',
+  'Request Log',
   'User Event',
   'Version',
 ]

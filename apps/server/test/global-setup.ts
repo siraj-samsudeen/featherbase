@@ -54,7 +54,8 @@ import { ensureExternalDatabase } from './external-database'
 // instance_settings_apply (#465 D5): the CLI tests apply a settings file for
 // real, and a run killed before their cleanup would leave every field that
 // file named locked for every later run.
-const SHARED_TABLES = ['background_job', 'user_event', 'instance_settings_apply']
+// request_log (#1468): written for every call, so committed tests and e2e runs leave rows nothing reads again.
+const SHARED_TABLES = ['background_job', 'user_event', 'instance_settings_apply', 'request_log']
 
 export async function setup() {
   // Uses the app's own connection, since runMigrations and the environment
