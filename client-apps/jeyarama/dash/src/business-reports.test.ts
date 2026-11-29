@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { MANAGING_ROLES, businessReports, businessReportsReaching, businessRolesOpen, opensDashByBusinessRoles } from './business-reports'
 import { TEAM_MANAGER } from './team-access'
-import { VIEW_AS_TESTER } from './view-as-people'
+import { ACT_AS_TESTER, VIEW_AS_TESTER } from './view-as-people'
 
 const row = (over: Record<string, string | null>) => ({ report: null, report_bundle: null, person: null, role: null, job: null, business_role: null, ...over })
 
@@ -56,6 +56,6 @@ describe('whether Dash opens under business roles', () => {
   })
 
   it('names the managing roles as Dash declares them', () => {
-    expect([...MANAGING_ROLES].sort()).toEqual(['Report Access Manager', 'System Manager', TEAM_MANAGER, VIEW_AS_TESTER].sort())
+    expect([...MANAGING_ROLES].sort()).toEqual(['Report Access Manager', 'System Manager', TEAM_MANAGER, VIEW_AS_TESTER, ACT_AS_TESTER].sort())
   })
 })

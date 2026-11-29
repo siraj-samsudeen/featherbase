@@ -173,6 +173,8 @@ await person('access-manager@example.test', 'Made-up Access Manager', ['Report A
 await person('view-as-tester@example.test', 'Made-up Tester', ['View As Tester'], false)
 // #1222 (E): someone who manages report access and may view as anyone: "What a person sees" offers View as.
 await person('view-as-manager@example.test', 'Made-up Access Tester', ['Report Access Manager', 'View As Tester'], false)
+// #1469: someone who tests the app by acting as anyone: what they change is the person's, marked with their name.
+await person('act-as-tester@example.test', 'Made-up Acting Tester', ['Act As Tester', 'Report Access Manager'], false)
 // #1216: same-named people on that page. Four current Kumars are among the readers above; here a
 // Kumar who has left and someone not on the staff list, each given a report directly with one current Kumar.
 const leftKumar = await person('reader-same-left@example.test', 'Kumar')
@@ -278,6 +280,8 @@ Business roles (#1218, #1277; the old rules decide until a System Manager sets t
   reader-staff1 (Siva, who would lose Dash) and reader-office (Omar, Head Office: no Dash until a role is given by hand).
 View as (#1222), same password:
   view-as-tester@example.test          View As Tester: sees Dash as any of the people above, for viewing only
-  view-as-manager@example.test         Report Access Manager and View As Tester: "What a person sees" offers View as`)
+  view-as-manager@example.test         Report Access Manager and View As Tester: "What a person sees" offers View as
+Act as (#1469), same password:
+  act-as-tester@example.test           Act As Tester and Report Access Manager: works as any of the people above; each change is theirs, marked`)
 await sql.end()
 process.exit(0)

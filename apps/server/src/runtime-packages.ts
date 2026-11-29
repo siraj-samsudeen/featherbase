@@ -11,6 +11,7 @@ import { tableDefSchema } from './table-engine'
 import { PLATFORM_ROLES, getRoles, hasPermission } from './permissions'
 import { tableAccessPolicy } from './mandatory-access'
 import { AppError, errorMessage } from './errors'
+import { NOT_WHILE_ACTING, actingAs } from './view-as-context'
 import { appOperation, provisionApp, withAppIdentity } from './app-lifecycle'
 import { WHY_DEFAULT_LABEL, WHY_LABEL, APP_ACCENTS, APP_TAB_ICONS, SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, isSidebarAddress, namesDefaultPiece, sidebarSectionsUnder, APP_TAB_LABEL_MAX, APP_TAB_PATH, RESERVED_APP_ROOTS, appHref, appTabLinks, type SidebarSection, type AppScopeProvider, type AppScopeResolver, type AppProductAuthorizer, type AppOperationDeclaration, type RuntimeActionHandler, type RuntimeReadHandler, type RuntimeJobHandler } from 'shared'
 import { callerDocuments, callerRoles, executeRuntimeAction, executeRuntimeRead, type DeclaredOperations, linkedTables } from './runtime-actions'
@@ -226,10 +227,16 @@ const manifestSchema = z.object({
   // #1222: View as. `role` is the app's own role whose holders may view as
   // another person, read-only; `people` is the read that finds and describes
   // people for the picker (payload { q } or { persons }), run as the tester.
+  // #1469: `actRole` is the app's own role whose holders act as another person instead: a change
+  // they make is the person's, marked with the tester.
   viewAs: z.object({
     role: z.string().min(1),
     people: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+    actRole: z.string().min(1).optional(),
   }).strict().optional(),
+  // #1469: the app's actions a tester may run while acting as someone. Any other action is refused
+  // then, so an action that gives roles or access of the app's own is never listed.
+  actAsActions: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,60}$/)).optional(),
   // #1267: who people are to the organisation. `describe` is the read that
   // says, for { persons }, each one's standing (current | left | none), code
   // and jobs; the platform runs it as the app's own actor (person-standing.ts).
@@ -598,6 +605,10 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
   if (sidebarStrangers.length) throw new Error(`A sidebar row may be for the app's own roles only: ${[...new Set(sidebarStrangers)].join(', ')}`)
   if (manifest.viewAs && !(manifest.roles ?? []).includes(manifest.viewAs.role))
     throw new Error(`The app's View as role must be one of its own roles: ${manifest.viewAs.role}`)
+  if (manifest.viewAs?.actRole && (manifest.viewAs.actRole === manifest.viewAs.role || !(manifest.roles ?? []).includes(manifest.viewAs.actRole)))
+    throw new Error(`The app's Act as role must be another of its own roles: ${manifest.viewAs.actRole}`)
+  const unknownActing = (manifest.actAsActions ?? []).filter(action => !Object.hasOwn(actionOperations, action))
+  if (unknownActing.length) throw new Error(`An action open to acting must be one of the app's actions: ${unknownActing.join(', ')}`)
   if (manifest.people?.describe && !Object.hasOwn(readOperations, manifest.people.describe))
     throw new Error(`The app's people are described by its read ${manifest.people.describe}, which is not one of the app's reads`)
   if (manifest.viewAs && !Object.hasOwn(readOperations, manifest.viewAs.people))
@@ -806,6 +817,10 @@ export function registerPreparedPackage(directory: string, name: string) {
 }
 
 export function runPackageAction(app: string, action: string, input: unknown, user: string) {
+  // #1469: while acting as someone, only an action the app names as safe runs; it could otherwise
+  // give roles or access of the app's own in the person's name.
+  if (actingAs() && !packages.get(app)?.manifest.actAsActions?.includes(action))
+    throw new AppError('PermissionError', NOT_WHILE_ACTING)
   return executeRuntimeAction(app, action, input, user, () => packages.get(app)?.actions)
 }
 
@@ -1310,7 +1325,7 @@ export function peopleDescribers(): { app: string; describe: string }[] {
   return [...packages.values()].flatMap((pkg) => pkg.manifest.people?.describe ? [{ app: pkg.name, describe: pkg.manifest.people.describe }] : [])
 }
 
-export function viewAsApps(): { app: string; role: string; people: string }[] {
+export function viewAsApps(): { app: string; role: string; people: string; actRole?: string }[] {
   return [...packages.values()].flatMap((pkg) => pkg.manifest.viewAs ? [{ app: pkg.name, ...pkg.manifest.viewAs }] : [])
 }
 
