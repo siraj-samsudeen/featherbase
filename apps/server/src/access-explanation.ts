@@ -159,14 +159,9 @@ async function roleGrants(person: string): Promise<Map<string, { by: string; at:
   return given
 }
 
-export async function explainAccess(person: string, viewer: string): Promise<AccessExplanation> {
-  // Refuse before saying whether the person exists.
-  await assertMayExplain(person, viewer)
-  const [found] = await sql`
-    select 1 from person where row_id = ${person}
-    union all select 1 from service_account where row_id = ${person}`
-  if (!found && person !== 'Administrator') throw new AppError('NotFoundError', `No person ${person}`)
-
+/** The roles a person holds, each with how they came by it: given to them (by whom, when), given to everyone who
+ *  signs in, bound to a role of their own by an app, or given by the org chart. The same roles getRoles answers. */
+export async function explainRoles(person: string): Promise<ExplainedRole[]> {
   const held = await sql`
     select role, created_by, created_at from has_role
     where parent = ${person} and parenttype in ('Person', 'Service Account') and role is not null
@@ -210,6 +205,18 @@ export async function explainAccess(person: string, viewer: string): Promise<Acc
   for (const c of charted)
     if (!roles.some((r) => r.role === String(c.app_role) && r.app === String(c.app)))
       roles.push({ role: String(c.app_role), app: String(c.app), through: `the org chart (${String(c.why)})`, everyone: false, given_by: null, given_by_name: null, given_at: null })
+  return roles
+}
+
+export async function explainAccess(person: string, viewer: string): Promise<AccessExplanation> {
+  // Refuse before saying whether the person exists.
+  await assertMayExplain(person, viewer)
+  const [found] = await sql`
+    select 1 from person where row_id = ${person}
+    union all select 1 from service_account where row_id = ${person}`
+  if (!found && person !== 'Administrator') throw new AppError('NotFoundError', `No person ${person}`)
+
+  const roles = await explainRoles(person)
 
   const reach = await principalReach(person)
   const tableNames = [...new Set([...reach.read, ...reach.change].map((t) => t.table))]
