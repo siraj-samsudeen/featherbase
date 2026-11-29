@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROW_RULE_KINDS, rowRuleSchema, rowRuleWords } from '../src/row-rule'
+import { ROW_RULE_KINDS, rowRuleSchema, rowRuleSentence, rowRuleWords, ruleWordsText } from '../src/row-rule'
 
 describe('#1459 a row rule is one of a closed set of kinds', () => {
   it('reads each kind, and nothing else', () => {
@@ -26,5 +26,39 @@ describe('#1459 a row rule is one of a closed set of kinds', () => {
     expect(rowRuleWords({ kind: 'places', columns: { store: 'store_code', subcategory: 'subcategory_code' } }))
       .toBe('Within the person\'s places (store: store_code, subcategory: subcategory_code)')
     expect(rowRuleWords({ kind: 'through', column: 'project', whole_for: ['Head Office', 'Audit'] })).toBe('Through project; every row for Head Office, Audit')
+  })
+
+  // #1466: the sentence the Access page shows under the choices, as they are made.
+  it('says each rule as a sentence, with the Table\'s own names', () => {
+    const names = {
+      column: (name: string) => ({ host: 'Host', visited_by: 'Visited by', store_code: 'Store code', vendor: 'Vendor' })[name] ?? name,
+      target: (column: string) => (column === 'vendor' ? { table: 'Vendor', name: 'Vendors' } : undefined),
+    }
+    const say = (rule: Parameters<typeof rowRuleSentence>[0]) => ruleWordsText(rowRuleSentence(rule, names))
+    expect(say(null)).toBe('No rule yet. Only System Managers read its rows.')
+    expect(say(undefined)).toBe('No rule yet. Only System Managers read its rows.')
+    expect(say({ kind: 'all' })).toBe('Everyone who reaches this Table reads every row.')
+    expect(say({ kind: 'administrators' })).toBe('Only System Managers read its rows.')
+    expect(say({ kind: 'own' })).toBe('A person reads the rows they created. System Managers always read every row.')
+    expect(say({ kind: 'own', columns: ['host'] })).toBe('A person reads the rows they created, or where they are named in Host. System Managers always read every row.')
+    expect(say({ kind: 'own', columns: ['visited_by', 'host', 'other'], whole_for: ['Store Manager'] }))
+      .toBe('A person reads the rows they created, or where they are named in Visited by, Host or other. Those holding Store Manager read every row. System Managers always read every row.')
+    expect(say({ kind: 'places', columns: { store: 'store_code', section: 'section' }, whole_for: ['Head Office', 'Audit'] }))
+      .toBe('A person reads the rows within their places on the org chart, by store (Store code) and section (section), and the rows they created. Those holding Head Office or Audit read every row. System Managers always read every row.')
+    expect(say({ kind: 'through', column: 'vendor' })).toBe('A person reads the rows whose Vendor is a Vendors row they can read. System Managers always read every row.')
+    expect(say({ kind: 'through', column: 'project' })).toBe('A person reads the rows whose project is a row they can read. System Managers always read every row.')
+  })
+
+  it('says what is still to choose, for a rule half made', () => {
+    expect(ruleWordsText(rowRuleSentence({ kind: 'places', columns: {} }))).toBe('Choose the column each kind of place is read from.')
+    expect(ruleWordsText(rowRuleSentence({ kind: 'places' }))).toBe('Choose the column each kind of place is read from.')
+    expect(ruleWordsText(rowRuleSentence({ kind: 'through' }))).toBe('Choose the column that says which row each row belongs to.')
+    expect(ruleWordsText(rowRuleSentence({ kind: 'own', columns: [], whole_for: [] }))).toBe('A person reads the rows they created. System Managers always read every row.')
+  })
+
+  it('names each role and Table as a record, so a page can link it', () => {
+    expect(rowRuleSentence({ kind: 'own', whole_for: ['Store Manager'] })).toContainEqual({ record: { table: 'Role', row: 'Store Manager', name: 'Store Manager' } })
+    expect(rowRuleSentence({ kind: 'through', column: 'vendor' }, { target: () => ({ table: 'Vendor', name: 'Vendors' }) }))
+      .toContainEqual({ record: { table: 'Table', row: 'Vendor', name: 'Vendors' } })
   })
 })
