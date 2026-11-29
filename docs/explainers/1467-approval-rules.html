@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forecasting approval rules (#1467), explained</title>
+<style>
+  :root { --ink:#1c2230; --muted:#5d6676; --line:#dfe3ea; --bg:#f6f7f9; --card:#fff; --blue:#1d4ed8; --blue-tint:#e8eefc; --green:#127a45; --green-tint:#e6f5ec; --amber:#a15c00; --amber-tint:#fff3e0; --red:#b3261e; --red-tint:#fdecea; --grey-tint:#eef0f4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 28px; line-height:1.25; margin: 8px 0 4px; }
+  h2 { font-size: 22px; margin: 48px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  a { color: var(--blue); }
+  .sub { color: var(--muted); margin-top:0; }
+  nav { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 18px; margin:20px 0; }
+  nav ol { margin:6px 0; padding-left:20px; }
+  .callout { border-left:4px solid var(--blue); background:var(--blue-tint); padding:10px 14px; border-radius:0 10px 10px 0; margin:16px 0; }
+  .callout.warn { border-color:var(--amber); background:var(--amber-tint); }
+  .callout.ok { border-color:var(--green); background:var(--green-tint); }
+  .callout b:first-child { display:block; }
+  table { border-collapse: collapse; width:100%; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:14.5px; }
+  th, td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:var(--grey-tint); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+  .scroll { overflow-x:auto; }
+  .yes { color:var(--green); font-weight:600; } .no { color:var(--muted); }
+  .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12.5px; font-weight:600; white-space:nowrap; }
+  .pill.wait { background:var(--amber-tint); color:var(--amber); } .pill.final { background:var(--green-tint); color:var(--green); } .pill.grey { background:var(--grey-tint); color:var(--muted); }
+  /* diagram family 1: a flow of people */
+  .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin:14px 0; }
+  .node { flex:1 1 150px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:14px; }
+  .node b { display:block; } .node small { color:var(--muted); display:block; }
+  .arrow { align-self:center; color:var(--muted); font-size:22px; flex:0 0 auto; }
+  .node.sm { border-color:var(--blue); background:var(--blue-tint); }
+  .node.done { border-color:var(--green); background:var(--green-tint); }
+  /* diagram family 2: a simplified screen */
+  .screen { background:var(--card); border:1px solid var(--line); border-radius:12px; margin:14px 0; overflow:hidden; font-size:14px; }
+  .screen .bar { background:var(--grey-tint); padding:6px 12px; font-size:12.5px; color:var(--muted); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .screen .body { padding:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px 16px; padding:8px 0; border-bottom:1px solid var(--line); align-items:center; }
+  .row:last-child { border-bottom:0; }
+  .row .grow { flex:1 1 220px; } .row small { color:var(--muted); display:block; }
+  .btn { display:inline-block; border-radius:8px; padding:4px 10px; font-size:13px; font-weight:600; background:var(--grey-tint); color:var(--ink); margin:2px 4px 2px 0; }
+  .btn.primary { background:var(--blue); color:#fff; }
+  .btn.gone { background:transparent; color:#b8bfcc; border:1px dashed #cfd5df; text-decoration:line-through; font-weight:400; }
+  .side { display:flex; flex-wrap:wrap; gap:6px; }
+  .side span { background:var(--grey-tint); border-radius:8px; padding:3px 9px; font-size:13px; }
+  .side span.new { background:var(--blue-tint); color:var(--blue); font-weight:600; }
+  @media (max-width:700px){ table { display:block; overflow-x:auto; } main { overflow-wrap:anywhere; } .node { flex-basis:100%; } .arrow { flex-basis:100%; text-align:center; } }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:640px){ .two { grid-template-columns:1fr; } }
+  pre { background:#111827; color:#e5e7eb; padding:12px 14px; border-radius:10px; overflow-x:auto; font-size:13px; line-height:1.5; white-space:pre; }
+  code { background:var(--grey-tint); padding:1px 5px; border-radius:5px; font-size:.92em; } pre code { background:none; padding:0; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 14px; margin:12px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  .q { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:14px 0; }
+  .q button { display:block; width:100%; text-align:left; margin:6px 0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; font:inherit; cursor:pointer; }
+  .q button:hover { background:var(--grey-tint); }
+  .q button.right { background:var(--green-tint); border-color:var(--green); } .q button.wrong { background:var(--red-tint); border-color:var(--red); }
+  .fb { margin-top:8px; font-size:14.5px; display:none; } .fb.show { display:block; }
+</style>
+</head>
+<body>
+<main>
+<p class="sub">Featherbase · Forecasting 0.17.0 · issue #1467 · branch <code>issue-1467-forecasting-approval-rules</code> at <code>b177a28</code>, compared with main</p>
+<h1>Who may change a forecast, who approves it, and who sees it</h1>
+<p class="sub">An explanation of the change for the owner. Every name, store and figure on this page is made up.</p>
+
+<nav>
+  <b>On this page</b>
+  <ol>
+    <li><a href="#background">Background: how the review worked until now</a></li>
+    <li><a href="#intuition">The idea: one rule, read by the page and the server</a></li>
+    <li><a href="#people">What each person now sees and can do</a></li>
+    <li><a href="#flow">How approval flows</a></li>
+    <li><a href="#changes">The Changes page and "Ask a question"</a></li>
+    <li><a href="#code">What changed in the code</a></li>
+    <li><a href="#open">Risks and open points</a></li>
+    <li><a href="#quiz">Check your understanding</a></li>
+  </ol>
+</nav>
+
+<h2 id="background">1. Background: how the review worked until now</h2>
+
+<details>
+<summary>New to Forecasting? Start here (skip if you know the app)</summary>
+<p>Each month Feather Forecast produces a sales forecast for every store and subcategory. One such figure, say <i>Silk sarees at Lakeside for December</i>, is called a <b>line</b>. The Forecasting app lets the people who know the shop floor look at each line and, where they know better, change it and say why.</p>
+<p>Who a person is comes from Dash's org chart. Two kinds of record matter:</p>
+<ul>
+  <li>A <b>Job Assignment</b> places someone in a store: section staff and a Team Leader in a section, a Floor Manager on a floor, a Department Manager over a department, a Store Manager over the store.</li>
+  <li>A <b>Merchandise Assignment</b> makes someone the head of some merchandise (a category, a subdivision or a division) across a region's stores.</li>
+</ul>
+<p>The app has a page per seat: a section's page for the store's people, Store Manager Review, Category Review, and RB Review for the chief executive.</p>
+</details>
+
+<p>Before this change, three things were wrong.</p>
+<ul>
+  <li><b>Buttons the server refused.</b> Bina, a category head, opened the Girls Bottoms section's page, saw the change buttons, typed a change, and was refused on save. The page and the server each had their own idea of who may do what.</li>
+  <li><b>Only Team Leaders were known as "sends for approval".</b> The server had a short list of roles. A Floor Manager was not on it at all, and a Department Manager was treated as if they ran the whole store.</li>
+  <li><b>Final changes were invisible to others.</b> Selvi, a Store Manager, and Bina could each set a line's number for good, and neither had a place to see what the other had done.</li>
+</ul>
+<p>You settled the rules with the team on 29-Nov-2026. This change builds them.</p>
+
+<h2 id="intuition">2. The idea: one rule, read by the page and the server</h2>
+<p>The heart of the change is a single question with a yes-or-no answer:</p>
+<div class="callout"><b>The one rule</b>May <i>this person</i> do <i>this action</i> on <i>this line</i>?</div>
+<p>There are five actions: change, approve, send back, ask, and explain a day. The same rule is asked in two places. The page asks it before it draws a button. The server asks it again before it saves anything. Because both read the same rule, a button can no longer appear where the save would be refused.</p>
+
+<div class="flow">
+  <div class="node"><b>The person</b><small>Selvi: Store Manager, Lakeside</small></div>
+  <div class="arrow">+</div>
+  <div class="node"><b>The action</b><small>approve</small></div>
+  <div class="arrow">+</div>
+  <div class="node"><b>The line</b><small>Lakeside · Sarees section · Hema's category</small></div>
+  <div class="arrow">→</div>
+  <div class="node done"><b>The rule says yes</b><small>the page draws Approve; the server accepts it</small></div>
+</div>
+
+<p>To answer, the rule needs to know only two things about a line: which store and section it sits in, and whose merchandise it is. Both come from the org chart as it stands today.</p>
+
+<h3>The rule in one table</h3>
+<p>On a line inside the person's own area:</p>
+<div class="scroll">
+<table>
+  <tr><th>Who</th><th>Their area</th><th>Change</th><th>Approve</th><th>Send back</th><th>Ask</th><th>Explain a day</th></tr>
+  <tr><td>Section staff</td><td>their section</td><td><span class="pill wait">yes, waits</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Team Leader</td><td>their section</td><td><span class="pill wait">yes, waits</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Floor Manager</td><td>the sections on their floor</td><td><span class="pill wait">yes, waits</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Department Manager</td><td>their department's sections</td><td><span class="pill wait">yes, waits</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Store Manager</td><td>their store</td><td><span class="pill final">yes, final</span></td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+  <tr><td>Category, subdivision or division head</td><td>the subcategories that are theirs, at every store</td><td><span class="pill final">yes, final</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="no">no</td></tr>
+  <tr><td>RB (Managing Director, Director, COO)</td><td>every line</td><td><span class="pill final">yes, final</span></td><td class="no">no</td><td class="no">no</td><td class="yes">yes</td><td class="no">no</td></tr>
+</table>
+</div>
+<p>Outside their own area the answer is no for everyone except RB.</p>
+
+<div class="callout warn"><b>One exception worth knowing: a section's page belongs to the store</b>On a section's page only the store's own people act: the section's team and its Store Manager. A category head or RB who opens it sees the figures and no buttons, even on a subcategory that is theirs. They make their changes from their own review page. This is exactly the case that went wrong for Bina.</div>
+
+<h2 id="people">3. What each person now sees and can do</h2>
+<p>Here is the same subcategory, Silk sarees at Lakeside, as four people see it. A struck-through button is one that is no longer drawn.</p>
+
+<div class="two">
+  <div class="screen">
+    <div class="bar"><span>Ravi · Team Leader · Sarees section's page</span></div>
+    <div class="body">
+      <div class="row"><div class="grow"><b>Silk sarees</b><small>Feather Forecast ₹11.80 L</small></div></div>
+      <span class="btn primary">I accept the forecast</span><span class="btn">I want to change the forecast</span><span class="btn">Ask about this subcategory</span>
+      <p><small>His change is sent to Selvi, the Store Manager, and waits.</small></p>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="bar"><span>Hema · Category head · the same section's page</span></div>
+    <div class="body">
+      <div class="row"><div class="grow"><b>Silk sarees</b><small>Feather Forecast ₹11.80 L</small></div></div>
+      <span class="btn gone">I accept the forecast</span><span class="btn gone">I want to change the forecast</span><span class="btn gone">Ask</span>
+      <p><small>"Only this section's own people and its Store Manager answer its subcategories. You can look, and change your own subcategories from your own review."</small></p>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="bar"><span>Selvi · Store Manager · Store Manager Review</span></div>
+    <div class="body">
+      <div class="row"><div class="grow"><b>Devi (section staff) proposes ₹12.60 L</b><small>"Wedding orders are booked for 12 to 20 Dec."</small></div></div>
+      <span class="btn primary">Approve</span><span class="btn">Edit the number</span><span class="btn">Send back</span><span class="btn">Ask about this subcategory</span>
+      <p><small>Her own change on any line of her store is final at once.</small></p>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="bar"><span>Kumar · RB · RB Review, a line's card</span></div>
+    <div class="body">
+      <div class="row"><div class="grow"><b>Analog watches</b><small>You set ₹2.20 L. "The new watch counter opens on 03-Dec."</small></div></div>
+      <span class="btn">Change</span><span class="btn">Ask about this subcategory</span><span class="btn gone">Approve</span><span class="btn gone">Send back</span>
+      <p><small>New: RB had no way to change a line before. He sees waiting changes but does not decide them.</small></p>
+    </div>
+  </div>
+</div>
+
+<h3>The sidebar</h3>
+<p>Two rows appear only for the people they are for.</p>
+<div class="screen"><div class="body">
+  <div class="row"><div class="grow"><b>Ravi, Team Leader</b></div><div class="side"><span>Sections</span><span>My Section</span><span>Day Review</span><span>…</span></div></div>
+  <div class="row"><div class="grow"><b>Selvi, Store Manager</b></div><div class="side"><span>…</span><span class="new">Approvals</span><span class="new">Changes</span></div></div>
+  <div class="row"><div class="grow"><b>Hema, category head</b></div><div class="side"><span>…</span><span class="new">Changes</span></div></div>
+  <div class="row"><div class="grow"><b>Kumar, RB</b></div><div class="side"><span>…</span><span class="new">Changes</span></div></div>
+</div></div>
+
+<h3>Who is whose head</h3>
+<p>A subcategory can be covered by several heads at once: a division head, a subdivision head, a category head. The rule gives it to one of them: the holder of the <b>most specific</b> assignment.</p>
+<div class="flow">
+  <div class="node"><b>Dina</b><small>Division head · Fashion</small></div>
+  <div class="arrow">›</div>
+  <div class="node"><b>Sunil</b><small>Subdivision head · Womenswear</small></div>
+  <div class="arrow">›</div>
+  <div class="node done"><b>Hema</b><small>Category head · Sarees<br>Silk sarees is hers</small></div>
+</div>
+<p>Hema changes Silk sarees. Dina and Sunil can read the changes on it but get no button. If Hema's assignment ended, the subcategory would pass to Sunil, the next most specific.</p>
+
+<h2 id="flow">4. How approval flows</h2>
+<p>Anyone under a Store Manager sends their change up. Only the Store Manager of the line's own store decides it.</p>
+<div class="flow">
+  <div class="node"><b>Farid, Floor Manager</b><small>changes Party clutches to ₹1.80 L</small></div>
+  <div class="arrow">→</div>
+  <div class="node"><span class="pill wait">Waiting for approval</span><small>shows in Selvi's Approvals</small></div>
+  <div class="arrow">→</div>
+  <div class="node sm"><b>Selvi, Store Manager</b><small>Approve · Edit the number · Send back</small></div>
+  <div class="arrow">→</div>
+  <div class="node done"><span class="pill final">Approved</span><small>the line's number</small></div>
+</div>
+<p>Approvals used to list only Team Leaders' changes. It now lists every change sent up from the Store Manager's hierarchy: section staff, Team Leaders, Floor Managers and Department Managers.</p>
+<p>A Store Manager, a head and RB skip this step. Their change is final the moment it is saved.</p>
+<div class="flow">
+  <div class="node"><b>Hema, category head</b><small>sets Cotton sarees to ₹6.10 L</small></div>
+  <div class="arrow">→</div>
+  <div class="node done"><span class="pill final">Final</span><small>no approval, no approval button anywhere</small></div>
+</div>
+<div class="callout"><b>Nobody above the Store Manager approves</b>A category head, another store's manager and RB can all see a waiting change. None of them is offered Approve or Send back, and the server refuses them if they try.</div>
+
+<h2 id="changes">5. The Changes page and "Ask a question"</h2>
+<p>The Changes page is the shared view that was missing. It lists every change on the month's lines, final or waiting, newest first.</p>
+<div class="screen">
+  <div class="bar"><span>Changes · December 2026 · Selvi · Store Manager</span><span>All (10) · Waiting for approval (4) · Final (6)</span></div>
+  <div class="body">
+    <div class="row" style="background:var(--blue-tint);border-radius:8px;padding:8px 10px">
+      <div class="grow"><b>Questions for you</b><small>Hema asked about Silk sarees (you changed ₹11.80 L to ₹12.20 L): "Is the 400 pcs arrival confirmed for 05-Dec?"</small></div><span class="btn primary">Answer</span>
+    </div>
+    <div class="row"><div class="grow"><b>Analog watches</b><small>Lakeside · Watches</small></div><div class="grow">Kumar · Chief Executive<small>₹1.90 L → ₹2.20 L · "The new watch counter opens on 03-Dec."</small></div><div><span class="pill final">Final</span> <span class="btn">Ask a question</span></div></div>
+    <div class="row"><div class="grow"><b>Cotton sarees</b><small>Lakeside · Sarees</small></div><div class="grow">Hema · Category Head<small>₹6.40 L → ₹6.10 L · "November had a one-day sale that will not repeat."</small></div><div><span class="pill final">Final</span> <span class="btn">Ask a question</span></div></div>
+    <div class="row"><div class="grow"><b>Party clutches</b><small>Lakeside · Bags</small></div><div class="grow">Farid · Floor Manager<small>₹1.50 L → ₹1.80 L · "Moving to the front display from 01-Dec."</small></div><div><span class="pill wait">Waiting for approval</span> <span class="btn">Ask a question</span></div></div>
+  </div>
+</div>
+<p>Who sees what on it:</p>
+<ul>
+  <li><b>RB</b> sees every change.</li>
+  <li><b>A Store Manager</b> sees their store's changes, including those made by category heads and RB.</li>
+  <li><b>A category head</b> sees the changes on their subcategories, including those made by Store Managers.</li>
+</ul>
+<p>Each change carries <b>Ask a question</b>, drawn only where the rule lets the viewer ask about that line. The question goes to the person who made the change. It appears at the top of their own Changes page under "Questions for you", and they answer there. The asker then sees the answer under the change.</p>
+
+<h2 id="code">6. What changed in the code</h2>
+<p>You do not need this section to judge the change. It is here so you can see where each promise lives. 37 files changed, almost all inside <code>client-apps/jeyarama/forecasting/</code>.</p>
+<table>
+  <tr><th>Part</th><th>Where</th><th>What it does</th></tr>
+  <tr><td>The rule</td><td><code>src/shared/can.ts</code></td><td>The one function. No screen and no database in it, so it can be tested on its own: every role × every action.</td></tr>
+  <tr><td>Who the person is</td><td><code>src/signedIn.ts</code></td><td>Reads today's jobs from the org chart: a Floor Manager's floor sections, a Department Manager's department sections, a head's level.</td></tr>
+  <tr><td>Whose the line is</td><td><code>src/orgChart.ts</code></td><td>Picks the most specific head for each subcategory.</td></tr>
+  <tr><td>The server</td><td><code>src/server.ts</code></td><td>Every save (a change, a decision, an answer, a day's explanation, a question) asks the rule. The old role lists are gone.</td></tr>
+  <tr><td>The pages</td><td>the review pages, Day Review</td><td>Each button is drawn only when the rule says yes. Someone acting on a section's page saves under their own name.</td></tr>
+  <tr><td>Changes</td><td><code>src/changes/</code></td><td>The new page, its rows, and the question thread.</td></tr>
+  <tr><td>The app's declaration</td><td><code>featherbase.json</code></td><td>Version 0.17.0. A question can name the change it is about and who it is put to. The app may read Departments, and its members may read and write Comments.</td></tr>
+</table>
+<p>The rule itself is short. This is its core, lightly trimmed:</p>
+<pre><code>const MAY = {
+  change:      () =&gt; true,                       // anyone who covers the line
+  ask:         () =&gt; true,
+  approve:     role =&gt; role === 'Store Manager',
+  send_back:   role =&gt; role === 'Store Manager',
+  explain_day: role =&gt; isStoreSide(role),        // the store's team and its Store Manager
+}
+
+// a change made in one of these roles waits for the Store Manager
+const waitsForApproval = role =&gt;
+  ['Staff', 'Team Leader', 'Floor Manager', 'Department Manager'].includes(role)</code></pre>
+
+<h3>How it was checked</h3>
+<ul>
+  <li>260 automated tests in the app, including the full role × action table and the category head on a section's page.</li>
+  <li>A real local instance with a made-up org chart: ten made-up people signed in and tried each action. All 73 outcomes matched the table.</li>
+  <li>Screenshots from that instance at 1440 and 1024 px as a Team Leader, a Store Manager, a category head and RB.</li>
+</ul>
+
+<h2 id="open">7. Risks and open points</h2>
+<p>These are the places where I read your words one way and they could be read another, or where something has to happen outside the code.</p>
+<table>
+  <tr><th>Point</th><th>As built</th><th>What to decide or do</th></tr>
+  <tr><td>Section staff</td><td>Counted as "under the Store Manager": they can send changes for approval.</td><td>If only Team Leaders and above should, it is a one-line change.</td></tr>
+  <tr><td>Several heads over one subcategory</td><td>Only the most specific head changes it. A division head cannot change a subcategory that has a category head. Two heads at the same level: the later start date wins.</td><td>Say if every covering head should be able to.</td></tr>
+  <tr><td>Who sees Changes</td><td>Store Managers, heads, RB, administrators. Not Team Leaders or others under the Store Manager.</td><td>Say if everyone should see it.</td></tr>
+  <tr><td>Reaching the person asked</td><td>The question waits on their Changes page. There is no bell or email.</td><td>A notification needs a further piece of work.</td></tr>
+  <tr><td>Department Managers</td><td>Their area is their department's sections, read from Dash.</td><td><b>Before deploy:</b> Department and Department Section must be linked to Forecasting on the live instance. Until then a Department Manager sees no buttons.</td></tr>
+  <tr><td>Comments</td><td>Forecasting Members can now read and write Comments, only on records they may open.</td><td>Needed so the maker of a change can answer. Flagging it because it is a new permission.</td></tr>
+  <tr><td>Not named in the rules</td><td>Cluster Managers and Merchandising heads get no change rights.</td><td>Say if either should.</td></tr>
+  <tr><td>Review</td><td>No mockup was agreed first and no independent verifier ran.</td><td>The screenshots are the builder's own.</td></tr>
+</table>
+<div class="callout ok"><b>Not deployed</b>The branch is pushed and nothing is merged. Deploying is yours, through the Featherbase manager session.</div>
+
+<h2 id="quiz">8. Check your understanding</h2>
+<p>Five questions. Click an answer to see whether it is right.</p>
+<div id="quizbox"></div>
+
+</main>
+<script>
+const QUIZ = [
+  { q: "Farid, a Floor Manager at Lakeside, changes a line in a section on his floor. What happens to the change?",
+    a: ["It is final at once, like a Store Manager's.", "It waits for Lakeside's Store Manager to approve it.", "It waits for the category head to approve it.", "The server refuses it; only Team Leaders send changes."],
+    right: 1, why: "Anyone under a Store Manager sends their change to the Store Manager of the line's store. A Floor Manager was not known to the server before this change." },
+  { q: "Hema is the category head of Sarees. She opens the Sarees section's page at Lakeside. What does she see on Silk sarees?",
+    a: ["The change button, because Silk sarees is hers.", "An Approve button for the Team Leader's change.", "The figures and a note, with no buttons.", "Nothing; the page refuses to open."],
+    right: 2, why: "A section's page belongs to the store's own people. Hema can change Silk sarees, and that change is final, but she does it from Category Review." },
+  { q: "A change by a Team Leader is waiting. Who is offered Approve and Send back?",
+    a: ["The Store Manager of the line's store, and RB.", "The Store Manager of the line's store only.", "Any Store Manager in the region.", "The Store Manager and the line's category head."],
+    right: 1, why: "Only the line's own store's Store Manager decides. RB and the category head see the waiting change but get no decision button, and the server refuses them." },
+  { q: "Silk sarees is covered by Dina (division head), Sunil (subdivision head) and Hema (category head). Who may change it as its head?",
+    a: ["All three.", "Dina, as the most senior.", "Hema, whose assignment is the most specific.", "Whichever of them changes it first."],
+    right: 2, why: "The most specific assignment wins. Dina and Sunil can read changes on it but have no button. This is one of the open points you may want the other way." },
+  { q: "Selvi, a Store Manager, asks a question about Hema's change. How does Hema find out?",
+    a: ["She gets an email.", "The forecast team answers on her behalf.", "It appears under \"Questions for you\" on her Changes page, where she answers.", "It is shown on the section's page for everyone."],
+    right: 2, why: "The question is put to the person who made the change and waits at the top of their Changes page. There is no bell or email yet; that is listed as an open point." },
+]
+const box = document.getElementById('quizbox')
+QUIZ.forEach((item, i) => {
+  const d = document.createElement('div'); d.className = 'q'
+  const p = document.createElement('p'); p.innerHTML = '<b>' + (i + 1) + '. ' + item.q + '</b>'; d.appendChild(p)
+  const fb = document.createElement('div'); fb.className = 'fb'
+  item.a.forEach((text, k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text
+    b.onclick = () => {
+      d.querySelectorAll('button').forEach(x => x.classList.remove('right', 'wrong'))
+      b.classList.add(k === item.right ? 'right' : 'wrong')
+      fb.textContent = (k === item.right ? 'Correct. ' : 'Not quite. ') + item.why
+      fb.classList.add('show')
+    }
+    d.appendChild(b)
+  })
+  d.appendChild(fb); box.appendChild(d)
+})
+</script>
+</body>
+</html>
