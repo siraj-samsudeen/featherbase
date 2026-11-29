@@ -161,6 +161,61 @@ describe('act-as', () => {
     })
   })
 
+  /** Priya, acting as Meena, retitles Meena's row and leaves; the session and the row as it then is. */
+  async function sessionWithOneChange(priya: TestClient, meena: TestClient) {
+    const row = await make(meena, 'meena-1', 'Count the shelf')
+    await start(priya, meena.user)
+    const { viewing } = await priya.get<{ viewing: { session: string } }>('/api/view_as')
+    const changed = await (await retitle(priya, row, 'Count the shelf twice')).json() as Saved
+    await exit(priya)
+    return { session: viewing.session, changed }
+  }
+  type Undone = { restored: number; skipped: { row: string; reason: string }[] }
+
+  scenario('Undo puts the row back', async ({ admin, createUser }, step) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    let session!: string
+    await step('Priya, acting as Meena, changed one of Meena\'s rows', async () => { ({ session } = await sessionWithOneChange(priya, meena)) })
+    await step('Priya undoes the session', async () => {
+      expect(await priya.post<Undone>(`/api/view_as/sessions/${session}/undo`, {})).toMatchObject({ restored: 1, skipped: [] })
+    })
+    await step('the row is as it was before, and its history says Priya undid the change', async () => {
+      expect(await titleOf('meena-1')).toEqual({ title: 'Count the shelf', updated_by: meena.user })
+      const { versions } = await meena.get<{ versions: { author_name: string; data: { undo?: unknown; changed: unknown[] } }[] }>(`/api/activity/${WORK}/meena-1`)
+      expect(versions.at(-1)).toMatchObject({ author_name: 'Priya Tester', data: { undo: { session }, changed: [['title', 'Count the shelf twice', 'Count the shelf']] } })
+    })
+  })
+
+  scenario('A row changed since is left alone', async ({ admin, createUser }, step) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    let session!: string
+    await step('Priya, acting as Meena, changed one of Meena\'s rows, and Meena has changed it again herself', async () => {
+      const made = await sessionWithOneChange(priya, meena)
+      session = made.session
+      expect(await answer(retitle(meena, made.changed, 'Hers again'))).toEqual([200, ''])
+    })
+    let undone!: Undone
+    await step('Priya undoes the session', async () => { undone = await priya.post<Undone>(`/api/view_as/sessions/${session}/undo`, {}) })
+    await step('the row keeps Meena\'s own change, and Priya is told it was left as it is', async () => {
+      expect(await titleOf('meena-1')).toEqual({ title: 'Hers again', updated_by: meena.user })
+      expect(undone).toMatchObject({ restored: 0, skipped: [{ row: 'meena-1', reason: 'It was changed again since, outside this session.' }] })
+    })
+  })
+
+  scenario('Someone else cannot undo it', async ({ admin, createUser }, step) => {
+    const { priya, ravi, meena } = await actAsWorld(admin, createUser)
+    let session!: string
+    await step('Priya, acting as Meena, changed one of Meena\'s rows', async () => { ({ session } = await sessionWithOneChange(priya, meena)) })
+    let refused!: readonly [number, string]
+    await step('Ravi, who is neither the tester nor a System Manager, tries to undo the session', async () => {
+      refused = await answer(send(ravi, 'POST', `/api/view_as/sessions/${session}/undo`, {}))
+    })
+    await step('it is refused, and the row is as the session left it', async () => {
+      expect(refused).toEqual([403, 'Only the tester of this session or a System Manager can see or undo it'])
+      expect(await titleOf('meena-1')).toEqual({ title: 'Count the shelf twice', updated_by: meena.user })
+    })
+  })
+
   scenario('A mention made while acting', async ({ admin, createUser }, step) => {
     const { priya, meena, arun } = await actAsWorld(admin, createUser)
     await make(meena, 'meena-1', 'Count the shelf')

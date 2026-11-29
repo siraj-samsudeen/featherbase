@@ -46,6 +46,17 @@ With two modes on the same check, "anything else runs as the tester" would mean 
 An app's actions can give roles and grants of the app's own (Dash's give a report, change permissions). The platform cannot tell, so an action runs while acting only when the app lists it in `actAsActions`.
 *Rejected:* running every action as the person. Acting would change who can see what.
 
+### D7. Undo restores from the kept rows, directly, and never overwrites
+Each record of a change keeps the whole row before and after (as the database returned it), so Undo needs nothing else. Undo walks a session's records newest first, in one transaction. Before it touches a row it checks the row is still as the session's last change left it; if not (changed, deleted, or made again since) the row is skipped and named with the reason. A changed row gets back the values of the fields that change set; a made row is removed with its history, unless it now has comments, files, shares or rows linking to it; a deleted row is inserted again. Each row is restored under a savepoint, so a value the database no longer accepts skips that row only.
+
+The rows are written directly. Undo runs no validation, permission check, trigger, Server Script, email rule, webhook or app code, so it sends nothing and re-fires nothing, and a rule the test tripped cannot block it. That is safe because every value it puts back is one the row held before, written then under those same rules. It still takes each row's lock, stamps the row with the time of the undo (so an open form knows it changed), writes one "undid" history entry per row, and tells open lists the row changed. Who may undo is checked once: the session's tester, or a System Manager.
+
+What the session's list shows is limited when the change is recorded: only the columns the person acted as could read, and the row's title only if among them. Whether a row is a link is asked when the list is read.
+
+Not put back, and said so on the row: a row of a Table kept in an outside source, and a row of a Table with a grid (its inner rows are saved beside it and are not kept). A change an app or trigger makes with its own SQL, outside the save path, is not recorded.
+*Rejected:* undoing by replaying each change backwards through the save path. Validation, triggers and notices would run again, and a rule could refuse to restore what was there.
+*Rejected:* dropping the session's history entries at undo. A notice sent during the test would then point at a row with nothing on it to explain it (owner, option B: keep every entry).
+
 ```mermaid
 flowchart LR
   T[Tester's browser] -->|session| C{Session check}

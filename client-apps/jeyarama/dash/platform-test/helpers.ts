@@ -84,7 +84,9 @@ type Revertable = { migrations: { id: string }[]; tables?: { name: string; decid
  *  role's two columns back on its list, and no setup runs or access decisions. It comes off before all the others. */
 export const RUN_TABLES = ['dash.setup_run', 'dash.access_decision']
 export function revertRolesInFeatherbase(manifest: Revertable) {
-  // #1458's 0.13.50 (the top jobs and regional readers reach their own region) changes no Table and comes off first.
+  // #1469's 0.13.51 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off first.
+  revertActAs(manifest as never)
+  // #1458's 0.13.50 (the top jobs and regional readers reach their own region) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'top_jobs_own_region', fromVersion: '0.13.49', operations: [] })
   // #1385's 0.13.49 (the sidebar's rows declared for the shared sidebar) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'declared_sidebar', fromVersion: '0.13.48', operations: [] })
@@ -229,6 +231,17 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
   expect(manifest.migrations.pop()).toMatchObject({ id: 'team_report_giving', fromVersion: '0.13.3' })
   manifest.roles = manifest.roles.filter(role => role !== TEAM_MANAGER)
   manifest.permissions = manifest.permissions.filter(p => p.role !== TEAM_MANAGER)
+}
+
+/** #1469's role, which the latest step brings: Act As Tester, with View As Tester's one grant. */
+export const ACT_AS_TESTER = 'Act As Tester'
+/** #1469's 0.13.51 taken out of a manifest: no Act As Tester, nor its grant, nor the actions open to acting. */
+export function revertActAs(manifest: { roles: string[]; permissions: { role: string }[]; migrations: { id: string }[]; viewAs?: { actRole?: string }; actAsActions?: string[] }) {
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'act_as', fromVersion: '0.13.50', operations: [] })
+  manifest.roles = manifest.roles.filter(role => role !== ACT_AS_TESTER)
+  manifest.permissions = manifest.permissions.filter(p => p.role !== ACT_AS_TESTER)
+  delete manifest.viewAs?.actRole
+  delete manifest.actAsActions
 }
 
 /** #1222's role, which a later step brings: the upgrade tests of earlier steps compare without it. */

@@ -10,6 +10,7 @@ View as (#1222) is for looking only, so a tester cannot test anything that needs
 - While acting, only rows of the organisation's own Tables, comments and to-dos can be changed, and only an app action the app has named as safe. Everything else is refused: people, passwords, sign-in methods, tokens, roles, permissions, shares, row rules, settings, files, imports.
 - A System Manager can be acted as only by a System Manager. A session is started only by the tester under their own grant, never from inside a session under the person's.
 - Taking the grant away ends a running session at its next request. Each start, switch and end is in the Access Log with tester and person.
+- The bar counts the session's changes and lists them, each row a link. At Exit the tester keeps them or undoes them all; a row someone changed since is left alone. Undo is also on the session's Access Log rows, for the tester and a System Manager.
 - A notification caused by a change made while acting says the tester did it, acting as the person.
 - **BREAKING** (View as): while only viewing, a change is now refused with "View as is read-only". Before, it ran as the tester themself. The tester's own account pages and own preferences still work.
 - ADR 0028 supersedes #1222's read-only decision (the view-as change's design D2).

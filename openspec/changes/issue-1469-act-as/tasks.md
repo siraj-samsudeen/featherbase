@@ -11,12 +11,14 @@
 - [ ] 2.5 The save path: Tables closed to acting; the mark on every change and in history
 - [ ] 2.6 Reads of the mark: Activity, Version, created by and last changed by
 - [ ] 2.7 Notices and emails name the tester
+- [ ] 2.8 The session's list of changes, and Undo, for its tester and a System Manager; the Access Log records the undo
 
 ## 3. Web
 
 - [ ] 3.1 Scenario tests (`apps/web/test/scenarios/act-as.test.tsx`), red
 - [ ] 3.2 One button, the picker, the bar in each mode
 - [ ] 3.3 The acting mark in Activity, on a Version, on the form and in lists
+- [ ] 3.4 The bar's count of changes and their list; Exit asks to show, undo or keep; the session on its Access Log rows
 
 ## 4. Dash
 

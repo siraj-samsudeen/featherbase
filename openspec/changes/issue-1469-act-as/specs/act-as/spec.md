@@ -115,6 +115,33 @@ When Priya acts as Meena and then stops
 Then the access log shows Priya started and ended acting as Meena
 ```
 
+### Requirement: A session's changes can be seen and undone
+The tester of a session, and a System Manager, SHALL be able to see every row the session changed and undo them together: a changed row gets its earlier values back, a row the session made is removed, and a row it deleted comes back. A row someone has changed since is left as it is, and the tester is told which and why. Before undoing, the tester is told what cannot be taken back: notices already sent, and anything that left the system.
+
+#### Scenario: Undo puts the row back
+
+```gherkin
+Given Priya, acting as Meena, changed one of Meena's rows
+When Priya undoes the session
+Then the row is as it was before, and its history says Priya undid the change
+```
+
+#### Scenario: A row changed since is left alone
+
+```gherkin
+Given Priya, acting as Meena, changed one of Meena's rows, and Meena has changed it again herself
+When Priya undoes the session
+Then the row keeps Meena's own change, and Priya is told it was left as it is
+```
+
+#### Scenario: Someone else cannot undo it
+
+```gherkin
+Given Priya, acting as Meena, changed one of Meena's rows
+When Ravi, who is neither the tester nor a System Manager, tries to undo the session
+Then it is refused, and the row is as the session left it
+```
+
 ### Requirement: Notices say who really did it
 A notice sent because of a change made while acting SHALL say it was done by the tester, acting as the person.
 

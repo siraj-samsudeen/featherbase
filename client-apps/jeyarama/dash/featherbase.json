@@ -22,7 +22,8 @@
     "Dash Reader",
     "Report Access Manager",
     "Team Report Manager",
-    "View As Tester"
+    "View As Tester",
+    "Act As Tester"
   ],
   "roleDefaults": {},
   "settings": [
@@ -102,8 +103,21 @@
   },
   "viewAs": {
     "role": "View As Tester",
-    "people": "view_as_people"
+    "people": "view_as_people",
+    "actRole": "Act As Tester"
   },
+  "actAsActions": [
+    "propose_section",
+    "propose_removal",
+    "propose_adds",
+    "withdraw",
+    "decide",
+    "put_back",
+    "set_up_department",
+    "withdraw_department",
+    "decide_department",
+    "decide_buyer_section"
+  ],
   "people": {
     "describe": "describe_people",
     "sections": "worked_out"
@@ -959,6 +973,11 @@
     {
       "table": "dash.report",
       "role": "View As Tester",
+      "can_read": true
+    },
+    {
+      "table": "dash.report",
+      "role": "Act As Tester",
       "can_read": true
     },
     {
@@ -3660,6 +3679,12 @@
       "id": "top_jobs_own_region",
       "fromVersion": "0.13.49",
       "toVersion": "0.13.50",
+      "operations": []
+    },
+    {
+      "id": "act_as",
+      "fromVersion": "0.13.50",
+      "toVersion": "0.13.51",
       "operations": []
     }
   ],
