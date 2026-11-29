@@ -110,7 +110,8 @@ export async function tableAccess(name: string): Promise<TableAccess> {
       const table = c.reference_base ?? c.reference_table!
       return { ...named(c), table, table_label: labels.get(table)! }
     }),
-    place_columns: narrows ? meta.columns.filter((c) => takes({ kind: 'places', columns: { place: c.column_name } })).map(named) : [],
+    // a column that links to Person is no place
+    place_columns: narrows ? meta.columns.filter((c) => c.reference_table !== 'Person' && takes({ kind: 'places', columns: { place: c.column_name } })).map(named) : [],
     place_kinds: await placeKinds(),
     limits: await limitsOf(meta),
   }

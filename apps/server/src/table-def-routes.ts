@@ -63,7 +63,7 @@ tableDefRoutes.get('/api/table_def/:name/access', async (c) => {
 // #1466: the page's Save, whole or not at all: a refused row rule saves no grant, and a refused grant no rule.
 tableDefRoutes.put('/api/table_def/:name/access', async (c) => {
   await assertSystemManager(who(c))
-  const body = (await c.req.json().catch(() => ({}))) as { grants?: unknown; row_rule?: unknown }
+  const body = (await c.req.json()) as { grants?: unknown; row_rule?: unknown }
   await saveTableAccess(await resolveTableName(c.req.param('name')), body, who(c))
   return c.json({ ok: true })
 })

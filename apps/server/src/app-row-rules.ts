@@ -12,7 +12,7 @@ export type RowRulesDeclaration = z.infer<typeof rowRulesDeclaration>
  *  dates, no decimals, whose text forms differ between the two). */
 const PLACE_COLUMN_TYPES = new Set(['Data', 'Choice', 'Select', 'Int', 'Reference', 'Link'])
 
-interface RuledColumn { column_name: string; column_type: string; reference_table?: string | null; table_column?: string | null }
+interface RuledColumn { column_name: string; label?: string | null; column_type: string; reference_table?: string | null; table_column?: string | null }
 export interface RuledTable { name: string; kind?: string | null; data_source?: string | null; columns: readonly RuledColumn[] }
 
 /** Why `rule` cannot be a rule of `table`, or null. One check for an app's declaration and a System Manager's own rule. */
@@ -33,6 +33,9 @@ export function rowRuleProblem(table: RuledTable, rule: RowRule): string | null 
     return found.reference_table === table.name ? `${rule.column} points at ${table.name} itself: a row cannot be read through its own Table` : null
   }
   const bad = Object.values(rule.columns).find((name) => !PLACE_COLUMN_TYPES.has(column(name)?.column_type ?? ''))
+  // a row would have to be in a store and a section by one value: no row is
+  const twice = Object.values(rule.columns).find((name, i, all) => all.indexOf(name) !== i)
+  if (!bad && twice) return `${column(twice)!.label ?? twice} is chosen for two kinds of place. Choose a different column for each kind.`
   return bad ? `${table.name} cannot be narrowed by ${bad}: it is not one of its plain columns` : null
 }
 

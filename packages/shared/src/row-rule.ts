@@ -17,7 +17,7 @@ export const rowRuleSchema = z.discriminatedUnion('kind', [
   /** The rows within the person's places on the org chart: scope filter → column. A row they wrote is theirs too. */
   z.object({
     kind: z.literal('places'),
-    columns: z.record(column, column).refine((columns) => Object.keys(columns).length > 0, 'Map at least one scope filter to a column'),
+    columns: z.record(column, column).refine((columns) => Object.keys(columns).length > 0, 'Choose a column for at least one kind of place'),
     whole_for: wholeFor,
   }).strict(),
   /** The rows whose `column` (a Reference) names a row the person can read. */
