@@ -6,8 +6,9 @@
 .cg-table > * > tr > td, .cg-table > * > tr > th { vertical-align: top; white-space: normal; }
 .cg-table > tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
 .cg-table > * > tr > .cg-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cg-table > tbody > tr > .cg-why { min-width: 150px; }
-.cg-table > tbody > tr > td:first-child { min-width: 150px; }
+.cg-table > tbody > tr > .cg-why { min-width: 120px; }
+.cg-table > tbody > tr > td:first-child { min-width: 120px; }
+.cg-table > * > tr > td, .cg-table > * > tr > th { padding-left: 10px; padding-right: 10px; }
 .cg-table > tbody > tr > .cg-act { width: 1%; white-space: nowrap; }
 .cg-act > div { margin-top: 8px; }
 .cg-name { display: block; font-weight: 600; }
