@@ -105,3 +105,14 @@ test('"What this gives" under an app policy: with no one to count for it does no
   expect(screen.getByTestId('gives-note')).toHaveTextContent('System Managers are not listed: the app’s access policy narrows their rows too (the rows marked Shared and the rows they created).')
   expect(screen.getByTestId('gives-note')).not.toHaveTextContent('System Managers read every row')
 })
+
+test('the list of access to Tables names the roles whose grant is for their own rows, when another role reads the Table whole', async ({ admin }) => {
+  const { grantRole } = await import('server/test/fixtures')
+  await makeTable(admin, { name: 'Tap Parcels', row_rule: { kind: 'all' }, columns: ['what'] })
+  await grantRole(admin, { table: 'Tap Parcels', role: 'Tap Sender', can_read: true, own_rows_only: true })
+  await grantRole(admin, { table: 'Tap Parcels', role: 'Tap Clerk', can_read: true })
+  await renderApp('/featherbase/admin/access/tables', admin)
+  const line = await screen.findByTestId('access-line-Tap Parcels', {}, WAIT)
+  expect(within(line).getByTestId('own-rows-only')).toHaveTextContent('Tap Sender: their own rows only')
+  expect(within(line).getByTestId('own-rows-only').querySelector('a[data-record-link="link"][data-table="Role"][data-row="Tap Sender"]')).not.toBeNull()
+})

@@ -81,6 +81,13 @@ describe('#1466 View as made clear: how many rows the person viewed reads', () =
       for (const ms of given) expect(ms).toBeLessThanOrEqual(CHECK_BUDGET_MS)
     } finally { slow.mockRestore() }
   })
+
+  test('a count that fails for a real reason is not passed off as "may not read"', async ({ admin, createUser }) => {
+    const { asha, meena } = await visitsWorld(admin, createUser)
+    await viewAs(asha, meena)
+    const broken = vi.spyOn(counts, 'withinTime').mockRejectedValue(new Error('the database went away'))
+    try { expect((await asha.fetch(rowsUrl())).status).toBe(500) } finally { broken.mockRestore() }
+  })
 })
 
 describe('#1466 View as made clear: the check of why, and who may be viewed', () => {

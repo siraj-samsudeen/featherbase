@@ -215,6 +215,15 @@ describe('#1466 Check access: Data Scope, an app policy and shares', () => {
     expect(stepOf(answer, 'data_scope').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
     expect(stepOf(answer, 'reaches').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
     expect(stepOf(answer, 'rule').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
+    // a limit a service account set names it as a link to its record; one nobody is recorded as setting is the system's
+    const account = await admin.post<{ row_id: string }>('/api/service_accounts', { label: 'ck-importer', roles: [] })
+    await sql`update data_scope set created_by = ${account.row_id} where person = ${reader.user!}`
+    const byAccount = stepOf(await check(admin, reader), 'data_scope').source
+    expect(text(byAccount)).toBe('Set by Automation (ck importer).')
+    expect(byAccount).toContainEqual({ record: { table: 'Service Account', row: account.row_id, name: 'Automation (ck importer)' } })
+    await sql`update data_scope set created_by = 'psn_nobodyatall' where person = ${reader.user!}`
+    expect(text(stepOf(await check(admin, reader), 'data_scope').source)).toBe('Set by the system.')
+    await sql`update data_scope set created_by = 'Administrator' where person = ${reader.user!}`
     // a limit on the Table's own rows
     await admin.post('/api/save_row', { table: 'Data Scope', row: { person: reader.user, allow_table: VISIT.name, for_value: 's1' } })
     const own = await check(admin, reader)

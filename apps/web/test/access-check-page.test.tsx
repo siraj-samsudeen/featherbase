@@ -65,6 +65,19 @@ test('View as is offered when the server says the viewer may, and a refusal is s
   } finally { may.mockRestore() }
 })
 
+test('the offer to view as a person who shares their name says which of them it is', async ({ admin, createUser }) => {
+  await makeTable(admin, { name: 'Acp Depots', row_rule: { kind: 'all' }, columns: ['depot'] })
+  const kumar = await createUserWithRole(admin, createUser, { role: 'Acp Staff', table: 'Acp Depots', can_read: true }, { fullName: 'Kumar', email: 'kumar.one@example.test' })
+  await createUser({ fullName: 'Kumar', email: 'kumar.two@example.test' })
+  const may = vi.spyOn(viewAs, 'mayViewAsPerson').mockResolvedValue(true)
+  try {
+    await renderApp(checkOf(kumar.user!, 'Acp Depots'), admin)
+    const offer = await screen.findByTestId('check-view-as', {}, WAIT)
+    expect(offer.textContent).toMatch(/^View as Kumar · .+/)
+    expect(offer.textContent).toBe(`View as ${screen.getByTestId('check-result').querySelector('[data-record-link][data-table="Person"]')!.textContent}`)
+  } finally { may.mockRestore() }
+})
+
 test('what a rule gives, when the network drops the count, offers Try again', async ({ admin, createUser }) => {
   await makeTable(admin, { name: 'Acp Depots', row_rule: { kind: 'all' }, columns: ['depot'] })
   const ravi = await createUserWithRole(admin, createUser, { role: 'Acp Staff', table: 'Acp Depots', can_read: true }, { fullName: 'Ravi' })

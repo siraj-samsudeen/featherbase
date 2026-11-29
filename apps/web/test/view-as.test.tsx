@@ -311,13 +311,28 @@ describe('#1466 starting from a page about a person, and coming back', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  test('a browser that keeps nothing for the tab still starts and exits', async () => {
-    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string) { if (this === window.sessionStorage) throw new Error(`no storage for ${key}`) })
-    const none = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage) { if (this === window.sessionStorage) throw new Error('no storage'); return null })
+  test('a browser that keeps nothing for the tab still starts, and Exit reloads where it is', async () => {
+    const set = Storage.prototype.setItem
+    const get = Storage.prototype.getItem
+    const remove = Storage.prototype.removeItem
+    const refuse = (kept: (this: Storage, ...args: never[]) => unknown) => function (this: Storage, ...args: never[]) {
+      if (this === window.sessionStorage) throw new Error('no storage in this window')
+      return kept.apply(this, args)
+    }
+    const spies = [
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse(set as never) as never),
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse(get as never) as never),
+      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(refuse(remove as never) as never),
+    ]
     try {
       await startViewingAs(asha, vi.fn())
       expect(assign).toHaveBeenLastCalledWith('/')
-    } finally { refuse.mockRestore(); none.mockRestore() }
+      state = viewingAsha()
+      show(<ViewAsBanner />)
+      await userEvent.click(await screen.findByTestId('view-as-exit'))
+      await waitFor(() => expect(reload).toHaveBeenCalled())
+      expect(assign).toHaveBeenCalledTimes(1)
+    } finally { for (const spy of spies) spy.mockRestore() }
   })
 
   test('"View as" on a page about a person: offered to someone who may view as them, and a refusal is said', async () => {
