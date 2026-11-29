@@ -443,10 +443,8 @@ test('at phone width a theme chosen in the Account menu sticks after the menu cl
 
 // Codex round 2 on #495 (P2): a public page makes no signed-in request, so a
 // stale token left in the browser never sends it to the sign-in page.
-test.for([
-  ['a password-reset link', '/featherbase/reset-password?key=some-reset-key'],
-  ['a public web form', '/featherbase/form/no-such-form'],
-] as const)('%s with a stale token stored asks nothing signed in and stays put', async ([, path]) => {
+test('a password-reset link with a stale token stored asks nothing signed in and stays put', async () => {
+  const path = '/featherbase/reset-password?key=some-reset-key'
   const urls: string[] = []
   const real = globalThis.fetch
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {

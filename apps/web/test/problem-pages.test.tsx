@@ -129,3 +129,9 @@ test("a record the server turns away for another reason says it in the server's 
   await renderApp('/featherbase/admin/table/pp-probe/row/pp-odd', admin)
   expect(await screen.findByTestId('problem-failed', {}, T)).toHaveTextContent('This record is being moved; open it in a minute')
 })
+
+// #1470: web forms and the portal are removed; their old addresses are addresses with nothing there.
+test.for(['/featherbase/form/feedback', '/featherbase/portal/person', '/featherbase/portal/person/someone'])('%s says Page not found', async (path, { admin }) => {
+  await renderApp(path, admin)
+  expect(await screen.findByTestId('problem-not-found', {}, T)).toHaveTextContent('There is no page at this address in Featherbase.')
+})

@@ -34,8 +34,6 @@ test('the root and /featherbase send someone who lands in an app there by a full
 })
 
 for (const path of [
-  '/featherbase/portal/orders',
-  '/featherbase/portal/orders/one',
   '/featherbase/print/orders/one',
   '/featherbase/account/sign-in-methods',
 ]) {

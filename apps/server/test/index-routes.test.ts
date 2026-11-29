@@ -329,3 +329,12 @@ describe('counting rows', () => {
     })
   })
 })
+
+// #1470: web forms and web pages are removed. Their three addresses were open to anyone;
+// now they answer as any address does to someone who is not signed in.
+describe('the removed public addresses', () => {
+  test('a web form or web page address asks an anonymous caller to sign in, and serves nothing', async ({ api }) => {
+    for (const [method, path] of [['GET', '/api/web_form/feedback'], ['POST', '/api/web_form/feedback'], ['GET', '/web/about']] as const)
+      expect([method, path, (await api.fetch(path, { method })).status]).toEqual([method, path, 401])
+  })
+})
