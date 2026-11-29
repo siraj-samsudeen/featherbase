@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ModuleCrumb } from './ModuleCrumb'
+import { LeaveQuestion, UnsavedBar, useLeaveGuard } from './UnsavedChanges'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link as RouterLink, useBlocker, useNavigate } from '@tanstack/react-router'
+import { Link as RouterLink, useNavigate } from '@tanstack/react-router'
 import { CannotShow } from './CannotShow'
 import { idFromColumn, namingColumn, INSTANCE_SETTINGS_TABLES, tableSchemaToZod, zodFieldErrors } from 'shared'
 import { ApiError, api } from '../lib/api'
@@ -280,11 +281,7 @@ export function FormView({
   const unsaved = dirty && appliedBaseline.current === baseline
     && !(isNew && JSON.stringify(values) === JSON.stringify(prefill ?? {}))
   // Only a different page unmounts the form: a tab or the side pane keeps it.
-  const leaveGuard = useBlocker({
-    shouldBlockFn: ({ current, next }) => unsaved && !leavingOnPurpose.current && current.pathname !== next.pathname,
-    enableBeforeUnload: () => unsaved && !leavingOnPurpose.current,
-    withResolver: true,
-  })
+  const leaveGuard = useLeaveGuard(unsaved, leavingOnPurpose)
 
   if (meta.isLoading || (!isNew && (doc.isLoading || access.isLoading)))
     return <p className="text-sm text-ink-subtle">Loading…</p>
@@ -1134,30 +1131,8 @@ export function FormView({
       </RawDetails>
       {/* #1009: Save stays in view, wherever the person has scrolled to. Fixed,
           since the page's split makes its own scroll box, which pins sticky. */}
-      {unsaved && !rowsReadOnly && (
-        <div role="status" data-testid="form-unsaved-bar"
-          className={raisedClasses('fixed bottom-4 right-4 z-40 flex items-center gap-3 px-4 py-2 max-sm:left-4 max-sm:justify-between')}>
-          <span className="text-sm font-medium text-ink">{t('Unsaved changes')}</span>
-          <button onClick={save} disabled={saveDisabled} aria-label={saving ? undefined : t('Save changes')} className={buttonClasses({ variant: 'primary', className: 'disabled:opacity-40' })}>
-            {saving ? t('Saving…') : t('Save')}
-          </button>
-        </div>
-      )}
-      {leaveGuard.status === 'blocked' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40"
-          onClick={() => leaveGuard.reset()}
-          onKeyDown={(e) => e.key === 'Escape' && leaveGuard.reset()}>
-          <div role="dialog" aria-modal="true" aria-labelledby="unsaved-leave-title" data-testid="unsaved-leave-dialog"
-            className={raisedClasses('w-full max-w-lg p-4')} onClick={(e) => e.stopPropagation()}>
-            <h2 id="unsaved-leave-title" className="mb-2 text-base font-semibold text-ink">{t('Leave without saving?')}</h2>
-            <p className="mb-3 text-sm text-ink-muted">{t("Your changes to this form haven't been saved.")}</p>
-            <div className="flex flex-wrap justify-end gap-2 [&>button]:whitespace-nowrap">
-              <button autoFocus onClick={() => leaveGuard.reset()} className={buttonClasses()}>{t('Stay')}</button>
-              <button onClick={() => leaveGuard.proceed()} className={buttonClasses({ variant: 'danger' })}>{t('Leave without saving')}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {unsaved && !rowsReadOnly && <UnsavedBar onSave={save} saving={saving} disabled={saveDisabled} />}
+      <LeaveQuestion guard={leaveGuard} />
     </div>
   )
 }
