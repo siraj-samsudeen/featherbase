@@ -31,7 +31,7 @@ export async function rowRuleOf(meta: TableMeta): Promise<RowRule | null> {
 }
 
 /** A Table's own rule (not a view's or a Sub-table's): the instance's, else its loaded app's. */
-async function declaredRule(table: { name: string; owner_app?: string | null; row_rule?: unknown }): Promise<RowRule | null> {
+export async function declaredRule(table: { name: string; owner_app?: string | null; row_rule?: unknown }): Promise<RowRule | null> {
   if (table.row_rule != null) {
     const stored = rowRuleSchema.safeParse(table.row_rule)
     // a stored rule this version cannot read closes the Table, rather than opening it

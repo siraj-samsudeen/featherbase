@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect } from 'vitest'
 import { test } from './pg-test'
 import { createUserWithRole, expectRefused, makeTable, tableRef } from './fixtures'
 import { dropExploreSource, EXPLORE_FLOOR, exploreSource } from './explore-source'
-import { ANSWER, APP, REASON, installed, removeScopedFolders } from './scoped-proof-app'
+import { ANSWER, APP, REASON, removeScopedFolders, writeApp } from './scoped-proof-app'
 import { discoverPackages } from '../src/runtime-packages'
 import { setAppEnabled } from '../src/apps'
 import { sql } from '../src/db'
@@ -18,9 +18,9 @@ const ITEM = tableRef('Ta Visit Item')
 const access = (table: { defUrl: string }) => `${table.defUrl}/access`
 
 async function visits(admin: Parameters<typeof makeTable>[0]) {
-  await makeTable(admin, { name: VENDOR.name, label: 'Vendor', id_pattern: 'prompt', columns: ['title'] })
+  await makeTable(admin, { name: VENDOR.name, id_pattern: 'prompt', columns: ['title'] })
   await makeTable(admin, { name: ITEM.name, kind: 'sub_table', columns: ['what'] })
-  await makeTable(admin, { name: VISIT.name, label: 'Vendor Visit', id_pattern: 'prompt', row_rule: null, columns: [
+  await makeTable(admin, { name: VISIT.name, id_pattern: 'prompt', row_rule: null, columns: [
     { column_name: 'store_code', label: 'Store code', column_type: 'Data' },
     { column_name: 'visited_on', label: 'Visited on', column_type: 'Date' },
     { column_name: 'host', label: 'Host', column_type: 'Reference', reference_table: 'Person' },
@@ -43,11 +43,11 @@ describe('#1466 what one Table\'s Access page reads', () => {
     await visits(admin)
     const read = await admin.get<TableAccess>(access(VISIT))
     expect(read).toMatchObject({
-      table: VISIT.name, label: 'Vendor Visit', kind: 'table', connected: false, app: null, follows: [],
+      table: VISIT.name, label: VISIT.name, kind: 'table', connected: false, app: null, follows: [],
       rule: null, from: 'none', app_rule: null, kinds: ['all', 'own', 'places', 'through', 'administrators'],
       person_columns: [{ name: 'host', label: 'Host' }],
       // not `follows`: a row cannot be read through its own Table
-      through_columns: [{ name: 'host', label: 'Host', table: 'Person', table_label: 'Person' }, { name: 'vendor', label: 'Vendor', table: VENDOR.name, table_label: 'Vendor' }],
+      through_columns: [{ name: 'host', label: 'Host', table: 'Person', table_label: 'Person' }, { name: 'vendor', label: 'Vendor', table: VENDOR.name, table_label: VENDOR.name }],
       limits: { data_scope_people: 0, shared_rows: 0, shared_people: 0, policy: null },
     })
     // a date is no place: its text differs between SQL and code
@@ -69,11 +69,11 @@ describe('#1466 what one Table\'s Access page reads', () => {
     await visits(admin)
     await admin.post('/api/table_def', { name: 'Ta Recent Visits', label: 'Recent Visits', kind: 'view', view_of: VISIT.name, view_filters: [['store_code', '=', 'N1']] })
     expect(await admin.get<TableAccess>(access(ITEM))).toMatchObject({
-      kind: 'sub_table', kinds: [], rule: null, from: 'none', follows: [{ table: VISIT.name, label: 'Vendor Visit' }],
+      kind: 'sub_table', kinds: [], rule: null, from: 'none', follows: [{ table: VISIT.name, label: VISIT.name }],
       person_columns: [], through_columns: [], place_columns: [],
     })
     expect(await admin.get<TableAccess>(access(tableRef('Ta Recent Visits')))).toMatchObject({
-      kind: 'view', label: 'Recent Visits', kinds: [], rule: null, follows: [{ table: VISIT.name, label: 'Vendor Visit' }],
+      kind: 'view', label: 'Recent Visits', kinds: [], rule: null, follows: [{ table: VISIT.name, label: VISIT.name }],
     })
   })
 
@@ -98,9 +98,9 @@ describe('#1466 what one Table\'s Access page reads', () => {
   })
 
   test('an app\'s Table says the app\'s rule, the instance\'s when one is set, and the kinds of place the instance knows', async ({ admin }) => {
-    await installed(admin)
-    expect(await discoverPackages([resolve('../..', 'test-apps/fixtures/dataset-proof'), resolve('../..', 'test-apps/fixtures/place-roster')])).toEqual([])
-    await admin.post('/api/install_app', { name: 'datasetproof' })
+    // the app with a Table about places, and one whose datasets map scope filters
+    expect(await discoverPackages([await writeApp(), resolve('../..', 'test-apps/fixtures/dataset-proof')])).toEqual([])
+    for (const name of [APP, 'datasetproof']) await admin.post('/api/install_app', { name })
     await visits(admin)
     await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule: { kind: 'places', columns: { zone: 'store_code' } } })
     const appRule = { kind: 'places', columns: { store: 'store', section: 'section' } }

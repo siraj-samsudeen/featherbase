@@ -8,6 +8,7 @@ import { archiveTable, unarchiveTable } from './table-archive'
 import { assertSystemManager } from './permissions'
 import { ensureHomePageForTable } from './home-pages'
 import { rowRuleReport, setRowRule } from './row-rule'
+import { tableAccess } from './table-access'
 import { logAccess } from './audit'
 import { who, type Env } from './route-context'
 
@@ -51,6 +52,12 @@ tableDefRoutes.put('/api/table_def/:name/row_rule', async (c) => {
   const body = (await c.req.json()) as { row_rule?: unknown }
   if (!Object.hasOwn(body, 'row_rule')) throw new AppError('ValidationError', 'Expected { row_rule }')
   return c.json(await setRowRule(await resolveTableName(c.req.param('name')), body.row_rule, who(c)))
+})
+
+// #1466: what the Access page of one Table reads: its rule, what it can take, and the further limits on its rows.
+tableDefRoutes.get('/api/table_def/:name/access', async (c) => {
+  await assertSystemManager(who(c))
+  return c.json(await tableAccess(await resolveTableName(c.req.param('name'))))
 })
 
 tableDefRoutes.get('/api/row_rules', async (c) => {
