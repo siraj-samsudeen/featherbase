@@ -20,7 +20,7 @@ type Rule = Record<string, unknown> | null
 /** Vendors v1 (the reader's) and v2 (the other person's); visits s1 and s2 the reader wrote (s1 at v1, s2 at v2),
  *  s3 and s4 the other person wrote (s3 naming the reader as host, at v1), s5 the administrator's. */
 async function world(admin: TestClient, createUser: CreateUserFn, rule: Rule, grant: Record<string, unknown> = {}) {
-  await makeTable(admin, { name: VENDOR.name, id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: ['title'] })
+  await makeTable(admin, { name: VENDOR.name, id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: ['title', { column_name: 'is_shared', label: 'Shared', column_type: 'Check' }] })
   await makeTable(admin, { name: VISIT.name, id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: [
     { column_name: 'note', label: 'Note', column_type: 'Data' },
     { column_name: 'is_shared', label: 'Shared', column_type: 'Check' },
@@ -258,6 +258,44 @@ describe('#1466 Check access: Data Scope, an app policy and shares', () => {
   })
 })
 
+describe('#1466 Check access: where each step comes from', () => {
+  test('a role given to everyone, a second role, and an app\'s role that comes with one of theirs', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'all' })
+    // a second role with a read grant, which System Settings gives everyone who signs in
+    await grantRole(admin, { table: VISIT.name, role: 'Ck Everyone', can_read: true })
+    await sql`insert into single_value (table_name, field, value) values ('System Settings', 'everyone_roles', 'Ck Everyone')
+      on conflict (table_name, field) do update set value = excluded.value`
+    const answer = await check(admin, reader)
+    expect(text(stepOf(answer, 'reaches').words)).toBe(`Reads through Ck Everyone and ${ROLE}. Can create. Cannot change or delete.`)
+    expect(text(stepOf(answer, 'reaches').source)).toMatch(new RegExp(`^${ROLE}: given by .+\\. Ck Everyone: given to everyone who signs in\\.$`))
+    // an app's role bound to a role of theirs
+    await installed(admin)
+    await admin.post('/api/save_row', { table: 'App Role Binding', row: { app: 'scopedproof', app_role: 'Answer Reader', bound_role: ROLE } })
+    await withPlaces([], async () => {
+      const bound = await check(admin, reader, ANSWER)
+      expect(text(stepOf(bound, 'reaches').words)).toMatch(/^Reads through Answer Reader\./)
+      expect(text(stepOf(bound, 'reaches').source)).toBe(`Answer Reader: an app role that comes with their role ${ROLE}.`)
+    })
+  })
+
+  test('a rule no one is recorded as setting says only that it is this instance\'s', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'all' })
+    await sql`delete from access_log where operation = 'set_row_rule' and ref_table = ${VISIT.name}`
+    expect(text(stepOf(await check(admin, reader), 'rule').source)).toBe('Set on this instance.')
+  })
+
+  test('a policy that reads a row as another row is read says so', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'all' })
+    await admin.put(`${VENDOR.defUrl}/row_rule`, { row_rule: { kind: 'all' } })
+    await sql`update table_def set access_policy = ${sql.json({ version: 1, roles: [ROLE], shared_column: 'is_shared' })} where name = ${VENDOR.name}`
+    await sql`update table_def set access_policy = ${sql.json({ version: 1, roles: [ROLE], inherit_column: 'vendor' })} where name = ${VISIT.name}`
+    for (const name of [VENDOR.name, VISIT.name]) invalidateMeta(name)
+    const answer = await check(admin, reader)
+    expect(text(stepOf(answer, 'policy').words)).toBe(`Lets them in: they hold ${ROLE}. Under it, a row is read as its Vendor is.`)
+    expect(answer.reads).toBe(await listed(reader))
+  })
+})
+
 describe('#1466 Check access: Tables whose rows are not counted', () => {
   test('a count that takes too long says so instead of holding the answer', async ({ admin, createUser }) => {
     const { reader } = await world(admin, createUser, { kind: 'own' })
@@ -288,6 +326,9 @@ describe('#1466 Check access: Tables whose rows are not counted', () => {
     // a System Manager is not narrowed
     const manager = await createUser({ roles: ['System Manager'] })
     expect(states(await check(admin, manager, SETTINGS.name))).toMatchObject({ reaches: 'passes', rule: 'not_applying' })
+    // no grant: stopped at the Table, with no row of its own to share
+    const stranger = await createUser({})
+    expect(await check(admin, stranger, SETTINGS.name)).toMatchObject({ stopped_at: 'reaches', shared: null })
   })
 
   test('a view is checked as its base, and a Sub-table is not checked on its own', async ({ admin, createUser }) => {
@@ -337,6 +378,10 @@ describe('#1466 what a rule gives, before it is saved', () => {
     // a System Manager is not listed: no rule narrows them
     const manager = await createUser({ roles: ['System Manager', ROLE], fullName: 'Aaa Made-Up Manager' })
     expect((await preview(admin)).people.map((person) => person.id)).not.toContain(manager.user)
+    // someone who holds the role but whom the app's policy keeps out does not reach the Table
+    await sql`update table_def set access_policy = ${sql.json({ version: 1, roles: ['Ck Member'] })} where name = ${VISIT.name}`
+    invalidateMeta(VISIT.name)
+    expect((await preview(admin)).people).toEqual([])
     // no grant: no one to count for
     await makeTable(admin, { name: 'Ck Bare', row_rule: { kind: 'all' }, columns: ['title'] })
     expect(await preview(admin, undefined, tableRef('Ck Bare'))).toEqual({ problem: null, total: 0, people: [], more: false })

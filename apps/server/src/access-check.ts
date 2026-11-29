@@ -114,7 +114,7 @@ async function ruleWords(meta: TableMeta, rule: RowRule, person: string): Promis
   if (rule.kind === 'through') {
     const column = meta.columns.find((c) => c.column_name === rule.column)
     const target = column?.reference_base ?? column?.reference_table
-    return [`The rows whose ${label(rule.column)} is a `, ...(target ? [record('Table', target, tableLabel(target, (await getMeta(target).catch(() => null))?.label)), ' '] : []), 'row they can read.']
+    return [`The rows whose ${label(rule.column)} is a `, ...(target ? [record('Table', target, tableLabel(target, (await getMeta(target)).label)), ' '] : []), 'row they can read.']
   }
   const places = await placesOf(person)
   const kinds = Object.keys(rule.columns)
@@ -268,7 +268,7 @@ export async function checkAccess(personId: unknown, tableName: unknown, viewAs:
   if (!policy) steps.push(step('policy', 'not_applying', ['None on this Table.'], uncounted(reads)))
   else steps.push(step('policy', 'passes', [
     'Lets them in: they hold ', ...listed(policy.roles.filter((role) => roles.includes(role)).map((role) => record('Role', role))), '.',
-    narrowing ? ` It leaves them ${narrowing}.` : ' It keeps no row from those it lets in.',
+    !narrowing ? ' It keeps no row from those it lets in.' : policy.shared_column ? ` It leaves them ${narrowing}.` : ` Under it, ${narrowing}.`,
   ], { source: table.app ? ['Set by the ', record('Installed App', table.app.name, table.app.title), ' app.'] : [], ...uncounted(reads) }))
 
   // 6 · rows shared with them
