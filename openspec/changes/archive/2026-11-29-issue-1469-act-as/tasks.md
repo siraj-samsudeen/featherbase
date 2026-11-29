@@ -27,4 +27,4 @@
 ## 5. Proof and hand-off
 
 - [x] 5.1 The 10 checklist points and Undo in the running app, screenshots in `docs/design/act-as/built/`
-- [ ] 5.2 Archive, after the independent verifier and the owner have seen it
+- [x] 5.2 Archive, after the independent verifier and the owner have seen it
