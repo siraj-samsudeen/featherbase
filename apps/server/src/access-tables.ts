@@ -19,8 +19,12 @@ export interface AccessTableLine {
   /** The labels of the columns the rule names, in its order. */
   rule_columns: string[]
   everyone_reads_whole: boolean
+  /** Not everyone who reaches the Table reads every row: its rule, a Data Scope or an app's access policy narrows. */
+  narrowed: boolean
   /** People and service accounts whose Data Scope narrows this Table's rows. */
   data_scope_people: number
+  /** The Tables whose Data Scopes those are: this one, and those its rows name. */
+  data_scope_tables: string[]
   /** The mandatory access policy: the roles it admits, and the labels of its shared mark and of the row it follows. */
   policy: { roles: string[]; shared: string | null; follows: string | null } | null
 }
@@ -84,14 +88,18 @@ export async function accessTablesReport(): Promise<AccessTableLine[]> {
     const readers = row.readers as string[]
     const scope = tableScope({ name: table, columns: naming.get(table) ?? [], scope_on: row.scope_on as string[] | null, scope_required: row.scope_required as boolean | null }, scoped)
     const people = new Set(scope ? [...(scope.own ?? []), ...scope.refs.flatMap((ref) => [...ref.allowed])] : [])
+    // an access policy admits its roles only, so its Table is never read whole by everyone
+    const whole = !policy && everyoneReadsWhole(rule, row.whole_readers as string[], everyone)
     return {
       table, label: String(row.label),
       app: row.owner_app ? { name: String(row.owner_app), title: apps.get(String(row.owner_app)) ?? String(row.owner_app) } : null,
       readers, everyone: readers.some((role) => everyone.has(role)),
       rule, from: row.row_rule != null ? 'instance' : rule ? 'app' : 'none',
       rule_columns: ruleColumns(rule).map(label),
-      everyone_reads_whole: everyoneReadsWhole(rule, row.whole_readers as string[], everyone),
+      everyone_reads_whole: whole,
+      narrowed: people.size > 0 || !!policy || (!!rule && rule.kind !== 'all' && !whole),
       data_scope_people: people.size,
+      data_scope_tables: scope ? [...new Set([...(scope.own ? [table] : []), ...scope.refs.map((ref) => ref.table)])] : [],
       policy: policy ? { roles: [...policy.roles], shared: policy.shared_column ? label(policy.shared_column) : null, follows: policy.inherit_column ? label(policy.inherit_column) : null } : null,
     }
   })
