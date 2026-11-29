@@ -384,6 +384,29 @@ describe('#1466 Check access: Tables whose rows are not counted', () => {
     } finally { slow.mockRestore() }
   })
 
+  test('a check or a preview that fails leaves no count running behind it', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'own' })
+    let begun = 0
+    let ended = 0
+    // the first count asked for fails at once; the others are still running then
+    const broken = vi.spyOn(counts, 'withinTime').mockImplementation(async () => {
+      if (begun++ === 0) throw new Error('the database went away')
+      await new Promise((done) => setTimeout(done, 150))
+      ended++
+      return null
+    })
+    try {
+      await expect(checkAccess(reader.user, VISIT.name, admin.user!, async () => false)).rejects.toThrow('the database went away')
+      expect(begun).toBe(6)
+      expect(ended).toBe(5)
+      begun = ended = 0
+      await expect(previewAccess(VISIT.name, {}, admin.user!)).rejects.toThrow('the database went away')
+      // the Table's total, and the rows of each of the two people who reach it
+      expect(begun).toBe(3)
+      expect(ended).toBe(2)
+    } finally { broken.mockRestore() }
+  })
+
   test('a count asked for after the time is spent is not run', async () => {
     const slow = vi.spyOn(counts, 'withinTime')
     try {

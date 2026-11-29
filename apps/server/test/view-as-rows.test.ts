@@ -85,8 +85,20 @@ describe('#1466 View as made clear: how many rows the person viewed reads', () =
   test('a count that fails for a real reason is not passed off as "may not read"', async ({ admin, createUser }) => {
     const { asha, meena } = await visitsWorld(admin, createUser)
     await viewAs(asha, meena)
-    const broken = vi.spyOn(counts, 'withinTime').mockRejectedValue(new Error('the database went away'))
-    try { expect((await asha.fetch(rowsUrl())).status).toBe(500) } finally { broken.mockRestore() }
+    // one count fails at once; the others are still running then, and have ended by the time the failure is answered
+    let begun = 0
+    let ended = 0
+    const broken = vi.spyOn(counts, 'withinTime').mockImplementation(async () => {
+      if (begun++ === 0) throw new Error('the database went away')
+      await new Promise((done) => setTimeout(done, 150))
+      ended++
+      return null
+    })
+    try {
+      expect((await asha.fetch(rowsUrl())).status).toBe(500)
+      expect(begun).toBe(2)
+      expect(ended).toBe(1)
+    } finally { broken.mockRestore() }
   })
 })
 
