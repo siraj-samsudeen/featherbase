@@ -45,7 +45,7 @@ describe('#1466 what the list of access to Tables reads', () => {
     const all = await lines(admin)
     expect(all.find((found) => found.table === VISIT.name)).toEqual({
       table: VISIT.name, label: VISIT.name, app: null, readers: [], everyone: false, rule: null, from: 'none', rule_columns: [],
-      everyone_reads_whole: false, data_scope_people: 0, policy: null,
+      everyone_reads_whole: false, narrowed: false, data_scope_people: 0, data_scope_tables: [], policy: null,
     })
     expect(all.map((found) => found.table)).not.toContain(ITEM.name)
     expect(all.map((found) => found.table)).not.toContain('At Recent Visits')
@@ -134,5 +134,35 @@ describe('#1466 what the list of access to Tables reads', () => {
     }
     expect(await policy({ roles: ['At Member', 'At Lead'] })).toEqual({ roles: ['At Member', 'At Lead'], shared: null, follows: null })
     expect(await policy({ roles: ['At Member'], shared_column: 'is_shared', inherit_column: 'visit' })).toEqual({ roles: ['At Member'], shared: 'Shared', follows: 'Visit' })
+  })
+
+  test('narrowed: not everyone who reaches the Table reads every row, by its rule, a Data Scope or an app policy', async ({ admin, createUser }) => {
+    await visits(admin)
+    const narrowed = async (table = VISIT.name) => (await line(admin, table)).narrowed
+    // no rule yet is closed, not narrowed; every row is not narrowed
+    expect(await narrowed()).toBe(false)
+    expect(await narrowed(VENDOR.name)).toBe(false)
+    for (const row_rule of [{ kind: 'own' }, { kind: 'places', columns: { store: 'store_code' } }, { kind: 'through', column: 'vendor' }, { kind: 'administrators' }]) {
+      await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule })
+      expect(await narrowed(), row_rule.kind).toBe(true)
+    }
+    // a rule that gives every row to a role everyone holds narrows no one
+    await grantRole(admin, { table: VISIT.name, role: 'All', can_read: true })
+    await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule: { kind: 'own', whole_for: ['All'] } })
+    expect(await narrowed()).toBe(false)
+    // a Data Scope narrows a Table whose rule gives every row, and says which Tables' Data Scopes those are
+    const asha = await createUser({})
+    await admin.post(VENDOR.url, { row_id: 'v1', title: 'Made-up Mills' })
+    await admin.post('/api/save_row', { table: 'Data Scope', row: { person: asha.user, allow_table: VENDOR.name, for_value: 'v1' } })
+    expect(await line(admin, VENDOR.name)).toMatchObject({ narrowed: true, data_scope_tables: [VENDOR.name] })
+    expect(await line(admin, VISIT.name)).toMatchObject({ narrowed: true, data_scope_tables: [VENDOR.name] })
+  })
+
+  test('an app policy narrows: its Table is not one everyone reads whole', async ({ admin }) => {
+    await visits(admin, { kind: 'all' })
+    await grantRole(admin, { table: VISIT.name, role: 'All', can_read: true })
+    expect(await line(admin, VISIT.name)).toMatchObject({ everyone_reads_whole: true, narrowed: false })
+    await sql`update table_def set access_policy = ${sql.json({ version: 1, roles: ['At Member'] })} where name = ${VISIT.name}`
+    expect(await line(admin, VISIT.name)).toMatchObject({ everyone_reads_whole: false, narrowed: true })
   })
 })
