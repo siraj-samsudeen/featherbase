@@ -97,6 +97,10 @@ function assertColumn(cols: Set<string>, field: string, what: string) {
     })
 }
 
+/** What narrows a Table's rows for one person, in the order a check of their access says it. */
+export const ACCESS_LAYERS = ['grant', 'rule', 'scope', 'policy'] as const
+export type AccessLayer = (typeof ACCESS_LAYERS)[number]
+
 // Builds the permission-scoped WHERE fragment shared by list, count,
 // group-count, and search: read permission + created_by narrowing + user-permission
 // narrowing + caller filters. Throws PermissionError (none) or
@@ -154,9 +158,12 @@ export async function scopedWhere(
   const filters = [...callerFilters]
   // Extra WHERE fragments that can't be expressed as plain [field, op, value]
   // filters (they need OR with IS NULL).
-  const extraConds: ReturnType<typeof sql>[] = [(await mandatoryWhere(meta, user)).frag]
+  const extraConds: ReturnType<typeof sql>[] = []
+  // #1466: what narrows the rows for this person, each kept under the layer it belongs to (the grant, the row rule,
+  // Data Scope, the app's access policy), so a check of someone's access counts with these very conditions.
+  const layers: Record<AccessLayer, ReturnType<typeof sql>[]> = { grant: [], rule: [], scope: [], policy: [(await mandatoryWhere(meta, user)).frag] }
   if (resolved.view) extraConds.push(viewCondition(tbl, resolved.filters))
-  if (scope === 'own_rows') filters.push(['created_by', '=', user])
+  if (scope === 'own_rows') layers.grant.push((await compileFilter(['created_by', '=', user])).frag)
   // PERM-005: user permissions narrow by the table itself and by any
   // Reference column pointing at a restricted table. An UNSET reference does
   // not disqualify a row — the restriction applies to values, so NULL passes
@@ -177,13 +184,13 @@ export async function scopedWhere(
   if (!bypass) {
     // #1459: the Table's row rule (every row, own rows, the person's places, through a reference, or none)
     const rule = await ruleCondition(meta, user, tbl)
-    if (rule) extraConds.push(rule.frag)
+    if (rule) layers.rule.push(rule.frag)
     const scope = tableScope(meta, await getScopeMap(user))
-    if (scope?.none) extraConds.push(sql`false`)
+    if (scope?.none) layers.scope.push(sql`false`)
     else if (scope) {
-      if (scope.own) filters.push([ROW_KEY, 'in', [...scope.own]])
+      if (scope.own) layers.scope.push((await compileFilter([ROW_KEY, 'in', [...scope.own]])).frag)
       for (const ref of scope.refs)
-        extraConds.push(ref.unsetPasses
+        layers.scope.push(ref.unsetPasses
           ? sql`(${sql(ref.column)} is null or ${sql(ref.column)} in ${sql([...ref.allowed])})`
           : sql`${sql(ref.column)} in ${sql([...ref.allowed])}`)
     }
@@ -410,9 +417,11 @@ export async function scopedWhere(
     }
   }
 
-  const allConds = [...conds, ...extraConds]
-  const where = allConds.length ? allConds.reduce((acc, c) => sql`${acc} and ${c}`) : sql`true`
-  return { meta, table: tbl, cols, where, phys, readExpression, creatorColumns }
+  const all = (parts: ReturnType<typeof sql>[]) => (parts.length ? parts.reduce((acc, c) => sql`${acc} and ${c}`) : sql`true`)
+  const where = all([...conds, ...extraConds, ...ACCESS_LAYERS.flatMap((layer) => layers[layer])])
+  /** `where` in its parts: `base` (the caller's filters and what the Table's kind adds), then each access layer. */
+  const parts = { base: all([...conds, ...extraConds]), ...Object.fromEntries(ACCESS_LAYERS.map((layer) => [layer, all(layers[layer])])) } as Record<'base' | AccessLayer, ReturnType<typeof sql>>
+  return { meta, table: tbl, cols, where, parts, phys, readExpression, creatorColumns }
 }
 
 // One OR-branch per Table that can own rows of this child Table: 'all' scope
