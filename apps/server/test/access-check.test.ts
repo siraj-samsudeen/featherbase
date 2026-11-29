@@ -25,6 +25,7 @@ async function world(admin: TestClient, createUser: CreateUserFn, rule: Rule, gr
     { column_name: 'note', label: 'Note', column_type: 'Data' },
     { column_name: 'is_shared', label: 'Shared', column_type: 'Check' },
     { column_name: 'host', label: 'Host', column_type: 'Reference', reference_table: 'Person' },
+    { column_name: 'vendor_contact', label: 'Vendor contact', column_type: 'Reference', reference_table: 'Person' },
     { column_name: 'vendor', label: 'Vendor', column_type: 'Reference', reference_table: VENDOR.name },
   ] })
   const reader = await createUserWithRole(admin, createUser, { role: ROLE, table: [VENDOR.name, VISIT.name], can_read: true, can_create: true, ...grant }, { fullName: 'Ravi Made-Up' })
@@ -234,7 +235,8 @@ describe('#1466 Check access: Data Scope, an app policy and shares', () => {
   })
 
   test('a row shared with them is counted apart: it opens by its link, and is not in their list', async ({ admin, createUser }) => {
-    const { reader } = await world(admin, createUser, { kind: 'own' })
+    // the rule names a column that is empty on s5: a row the rule says nothing of is still one they do not read
+    const { reader } = await world(admin, createUser, { kind: 'own', columns: ['vendor_contact'] })
     // s5 is not theirs by the rule; s1 is, so sharing it adds nothing
     for (const share_name of ['s5', 's1']) await admin.post('/api/save_row', { table: 'Share', row: { share_table: VISIT.name, share_name, person: reader.user, read: true } })
     const answer = await check(admin, reader)
