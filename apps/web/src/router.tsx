@@ -1075,14 +1075,16 @@ const accessRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'table/$table/access',
   ...tableAddress,
-  component: tablePage(AccessPage),
+  component: AccessPage,
 })
 
+// Not a tablePage(): that reads the Table as its rows are read, which an app's access policy refuses a System
+// Manager it does not admit. The page reads the Table's access instead, which names the Table.
 function AccessPage() {
-  const { table, tableMeta } = useTableAddress()
+  const { table } = accessRoute.useParams()
   return (
     <div data-testid="table-page">
-      <TableAccessPage key={table} table={table} label={tableLabel(table, tableMeta)} />
+      <TableAccessPage key={table} address={table} problem={(error, retry) => <TableAddressError error={error} reset={retry} />} />
     </div>
   )
 }

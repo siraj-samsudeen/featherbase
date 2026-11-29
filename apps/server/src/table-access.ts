@@ -5,6 +5,7 @@ import { ROW_RULE_KINDS, type RowRule } from 'shared'
 import { rowRuleProblem } from './app-row-rules'
 import { sql, withTransaction } from './db'
 import { AppError } from './errors'
+import { admittedToTable } from './mandatory-access'
 import { getMeta, type TableMeta } from './meta'
 import { tableScope } from './permissions'
 import { setMatrixRole } from './permission-matrix'
@@ -18,6 +19,8 @@ export interface TableAccess {
   kind: TableMeta['kind']
   /** The module the Table sits in, for the page's way back. */
   module: string | null
+  /** Whether the asker may open the Table itself: an access policy can keep a System Manager from it. */
+  can_open: boolean
   /** Its rows live on an outside source. */
   connected: boolean
   app: { name: string; title: string } | null
@@ -89,7 +92,7 @@ async function limitsOf(meta: TableMeta): Promise<TableAccess['limits']> {
   }
 }
 
-export async function tableAccess(name: string): Promise<TableAccess> {
+export async function tableAccess(name: string, user: string): Promise<TableAccess> {
   const meta = await getMeta(name)
   const takes = (rule: RowRule) => rowRuleProblem(meta, rule) === null
   const kinds = ROW_RULE_KINDS.filter((kind) => (kind === 'all' || kind === 'administrators' ? takes({ kind }) : takes({ kind: 'own' })))
@@ -105,7 +108,7 @@ export async function tableAccess(name: string): Promise<TableAccess> {
   const appRule = kinds.length && meta.owner_app ? appRowRule(meta.owner_app, meta.name) : null
   const rule = kinds.length ? await declaredRule(meta) : null
   return {
-    table: meta.name, label: meta.label ?? meta.name, kind: meta.kind, module: meta.module ?? null, connected: Boolean(meta.data_source),
+    table: meta.name, label: meta.label ?? meta.name, kind: meta.kind, module: meta.module ?? null, can_open: await admittedToTable(user, meta.name), connected: Boolean(meta.data_source),
     app: app ? { name: String(app.name), title: String(app.title ?? app.name) } : null,
     follows: holders.map((table) => ({ table, label: labels.get(table)! })),
     rule, from: kinds.length && meta.row_rule != null ? 'instance' : rule ? 'app' : 'none', app_rule: appRule, kinds,

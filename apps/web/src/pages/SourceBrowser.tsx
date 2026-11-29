@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ClosedTableNote } from '../components/ClosedTableNote'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError, api } from '../lib/api'
@@ -242,6 +243,8 @@ export default function SourceBrowser({ name, connect }: { name: string; connect
               ))}
             </p>
           )}
+          {/* #1466: a connected Table has no row rule yet, so each says it is closed and where to open it. */}
+          {reflectResult.created.map((c) => <p key={c.name} className="mt-1 text-ink-muted"><ClosedTableNote table={c.name} /></p>)}
           {reflectResult.skipped.length > 0 && (
             <p className="text-ink-muted">
               Skipped: {reflectResult.skipped.map((s) => `${s.table} (${s.reason})`).join('; ')}

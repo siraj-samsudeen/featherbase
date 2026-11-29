@@ -8,7 +8,8 @@ import { ApiError, api } from '../lib/api'
 import { tableSlug } from 'shared'
 import { fmtCount } from '@featherbase/shop-floor'
 import { browserHref, clearCopyDraft, previewTable, readCopyDraft, writeCopyDraft } from '../lib/warehouse'
-import { Breadcrumbs, Button, DataList, Notice, SearchableList, Select, Skeleton, StatusPill, TextInput, cardClasses, type DataColumn } from '@featherbase/shop-floor'
+import { Breadcrumbs, Button, DataList, Notice, SearchableList, Select, Skeleton, StatusPill, TextInput, cardClasses, useToast, type DataColumn } from '@featherbase/shop-floor'
+import { ClosedTableNote } from '../components/ClosedTableNote'
 
 const enc = encodeURIComponent
 const bookkeeping = (column: string) => column.startsWith('_')
@@ -20,6 +21,7 @@ interface Draft { target: string; key: string; rows: Row[]; query: string }
 
 export function CopySetup({ name, database, schema, table, returnTo }: { name: string; database: string; schema: string; table: string; returnTo?: string }) {
   const navigate = useNavigate()
+  const toast = useToast()
   const preview = useQuery({ queryKey: ['warehouse-preview', name, database, schema, table], queryFn: () => previewTable(name, database, schema, table) })
   const identity = JSON.stringify([name, database, schema, table])
   const [draft] = useState(() => readCopyDraft<Draft>(identity))
@@ -66,6 +68,8 @@ export function CopySetup({ name, database, schema, table, returnTo }: { name: s
         columns: kept.map((r) => ({ source: r.source, column_name: r.column_name, label: r.label || undefined, description: r.description || undefined })),
       })
       clearCopyDraft(identity)
+      // #1466: the copy is a new Table with no row rule, so its result says it is closed and where to open it
+      toast({ stay: true, message: <ClosedTableNote table={made.table} /> })
       navigate({ to: '/featherbase/admin/table/$table', params: { table: tableSlug(made.table) }, search: { filters: undefined } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'The copy could not be made')

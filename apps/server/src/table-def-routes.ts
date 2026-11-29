@@ -57,7 +57,7 @@ tableDefRoutes.put('/api/table_def/:name/row_rule', async (c) => {
 // #1466: what the Access page of one Table reads: its rule, what it can take, and the further limits on its rows.
 tableDefRoutes.get('/api/table_def/:name/access', async (c) => {
   await assertSystemManager(who(c))
-  return c.json(await tableAccess(await resolveTableName(c.req.param('name'))))
+  return c.json(await tableAccess(await resolveTableName(c.req.param('name')), who(c)))
 })
 
 // #1466: the page's Save, whole or not at all: a refused row rule saves no grant, and a refused grant no rule.

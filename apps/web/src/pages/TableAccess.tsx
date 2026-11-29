@@ -1,16 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { rowRuleSentence, tableHref, type RowRule, type RowRuleDraft } from 'shared'
 import {
   Button, Card, ChoiceCards, Notice, PageHeader, PickMany, RecordLink, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
-  labelClasses, useToast,
+  labelClasses,
 } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
+import { ModuleCrumb } from '../components/ModuleCrumb'
+import { LeaveQuestion, UnsavedBar, useLeaveGuard } from '../components/UnsavedChanges'
 
 // #1466 (screen A2 of docs/design/access-screens): one Table's access on one page, top to bottom in the order the
 // server checks it. 1: its grants (who reaches it), as the permission grid had them. 2: its row rule (which rows
 // they read), chosen from the closed set and said back as a sentence before saving. 3: what else narrows its
-// rows, shown and edited where it lives. System Managers only: the server refuses both reads to anyone else.
+// rows, shown here and edited where it lives. System Managers only: the server refuses both reads to anyone else.
+// The page reads the Table's definition and settings, never its rows, so it opens for a Table whose access policy
+// keeps the System Manager from the rows. Save is one request, saved whole or not at all; leaving with something
+// unsaved asks first, as the record form does.
 
 const FLAGS = [
   { key: 'can_read', label: 'Read' },
@@ -36,6 +42,9 @@ interface TableAccess {
   table: string
   label: string
   kind: 'table' | 'sub_table' | 'settings' | 'view'
+  module: string | null
+  /** Whether the viewer may open the Table itself (an access policy may keep a System Manager out). */
+  can_open: boolean
   connected: boolean
   app: { name: string; title: string } | null
   follows: { table: string; label: string }[]
@@ -47,7 +56,7 @@ interface TableAccess {
   through_columns: (NamedColumn & { table: string; table_label: string })[]
   place_columns: NamedColumn[]
   place_kinds: string[]
-  limits: { data_scope_people: number; shared_rows: number; shared_people: number; policy: { roles: string[]; shared: string | null; follows: string | null } | null }
+  limits: { data_scope_people: number; data_scope_tables: string[]; shared_rows: number; shared_people: number; policy: { roles: string[]; shared: string | null; follows: string | null } | null }
 }
 
 const CHOICES: { value: Kind; title: string; detail: string }[] = [
@@ -88,8 +97,13 @@ function ruleOf(draft: Draft): RowRuleDraft | null {
   return { kind: 'through', ...(draft.through ? { column: draft.through } : {}), ...whole }
 }
 
-const TableLink = ({ table, label }: { table: string; label: string }) => <RecordLink table="Table" rowId={table} name={label} href={tableHref(table)} />
-const RoleLink = ({ role }: { role: string }) => <RecordLink table="Role" rowId={role} name={role} />
+/** A record named on the page, opened in place: leaving then asks about unsaved changes as any other way out does. */
+function Rec(props: { table: string; rowId: string; name: string; href?: string; canOpen?: boolean }) {
+  const navigate = useNavigate()
+  return <RecordLink {...props} onNavigate={(href) => void navigate({ href })} />
+}
+const TableLink = ({ table, label, canOpen = true }: { table: string; label: string; canOpen?: boolean }) => <Rec table="Table" rowId={table} name={label} href={tableHref(table)} canOpen={canOpen} />
+const RoleLink = ({ role }: { role: string }) => <Rec table="Role" rowId={role} name={role} />
 
 /** Links in a line: "A", "A and B", "A, B and C". */
 function Listed({ items, last = 'and' }: { items: ReactNode[]; last?: string }) {
@@ -114,12 +128,19 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function TableAccessPage({ table, label }: { table: string; label: string }) {
+/** A list of the Admin narrowed to the rows that concern this Table: where a further limit is edited. */
+function ListLink({ table, filters, testid, children }: { table: string; filters: [string, string, unknown][]; testid: string; children: ReactNode }) {
+  return <Link to="/featherbase/admin/table/$table" params={{ table }} search={{ filters: JSON.stringify(filters) }} className="font-medium text-action underline-offset-2 hover:underline" data-testid={testid}>{children}</Link>
+}
+
+/** `address` is the Table as the address names it; the server says which Table that is. `problem` draws a Table
+ *  that is not there (deleted, renamed) as every Table page does. */
+export function TableAccessPage({ address, problem }: { address: string; problem: (error: unknown, retry: () => void) => ReactNode }) {
   const queryClient = useQueryClient()
-  const toast = useToast()
+  const access = useQuery({ queryKey: ['table-access', address], queryFn: () => api.get<TableAccess>(`/api/table_def/${encodeURIComponent(address)}/access`), retry: false })
+  const table = access.data?.table ?? ''
   const enc = encodeURIComponent(table)
-  const grants = useQuery({ queryKey: ['permissions', table], queryFn: () => api.get<PermissionsResponse>(`/api/permissions/${enc}`) })
-  const access = useQuery({ queryKey: ['table-access', table], queryFn: () => api.get<TableAccess>(`/api/table_def/${enc}/access`) })
+  const grants = useQuery({ queryKey: ['permissions', table], queryFn: () => api.get<PermissionsResponse>(`/api/permissions/${enc}`), enabled: Boolean(table) })
 
   const [matrix, setMatrix] = useState<Record<string, Flags>>({})
   const [listed, setListed] = useState<string[]>([])
@@ -128,6 +149,8 @@ export function TableAccessPage({ table, label }: { table: string; label: string
   const [ruleDirty, setRuleDirty] = useState(false)
   /** An app's Table: the System Manager asked to set this instance's own rule. */
   const [changing, setChanging] = useState(false)
+  /** An app's Table with a rule of this instance's: Save takes it away, and the app's rule is followed again. */
+  const [returning, setReturning] = useState(false)
   const [saving, setSaving] = useState(false)
   const [grantError, setGrantError] = useState<string | null>(null)
   const [ruleError, setRuleError] = useState<string | null>(null)
@@ -151,24 +174,31 @@ export function TableAccessPage({ table, label }: { table: string; label: string
     setDraft(draftOf(access.data.rule))
     setRuleDirty(false)
     setChanging(false)
+    setReturning(false)
   }, [access.data])
 
+  const dirty = dirtyRoles.size > 0 || ruleDirty
+  const leaveGuard = useLeaveGuard(dirty)
+
+  if (access.isError && !(access.error instanceof ApiError && access.error.status === 403))
+    return <>{problem(access.error, () => void access.refetch())}</>
   if (grants.isError || access.isError) {
-    const error = grants.error ?? access.error
+    const error = access.error ?? grants.error
     return (
       <div data-testid="table-access" className="flex flex-col gap-4">
-        <PageHeader title={`Access to ${label}`} />
-        <div data-testid="perm-error"><Notice tone="negative">{error instanceof ApiError ? error.message : grants.isError ? 'Cannot load permissions' : 'Cannot load this Table\'s access'}</Notice></div>
+        <PageHeader title={access.data ? `Access to ${access.data.label}` : 'Access'} />
+        <div data-testid="perm-error"><Notice tone="negative">{error instanceof ApiError ? error.message : 'Cannot load permissions'}</Notice></div>
       </div>
     )
   }
   if (!grants.data || !access.data) return <div className="p-4 text-ink-subtle">Loading…</div>
 
   const info = access.data
-  const dirty = dirtyRoles.size > 0 || ruleDirty
   const followsBase = info.kind === 'view'
   /** An app's rule is shown, not offered, until the System Manager asks to change it for this instance. */
-  const locked = info.from === 'app' && !changing
+  const locked = (info.from === 'app' && !changing) || returning
+  const policy = info.limits.policy
+  const policyRoles = policy && <Listed last="or" items={policy.roles.map((role) => <RoleLink key={role} role={role} />)} />
   const column = (name: string) => [...info.person_columns, ...info.through_columns, ...info.place_columns].find((c) => c.name === name)?.label ?? name
   const target = (name: string) => {
     const found = info.through_columns.find((c) => c.name === name)
@@ -180,57 +210,56 @@ export function TableAccessPage({ table, label }: { table: string; label: string
   function toggle(role: string, key: string) {
     setMatrix((m) => ({ ...m, [role]: { ...m[role], [key]: !m[role]![key] } }))
     setDirtyRoles((d) => new Set(d).add(role))
+    setSavedAt(0)
   }
   function change(next: Partial<Draft>) {
     setDraft((d) => ({ ...d, ...next }))
     setRuleDirty(true)
+    setSavedAt(0)
     setRuleError(null)
   }
 
+  /** One request, saved whole or not at all: a refused rule saves no grant, and the page does not say Saved. */
   async function save() {
     setSaving(true)
     setGrantError(null)
     setRuleError(null)
     try {
-      for (const role of dirtyRoles) await api.post(`/api/permissions/${enc}`, { role, ...matrix[role] })
-      setDirtyRoles(new Set())
+      await api.put(`/api/table_def/${enc}/access`, {
+        grants: [...dirtyRoles].map((role) => ({ role, ...matrix[role] })),
+        ...(ruleDirty ? { row_rule: returning ? null : ruleOf(draft) } : {}),
+      })
     } catch (e) {
-      setGrantError(e instanceof ApiError ? e.message : 'Failed to save')
+      // the server's reason, beside the choice it concerns: the rule's in section 2, any other in section 1
+      const rule = e instanceof ApiError ? e.fields?.row_rule : undefined
+      if (rule) setRuleError(rule)
+      else setGrantError(e instanceof ApiError ? e.message : 'Failed to save')
       setSaving(false)
       return
     }
-    if (ruleDirty) {
-      try {
-        await api.put(`/api/table_def/${enc}/row_rule`, { row_rule: ruleOf(draft) })
-        await queryClient.invalidateQueries({ queryKey: ['table-access', table] })
-        setRuleDirty(false)
-      } catch (e) {
-        // the server's reason, beside the choice it concerns
-        setRuleError(e instanceof ApiError ? e.fields?.row_rule ?? e.message : 'Failed to save')
-        setSaving(false)
-        return
-      }
-    }
+    setDirtyRoles(new Set())
+    setRuleDirty(false)
+    setReturning(false)
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['permissions', table] }), queryClient.invalidateQueries({ queryKey: ['table-access', address] })])
     setSavedAt(Date.now())
     setSaving(false)
   }
 
-  async function returnToApp() {
+  /** Back to the app's rule, once saved: the app's rule is shown, and Save takes this instance's away. */
+  function returnToApp() {
+    setDraft(draftOf(info.app_rule))
+    setReturning(true)
+    setRuleDirty(true)
     setRuleError(null)
-    try {
-      await api.put(`/api/table_def/${enc}/row_rule`, { row_rule: null })
-      await queryClient.invalidateQueries({ queryKey: ['table-access', table] })
-      toast({ tone: 'positive', message: `${info.label} follows the ${info.app!.title} app's rule again.` })
-    } catch (e) {
-      setRuleError(e instanceof ApiError ? e.message : 'Failed to save')
-    }
+    setSavedAt(0)
   }
 
   const refusal = ruleError && <div data-testid="rule-error"><Notice tone="negative">{ruleError}</Notice></div>
   const wholeFor = (
     <Line label="These roles read every row">
       <PickMany label="These roles read every row" addLabel="Add a role" value={draft.wholeFor} onChange={(wholeFor) => change({ wholeFor })}
-        options={grants.data.roles.map((role) => ({ value: role, label: role }))} renderPicked={(role) => <RoleLink role={role} />}
+        // not System Manager: they read every row whatever the rule says
+        options={grants.data.roles.filter((role) => role !== 'System Manager').map((role) => ({ value: role, label: role }))} renderPicked={(role) => <RoleLink role={role} />}
         empty="This instance has no roles yet." />
     </Line>
   )
@@ -238,6 +267,8 @@ export function TableAccessPage({ table, label }: { table: string; label: string
   return (
     <div data-testid="table-access" className="flex max-w-5xl flex-col gap-4">
       <PageHeader
+        // The path starts where the Table's list and record do, at its module.
+        breadcrumb={<><ModuleCrumb meta={{ name: info.table, module: info.module }} className="hover:text-ink" /> / <TableLink table={info.table} label={info.label} canOpen={info.can_open} /> / Access</>}
         title={`Access to ${info.label}`}
         actions={<>
           {savedAt > 0 && !dirty && <span className="text-sm text-positive" data-testid="perm-saved">Saved</span>}
@@ -251,8 +282,13 @@ export function TableAccessPage({ table, label }: { table: string; label: string
           <Notice>A view takes no grants of its own: whoever reaches <Listed items={info.follows.map((t) => <TableLink key={t.table} {...t} />)} /> reaches it.</Notice>
         ) : (
           <>
+            {policy && (
+              <p className="text-sm text-ink" data-testid="grants-policy">
+                A grant here reaches only those who also hold {policyRoles}: the app’s access policy lets in no one else, not even a System Manager.
+              </p>
+            )}
             {listed.length === 0
-              ? <p className="text-sm text-ink-muted" data-testid="no-grants">No role reaches this Table yet. Only System Managers do.</p>
+              ? <p className="text-sm text-ink-muted" data-testid="no-grants">{policy ? 'No role holds a grant on this Table yet.' : 'No role reaches this Table yet. Only System Managers do.'}</p>
               : (
                 <div className="overflow-x-auto">
                   <table className={TABLE_CLASSES}>
@@ -304,11 +340,12 @@ export function TableAccessPage({ table, label }: { table: string; label: string
           <>
             {info.app && (
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink" data-testid="rule-source">
-                {info.from === 'instance' ? <span>Set on this instance.</span>
-                  : info.from === 'app' ? <span>Set by the <RecordLink table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app.</span>
-                  : <span>The <RecordLink table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app sets no rule for this Table.</span>}
+                {returning ? <span>Follows the <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app’s rule again once saved.</span>
+                  : info.from === 'instance' ? <span>Set on this instance.</span>
+                  : info.from === 'app' ? <span>Set by the <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app.</span>
+                  : <span>The <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app sets no rule for this Table.</span>}
                 {info.from === 'app' && !changing && <Button variant="quiet" data-testid="rule-change" onClick={() => setChanging(true)}>Change for this instance</Button>}
-                {info.from === 'instance' && <Button variant="quiet" data-testid="rule-return" onClick={() => void returnToApp()}>Return to the app’s rule</Button>}
+                {info.from === 'instance' && !returning && <Button variant="quiet" data-testid="rule-return" onClick={returnToApp}>Return to the app’s rule</Button>}
               </p>
             )}
             <ChoiceCards label="Which rows they read" options={CHOICES.filter((choice) => info.kinds.includes(choice.value))}
@@ -360,7 +397,7 @@ export function TableAccessPage({ table, label }: { table: string; label: string
             {draft.kind && (
               <p className="rounded-control bg-fill px-3 py-2.5 text-sm text-ink" data-testid="rule-words">
                 <span className="font-medium">In words: </span>
-                <Sentence parts={rowRuleSentence(ruleOf(draft), { column, target })} />
+                <Sentence parts={rowRuleSentence(ruleOf(draft), { column, target })} renderRecord={(record) => <Rec table={record.table} rowId={record.row} name={record.name} />} />
               </p>
             )}
           </>
@@ -370,27 +407,39 @@ export function TableAccessPage({ table, label }: { table: string; label: string
       <Section number={3} title="Further limits" note="shown here, edited where they live" testid="access-limits">
         <p className="text-sm text-ink" data-testid="limit-scope">
           <span className="text-ink-muted">Data Scope: </span>
-          {info.limits.data_scope_people === 0 ? 'none on this Table.'
-            : `limits ${fmtCount(info.limits.data_scope_people)} ${info.limits.data_scope_people === 1 ? 'person' : 'people'} on this Table.`}
+          {info.limits.data_scope_people === 0 ? 'none on this Table.' : (
+            <>
+              <ListLink table="Data Scope" testid="limit-scope-link" filters={[['allow_table', 'in', info.limits.data_scope_tables]]}>
+                limits {fmtCount(info.limits.data_scope_people)} {info.limits.data_scope_people === 1 ? 'person' : 'people'}
+              </ListLink> on this Table.
+            </>
+          )}
         </p>
         <p className="text-sm text-ink" data-testid="limit-shares">
           <span className="text-ink-muted">Shares: </span>
-          {info.limits.shared_rows === 0 ? 'none.'
-            : `${fmtCount(info.limits.shared_rows)} ${info.limits.shared_rows === 1 ? 'row' : 'rows'} shared with ${fmtCount(info.limits.shared_people)} ${info.limits.shared_people === 1 ? 'person' : 'people'}.`}
+          {info.limits.shared_rows === 0 ? 'none.' : (
+            <>
+              <ListLink table="Share" testid="limit-shares-link" filters={[['share_table', '=', info.table]]}>
+                {fmtCount(info.limits.shared_rows)} {info.limits.shared_rows === 1 ? 'row' : 'rows'} shared with {fmtCount(info.limits.shared_people)} {info.limits.shared_people === 1 ? 'person' : 'people'}
+              </ListLink>.
+            </>
+          )}
         </p>
         <p className="text-sm text-ink" data-testid="limit-policy">
           <span className="text-ink-muted">App policy: </span>
-          {!info.limits.policy ? 'none.' : (
+          {!policy ? 'none.' : (
             <>
-              only those holding <Listed last="or" items={info.limits.policy.roles.map((role) => <RoleLink key={role} role={role} />)} /> reach this Table, System Managers included.
-              {info.limits.policy.shared && ` They read the rows marked ${info.limits.policy.shared} and the rows they created.`}
-              {info.limits.policy.follows && (info.limits.policy.shared
-                ? ` A row with a ${info.limits.policy.follows} is read as that row is.`
-                : ` A row is read as its ${info.limits.policy.follows} is.`)}
+              only those holding {policyRoles} reach this Table. A System Manager needs one of these roles too.
+              {policy.shared && ` They read the rows marked ${policy.shared} and the rows they created.`}
+              {policy.follows && (policy.shared
+                ? ` A row with a ${policy.follows} is read as that row is.`
+                : ` A row is read as its ${policy.follows} is.`)}
             </>
           )}
         </p>
       </Section>
+      {dirty && <UnsavedBar onSave={() => void save()} saving={saving} disabled={saving} />}
+      <LeaveQuestion guard={leaveGuard} body="Your changes to this Table’s access haven’t been saved." />
     </div>
   )
 }
