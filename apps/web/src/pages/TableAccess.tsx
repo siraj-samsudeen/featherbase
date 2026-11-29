@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { rowRuleSentence, tableHref, type RowRule, type RowRuleDraft } from 'shared'
+import { Link } from '@tanstack/react-router'
+import { rowRuleSentence, type RowRule, type RowRuleDraft } from 'shared'
 import {
-  Button, Card, ChoiceCards, Notice, PageHeader, PickMany, RecordLink, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
+  Button, Card, ChoiceCards, Notice, PageHeader, PickMany, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
   labelClasses,
 } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
+import { AdminRecordLink, AppLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
 import { ModuleCrumb } from '../components/ModuleCrumb'
 import { LeaveQuestion, UnsavedBar, useLeaveGuard } from '../components/UnsavedChanges'
 
@@ -95,19 +96,6 @@ function ruleOf(draft: Draft): RowRuleDraft | null {
   if (draft.kind === 'own') return { kind: 'own', ...(draft.named.length ? { columns: draft.named } : {}), ...whole }
   if (draft.kind === 'places') return { kind: 'places', columns: draft.places, ...whole }
   return { kind: 'through', ...(draft.through ? { column: draft.through } : {}), ...whole }
-}
-
-/** A record named on the page, opened in place: leaving then asks about unsaved changes as any other way out does. */
-function Rec(props: { table: string; rowId: string; name: string; href?: string; canOpen?: boolean }) {
-  const navigate = useNavigate()
-  return <RecordLink {...props} onNavigate={(href) => void navigate({ href })} />
-}
-const TableLink = ({ table, label, canOpen = true }: { table: string; label: string; canOpen?: boolean }) => <Rec table="Table" rowId={table} name={label} href={tableHref(table)} canOpen={canOpen} />
-const RoleLink = ({ role }: { role: string }) => <Rec table="Role" rowId={role} name={role} />
-
-/** Links in a line: "A", "A and B", "A, B and C". */
-function Listed({ items, last = 'and' }: { items: ReactNode[]; last?: string }) {
-  return <>{items.map((item, i) => <span key={i}>{i > 0 && (i === items.length - 1 ? ` ${last} ` : ', ')}{item}</span>)}</>
 }
 
 function Section({ number, title, note, testid, children }: { number: number; title: string; note: string; testid: string; children: ReactNode }) {
@@ -340,10 +328,10 @@ export function TableAccessPage({ address, problem }: { address: string; problem
           <>
             {info.app && (
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink" data-testid="rule-source">
-                {returning ? <span>Follows the <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app’s rule again once saved.</span>
+                {returning ? <span>Follows the <AppLink {...info.app} /> app’s rule again once saved.</span>
                   : info.from === 'instance' ? <span>Set on this instance.</span>
-                  : info.from === 'app' ? <span>Set by the <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app.</span>
-                  : <span>The <Rec table="Installed App" rowId={info.app.name} name={info.app.title} href="/featherbase/admin/apps" /> app sets no rule for this Table.</span>}
+                  : info.from === 'app' ? <span>Set by the <AppLink {...info.app} /> app.</span>
+                  : <span>The <AppLink {...info.app} /> app sets no rule for this Table.</span>}
                 {info.from === 'app' && !changing && <Button variant="quiet" data-testid="rule-change" onClick={() => setChanging(true)}>Change for this instance</Button>}
                 {info.from === 'instance' && !returning && <Button variant="quiet" data-testid="rule-return" onClick={returnToApp}>Return to the app’s rule</Button>}
               </p>
@@ -397,7 +385,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
             {draft.kind && (
               <p className="rounded-control bg-fill px-3 py-2.5 text-sm text-ink" data-testid="rule-words">
                 <span className="font-medium">In words: </span>
-                <Sentence parts={rowRuleSentence(ruleOf(draft), { column, target })} renderRecord={(record) => <Rec table={record.table} rowId={record.row} name={record.name} />} />
+                <Sentence parts={rowRuleSentence(ruleOf(draft), { column, target })} renderRecord={(record) => <AdminRecordLink table={record.table} rowId={record.row} name={record.name} />} />
               </p>
             )}
           </>
