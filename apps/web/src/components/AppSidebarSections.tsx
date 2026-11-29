@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { SIDEBAR_ROWS_EVENT, SIDEBAR_ROWS_GLOBAL, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, type SidebarItem, type SidebarRows, type SidebarSection } from 'shared'
 import { List } from '@featherbase/shop-floor'
 import { fetchAppCatalog } from '../lib/app-catalog'
+import { getSessionUser } from '../lib/api'
+import { rememberRows, rememberedRows } from '../lib/frame-memory'
 import { SIDEBAR_ICON } from '../lib/app-icons'
 import { SidebarSections, type ShownItem, type ShownSection } from './SidebarSections'
 
@@ -74,10 +76,29 @@ export function shownAppSections(declared: readonly SidebarSection[], rows: Side
   }))
 }
 
+const warned = new Set<string>()
+
+/** Slice 5 (developer experience): an app that declares sections and gives a runtime section of another id is
+ *  told once in the console, since a typo in an id otherwise becomes a silent extra section. */
+function warnUnknownSections(app: string, declared: readonly SidebarSection[], given: SidebarRows | undefined) {
+  if (!declared.length || !given) return
+  const known = new Set(declared.map((section) => section.id))
+  for (const { id } of given.sections) {
+    if (known.has(id) || warned.has(`${app}:${id}`)) continue
+    warned.add(`${app}:${id}`)
+    console.warn(`Featherbase: ${app} gave the sidebar section "${id}" at run time, which no section its manifest declares has; it is drawn after them. Declared: ${[...known].join(', ')}.`)
+  }
+}
+
 export function AppSidebarSections({ app }: { app: string }) {
   const catalog = useQuery({ queryKey: ['app-catalog'], queryFn: fetchAppCatalog })
   const declared = catalog.data?.find((entry) => entry.name === app)?.sidebar ?? []
-  const rows = useAppSidebarRows()
+  const given = useAppSidebarRows()
+  // #1385 (slice 5): until the app gives its rows on this page, the ones it gave last in this tab.
+  const user = getSessionUser()?.row_id
+  useEffect(() => { if (given) rememberRows(user, app, given) }, [given, user, app])
+  const rows = given ?? rememberedRows(user, app)
+  useEffect(() => warnUnknownSections(app, declared, given), [app, declared, given])
   const here = usePageHref()
   return <SidebarSections sections={shownAppSections(declared, rows, here)} links="page" />
 }

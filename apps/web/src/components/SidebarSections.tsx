@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { cx, fmtCount, touchRowClasses, type LucideIcon } from '@featherbase/shop-floor'
 import { GROUP_TONE, RAIL_ROW, ROW_IDLE, ROW_SELECTED, RailFold, RailMenuItem, RailRule, SIDEBAR_HEADING, useSidebarRail, type GroupTone } from './SidebarRail'
@@ -67,6 +67,27 @@ function worded(section: ShownSection): ShownSection {
   }
 }
 
+/** Slice 5: a long list of one kind (Tasker's projects) shows this many, then Show More. */
+const LIST_START = 8
+
+/** An item's nested rows: the first eight and the open one, then Show More; shown in full, Show Fewer. */
+function Children({ rows, links, tone, go }: { rows: ShownChild[]; links: SectionLinks; tone: string; go: (href: string) => void }) {
+  const [all, setAll] = useState(false)
+  const start = rows.filter((row, i) => i < LIST_START || row.current)
+  const shown = all ? rows : start
+  const hidden = rows.length - start.length
+  return (
+    <>
+      {shown.map((child) => <Row key={child.address + child.label} item={child} links={links} tone={tone} rail={false} go={go} nested />)}
+      {hidden > 0 && (
+        <button type="button" onClick={() => setAll(!all)} className={cx(touchRowClasses('flex w-full items-center rounded-md px-2 py-1 pl-9 text-left text-xs text-ink-muted'), ROW_IDLE)}>
+          {all ? 'Show Fewer' : `Show ${hidden} More`}
+        </button>
+      )}
+    </>
+  )
+}
+
 /** The open row on an app's page: the Admin's white tile, in the app's own colour. */
 const APP_ROW_SELECTED = 'font-medium text-action bg-surface shadow-sm'
 
@@ -96,9 +117,7 @@ function SidebarSection({ section, links }: { section: ShownSection; links: Sect
       {section.items.map((item) => (
         <div key={item.address + item.label} className="contents">
           <Row item={item} links={links} tone={tone} rail={rail} go={go} />
-          {!rail && item.children?.map((child) => (
-            <Row key={child.address + child.label} item={child} links={links} tone={tone} rail={false} go={go} nested />
-          ))}
+          {!rail && item.children && <Children rows={item.children} links={links} tone={tone} go={go} />}
         </div>
       ))}
     </div>

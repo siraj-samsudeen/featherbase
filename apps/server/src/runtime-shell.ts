@@ -22,6 +22,11 @@ interface ShellApp {
 // A page without a viewport lays out 980px wide on a phone, so the bar's
 // phone-only tabs would never show; for an app with tabs the shell gives such
 // a page the device's width.
+// #1385 (slice 5, the owner's choice A): every Featherbase page opts in to the browser's cross-page view
+// transition (apps/web/index.html for the Admin), so moving between apps the frame holds still while the page
+// changes. The frame names its own parts (the sidebar element); the app's page is otherwise untouched.
+export const VIEW_TRANSITION = '<style data-featherbase-transition>@view-transition{navigation:auto}</style>'
+
 const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">'
 const HAS_VIEWPORT = /<meta\s[^>]*name\s*=\s*["']?viewport/i
 
@@ -33,7 +38,7 @@ function escapeHtml(value: string): string {
 
 export function composeRuntimeShell(html: string, app: ShellApp): string {
   const accent = app.accent && app.accent !== DEFAULT_APP_ACCENT ? escapeHtml(app.accent) : undefined
-  const script = `${app.tabs && !HAS_VIEWPORT.test(html) ? VIEWPORT : ''}<script type="module" src="${BAR_SCRIPT}"></script>`
+  const script = `${app.tabs && !HAS_VIEWPORT.test(html) ? VIEWPORT : ''}<script type="module" src="${BAR_SCRIPT}"></script>${VIEW_TRANSITION}`
   const host = `<${BAR_ELEMENT} data-app="${escapeHtml(app.name)}" data-title="${escapeHtml(app.title)}"${accent ? ` data-accent="${accent}"` : ''}></${BAR_ELEMENT}>`
   // The accent is on the document's <html> so Shop Floor's accent tokens
   // apply from the first frame, without a script. A document with no <html>
