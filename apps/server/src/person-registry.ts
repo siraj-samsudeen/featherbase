@@ -160,7 +160,10 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   print_format: { ref_table: code, template: text, letter_head: code },
   report: { ref_table: code, config: text, report_type: code, report_script: code },
   revoked_session: { jti: code, person_id: id },
-  view_as_session: { session_id: code, tester: id, person: id },
+  view_as_session: { session_id: code, tester: id, person: id, act_session: code },
+  // #1469: the images are a row's own values, kept for Undo.
+  act_as_session: { id: code, tester: id, undone_by: id },
+  act_as_change: { session: code, tester: id, person: id, ref_table: code, ref_name: on('ref_table'), kind: code, before: text, after: text, shown: code, title: text, skipped: text },
   role: { '*': code },
   runtime_action_result: { caller: id, app: code, action: code, idempotency_key: code, payload: text, result: text, authorization: text },
   // #1259: layout is one of table, split or panel.

@@ -1,6 +1,6 @@
 // What the page asks the platform when the report refuses, played by a stand-in `fetch`.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { accessFacts } from './api'
+import { accessFacts, viewAsOffer } from './api'
 
 const stub = (answers: Record<string, { status: number; body?: unknown }>) =>
   vi.stubGlobal('fetch', vi.fn(async (path: string) => {
@@ -30,5 +30,26 @@ describe('accessFacts', () => {
     expect(await accessFacts()).toEqual({ manages: false })
     stub({ '/api/whoami': manager, '/api/instance-health': { status: 403 } })
     expect(await accessFacts()).toEqual({ manages: true, missing: undefined, fix: null })
+  })
+})
+
+// #1469: one button. What a person is offered for someone else follows what the platform says they may do.
+describe('viewAsOffer', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('offers Act as to someone who may act, View as to someone who may only view, and nothing to anyone else', async () => {
+    stub({ '/api/view_as': { status: 200, body: { may: true, mode: 'act', viewing: null } } })
+    expect(await viewAsOffer()).toBe('Act as')
+    stub({ '/api/view_as': { status: 200, body: { may: true, mode: 'view', viewing: { person: 'psn_x' } } } })
+    expect(await viewAsOffer()).toBe('View as')
+    stub({ '/api/view_as': { status: 200, body: { may: false } } })
+    expect(await viewAsOffer()).toBeNull()
+    stub({})
+    expect(await viewAsOffer()).toBeNull()
+  })
+
+  it('offers nothing from inside an acting session: the bar\'s Switch person is the way on', async () => {
+    stub({ '/api/view_as': { status: 200, body: { may: true, mode: 'act', viewing: { person: 'psn_x', acting: true } } } })
+    expect(await viewAsOffer()).toBeNull()
   })
 })

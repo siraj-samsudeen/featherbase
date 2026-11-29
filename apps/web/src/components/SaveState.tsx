@@ -1,17 +1,20 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { fmtClockTime, fmtDateTime, raisedClasses } from '@featherbase/shop-floor'
 import { PrincipalLink } from '../lib/people'
+import { ActingBy, type ActingMark } from './ActAs'
 
 /** #1267: a saved record's one save state, at the tab row's right end. Hover
  *  or focus shows when it last changed and who changed it (a link to them);
  *  after a save on this page, the time of that save. */
-export function SaveState({ dirty, savedHere, savedAt, updatedAt, updatedBy }: {
+export function SaveState({ dirty, savedHere, savedAt, updatedAt, updatedBy, acting }: {
   dirty: boolean
   /** "Saved" just now, from this page's own save. */
   savedHere: boolean
   savedAt: Date | null
   updatedAt: unknown
   updatedBy: unknown
+  /** #1469: the last change was made by a tester acting as the person. */
+  acting?: ActingMark
 }) {
   const [open, setOpen] = useState(false)
   const [at, setAt] = useState({ top: 0, right: 0 })
@@ -24,7 +27,7 @@ export function SaveState({ dirty, savedHere, savedAt, updatedAt, updatedBy }: {
   const detail = dirty ? null : savedAt
     ? <>Saved {fmtClockTime(savedAt)}</>
     : changedAt
-      ? <>Last changed {fmtDateTime(changedAt)}{by && <> by <PrincipalLink id={by} /></>}</>
+      ? <>Last changed {fmtDateTime(changedAt)}{by && <> by <PrincipalLink id={by} name={acting?.person === by ? acting.person_name : undefined} /><ActingBy mark={acting} beside={by} /></>}</>
       : null
   const show = () => {
     clearTimeout(closing.current)

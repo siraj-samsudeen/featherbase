@@ -1,3 +1,4 @@
+import { actingNames } from './acting-note'
 import { randomBytes } from 'node:crypto'
 import { processEnvironment } from './env'
 import type { ConnectionOptions } from 'node:tls'
@@ -355,6 +356,9 @@ export async function sendTestEmail(to: string): Promise<void> {
 export async function queueEmail(msg: MailMessage): Promise<string> {
   const from = msg.from ?? (await defaultSender())
   const name = id()
+  // #1469: an email caused by a change made while acting says who really did it.
+  const acting = await actingNames()
+  if (acting) msg = { ...msg, body: `${msg.body}\n\nThis was done by ${acting.tester}, acting as ${acting.person}.` }
   await sql`
     insert into email_queue ${sql({
       row_id: name,

@@ -19,7 +19,7 @@ import { REACHES_CHOICES } from './business-roles.ts'
 
 const datasets = (manifest as unknown as { datasets: { name: string; source: string }[] }).datasets
 const operations = manifest.reads.operations as Record<string, { policy: { kind: string; readRoles?: string[] }; outbound?: boolean; needs?: string[] }>
-const ROLES = ['Dash All-Stores Reader', 'Dash Reader', 'Report Access Manager', 'Team Report Manager', 'View As Tester']
+const ROLES = ['Dash All-Stores Reader', 'Dash Reader', 'Report Access Manager', 'Team Report Manager', 'View As Tester', 'Act As Tester']
 
 describe("the app's name in the manifest", () => {
   it('is Dash everywhere: title, identifier, roles and Table group', () => {
@@ -47,7 +47,7 @@ describe('the report in the manifest', () => {
 
   it("scopes the report's reads by the reader's places", () => {
     expect(['stores', 'report', 'embed_session'].map(name => [name, operations[name].policy.kind, operations[name].policy.readRoles]))
-      .toEqual(['stores', 'report', 'embed_session'].map(name => [name, 'person_scope', ROLES.filter(role => role !== 'Report Access Manager' && role !== 'Team Report Manager' && role !== 'View As Tester')]))
+      .toEqual(['stores', 'report', 'embed_session'].map(name => [name, 'person_scope', ROLES.filter(role => role !== 'Report Access Manager' && role !== 'Team Report Manager' && role !== 'View As Tester' && role !== 'Act As Tester')]))
   })
 
   it('declares only the two Dive openers and the Dive list for Add a Dive (#1169) as calling out', () => {
@@ -155,7 +155,7 @@ describe('the read grants, declared before the first install', () => {
   // Siraj, 11-Nov-2026 ("Drop whatever is not implemented"): no section editor or reviewer role.
   // #1192 (same day): Dash All-Stores Reader reaches every store. #1217: Team Report Manager gives reports to their team.
   it('declares only the roles Dash uses', () => {
-    expect(manifest.roles).toEqual(['Dash All-Stores Reader', 'Dash Reader', 'Report Access Manager', 'Team Report Manager', 'View As Tester'])
+    expect(manifest.roles).toEqual(['Dash All-Stores Reader', 'Dash Reader', 'Report Access Manager', 'Team Report Manager', 'View As Tester', 'Act As Tester'])
   })
 
   // #1218: how far a business role reaches is a required choice on the role, in the step that adds the Table and in its declaration.
@@ -308,12 +308,16 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['declared_sidebar', '0.13.48', '0.13.49', 0],
       // #1458: Director, MD, COO and Dash All-Stores Reader reach their own region; no Table change.
       ['top_jobs_own_region', '0.13.49', '0.13.50', 0],
+      // a person's jobs are listed highest first (whoIs); no Table change.
+      ['jobs_highest_first', '0.13.50', '0.13.51', 0],
+      // #1469: Act As Tester, with View As Tester's one grant
+      ['act_as', '0.13.51', '0.13.52', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.50')
+    expect(pkg.version).toBe('0.13.52')
   })
 })

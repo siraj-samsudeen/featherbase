@@ -1,3 +1,4 @@
+import { actingNames } from '../acting-note'
 import { randomBytes } from 'node:crypto'
 import type { TableController } from '../controllers'
 import { publishUserEvent } from '../realtime'
@@ -58,7 +59,9 @@ const controller: TableController = {
       const [actor] = await stx`
         select coalesce(full_name, row_id) as name from person where row_id = ${user}
         union all select label from service_account where row_id = ${user}`
-      const who = String(actor?.name ?? user)
+      // #1469: a mention made while acting names the tester, acting as the person.
+      const acting = await actingNames(stx)
+      const who = acting ? `${acting.tester}, acting as ${acting.person},` : String(actor?.name ?? user)
       const notified: string[] = []
       for (const u of users) {
         const target = u.row_id as string
