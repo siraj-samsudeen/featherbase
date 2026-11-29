@@ -48,7 +48,7 @@ describe('#1466 what one Table\'s Access page reads', () => {
       person_columns: [{ name: 'host', label: 'Host' }],
       // not `follows`: a row cannot be read through its own Table
       through_columns: [{ name: 'host', label: 'Host', table: 'Person', table_label: 'Person' }, { name: 'vendor', label: 'Vendor', table: VENDOR.name, table_label: VENDOR.name }],
-      module: 'Core', limits: { data_scope_people: 0, data_scope_tables: [], shared_rows: 0, shared_people: 0, policy: null },
+      module: 'Core', can_open: true, limits: { data_scope_people: 0, data_scope_tables: [], shared_rows: 0, shared_people: 0, policy: null },
     })
     // a date is no place: its text differs between SQL and code
     // nor is a person: no kind of place is read from a column that links to Person
@@ -168,7 +168,7 @@ describe('#1466 what one Table\'s Access page reads', () => {
     await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Ta Member' } })
     // the policy keeps the Administrator from the Table itself
     await expectRefused(admin.get(members.url), 403)
-    expect(await admin.get<TableAccess>(access(members))).toMatchObject({ table: members.name, rule: { kind: 'all' }, limits: { policy: { roles: ['Ta Member'] } } })
+    expect(await admin.get<TableAccess>(access(members))).toMatchObject({ table: members.name, can_open: false, rule: { kind: 'all' }, limits: { policy: { roles: ['Ta Member'] } } })
     await admin.put(access(members), { grants: [{ role: 'Ta Member', can_read: true }], row_rule: { kind: 'own' } })
     expect(await admin.get<TableAccess>(access(members))).toMatchObject({ rule: { kind: 'own' } })
     expect((await admin.get<{ perms: { role: string; can_read: boolean }[] }>(`/api/permissions/${encodeURIComponent(members.name)}`)).perms

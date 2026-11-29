@@ -64,7 +64,12 @@ test('a save the network drops says it failed to save', async ({ admin }) => {
   await seed(admin)
   await renderApp(`/featherbase/admin/table/${encodeURIComponent(tableSlug(decodeURIComponent(ENC)))}/access`, admin)
   await user.click(await screen.findByTestId(`perm-${ROLE}-can_write`, {}, { timeout: 8000 }))
-  dropPermissions('POST')
+  // #1466: Save is one request, the Table's access as a whole
+  const bridge = globalThis.fetch
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+    init?.method === 'PUT' && String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url) === `/api/table_def/${ENC}/access`
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : bridge(input, init))
   await user.click(screen.getByTestId('perm-save'))
   expect(await screen.findByTestId('perm-save-error')).toHaveTextContent('Failed to save')
 })

@@ -253,6 +253,9 @@ test('mapping search finds every source column and preserves real input edits an
   await user.click(screen.getByTestId('copy-create'))
   await waitFor(() => expect(screen.getByTestId('list-rows')).toHaveTextContent('Harbour Road'), WAIT)
   expect(screen.queryByTestId('copy-setup')).not.toBeInTheDocument()
+  // #1466: the copy is a new Table with no row rule, so its result says it is closed and where to open it
+  expect(screen.getByTestId('closed-table-note')).toHaveTextContent('Mapped Warehouse Stores is closed: only System Managers read its rows until it has a row rule.')
+  expect(within(screen.getByTestId('closed-table-note')).getByRole('link', { name: 'Set who reads it' })).toHaveAttribute('href', '/featherbase/admin/table/mapped-warehouse-stores/access')
   expect(await admin.get('/api/table/Mapped%20Warehouse%20Stores/S001')).toMatchObject({ row_id: 'S001', store_name: 'Harbour Road', state_code: '32' })
   const copied = await admin.get<{ columns: { column_name: string; label: string; description?: string }[] }>('/api/table/Mapped%20Warehouse%20Stores:meta')
   expect(copied.columns).toEqual(expect.arrayContaining([expect.objectContaining({ column_name: 'store_name', label: 'Store title', description: 'Trading name' })]))

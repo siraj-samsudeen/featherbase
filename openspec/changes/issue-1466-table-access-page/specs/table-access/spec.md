@@ -24,6 +24,20 @@ Then the page says a System Manager is needed
 And it shows no grants and no row rule
 ```
 
+### Requirement: Every table's access page opens for a System Manager
+The page reads a table's definition and settings, never its rows. It SHALL open for a System Manager on every table, including one whose access policy keeps that System Manager from its rows, and SHALL then say who the policy lets in.
+
+#### Scenario: A table whose access policy keeps the System Manager out
+
+```gherkin
+Given a table "Member Notes" whose access policy admits only the role "Notes Member"
+And the System Manager does not hold "Notes Member"
+When the System Manager opens the access page of "Member Notes"
+Then the page shows its grants and its row rule
+And it says a grant reaches only those who also hold "Notes Member"
+And "Member Notes" is named without a link to its rows
+```
+
 ### Requirement: Grants are changed on the page
 The page SHALL list the roles that hold a grant on the table, and SHALL let a System Manager change what each may do and give a grant to another role.
 
@@ -87,6 +101,38 @@ Then the reason is shown beside the places choice
 And "Vendor Visits" still gives every row to those granted it
 ```
 
+#### Scenario: One column for two kinds of place
+
+```gherkin
+Given an org chart that gives people stores and sections
+And a table "Vendor Visits" with no row rule, each visit naming a store
+When a System Manager chooses a person's places, reads both the store and the section from the visit's store, and saves
+Then the page says "Store code" is chosen for two kinds of place
+And "Vendor Visits" still has no row rule
+```
+
+### Requirement: Access is saved whole, and not lost by leaving
+Save SHALL store the page's changes to the grants and to the row rule together or not at all: when either is refused, nothing is saved and the page does not say it is saved. Every change on the page SHALL wait for Save. Leaving the page with a change unsaved SHALL ask first.
+
+#### Scenario: A refused rule saves no grant
+
+```gherkin
+Given a table "Vendor Visits" that gives every row to those granted it
+When a System Manager gives "Store Manager" reading, chooses a person's places, names no place, and saves
+Then the reason is shown beside the places choice
+And the page does not say it is saved
+And "Store Manager" still holds no grant on "Vendor Visits"
+```
+
+#### Scenario: Leaving with a change unsaved asks first
+
+```gherkin
+Given a table "Vendor Visits" with no row rule
+When a System Manager chooses every row and leaves the page without saving
+Then the page asks whether to leave without saving
+And staying keeps the choice, still unsaved
+```
+
 ### Requirement: A table is offered only the rules it can take
 The page SHALL offer only the row rules a table can take. A table that has no rule of its own SHALL say which table it follows.
 
@@ -117,11 +163,12 @@ Given an app brings the table "answer" with a row rule of its own
 When a System Manager opens the access page of "answer"
 Then the page says the rule is set by the app
 And once the System Manager changes it for this instance and saves, the page says it is set on this instance
-And once they return to the app's rule, the page says it is set by the app again
+And once they return to the app's rule, "answer" keeps this instance's rule until it is saved
+And once saved, the page says it is set by the app again
 ```
 
 ### Requirement: Further limits are shown with the rule
-The page SHALL show what else narrows the table's rows: how many people have a Data Scope (a limit a System Manager puts on one person) on it, how many of its rows are shared, and the app's access policy. It SHALL show no row.
+The page SHALL show what else narrows the table's rows: how many people have a Data Scope (a limit a System Manager puts on one person) on it, how many of its rows are shared, and the app's access policy. It SHALL show no row. Each count SHALL lead to the list where that limit is edited, narrowed to this table.
 
 #### Scenario: A limited person and a shared row are counted
 
@@ -133,8 +180,17 @@ And it says 1 row is shared with 1 person
 And it says the table has no access policy
 ```
 
+#### Scenario: The counts lead to where the limits are edited
+
+```gherkin
+Given a table "Vendor Visits" where one person has a Data Scope and one visit is shared with another person
+When a System Manager opens the access page of "Vendor Visits"
+Then the Data Scope count leads to the Data Scopes on "Vendor Visits"
+And the shares count leads to the shares of "Vendor Visits"
+```
+
 ### Requirement: A new table leads to its access page
-After a table is made, by building it or by importing a file, the result SHALL say the table is closed and lead to its access page.
+After a table is made, by building it, by importing a file, or by connecting or copying a table of an outside database, the result SHALL say the table is closed and lead to its access page.
 
 #### Scenario: A built table says it is closed
 
@@ -152,4 +208,13 @@ Given a System Manager imports a file into a new table "Vendor Visits"
 When the import finishes
 Then the result says "Vendor Visits" is closed until it has a row rule
 And it leads to the access page of "Vendor Visits"
+```
+
+#### Scenario: A table connected from an outside database says it is closed
+
+```gherkin
+Given a System Manager connects the table "depot" of an outside database
+When the table "Web Depot" is created
+Then the result says "Web Depot" is closed until it has a row rule
+And it leads to the access page of "Web Depot"
 ```

@@ -16,7 +16,17 @@
 - [x] 3.4 Section 3: Data Scope, shares and the app's access policy, read only
 - [x] 3.5 The Table builder and the import wizard say a new Table is closed and link to the page
 
-## 4. Proof
+## 4. What the verifier found (round 1)
 
-- [ ] 4.1 The page driven in a browser on a local instance with made-up data; a screenshot of each state in `docs/design/access-screens/built/`
-- [ ] 4.2 An independent verifier checks the issue's numbered checklist against the real page
+- [x] 4.1 Save is one request, saved whole or not at all (`PUT /api/table_def/:name/access`); returning to the app's rule waits for it
+- [x] 4.2 Leaving with a change unsaved asks first, with the record form's own bar and question
+- [x] 4.3 The page opens for a System Manager on a Table whose access policy keeps them from its rows, and says who the policy lets in
+- [x] 4.4 Places: the refusal in the page's words, one column for one kind of place, no Person column offered
+- [x] 4.5 The Data Scope and shares counts link to their lists, narrowed to the Table
+- [x] 4.6 A Table connected or copied from an outside database says it is closed
+- [x] 4.7 The breadcrumb, the look of a disabled choice and its focus ring; System Manager is not offered as a role that reads every row
+
+## 5. Proof
+
+- [ ] 5.1 The page driven in a browser on a local instance with made-up data; a screenshot of each state in `docs/design/access-screens/built/`
+- [ ] 5.2 An independent verifier checks the issue's numbered checklist against the real page
