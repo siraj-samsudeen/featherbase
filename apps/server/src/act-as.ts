@@ -18,6 +18,7 @@ import { readsRow } from './runtime-mail'
 import { isBound } from './sources/dispatch'
 import { tableRelation } from './table-engine'
 import { actingAs, type ActingMark } from './view-as-context'
+import { endViewAsSession } from './view-as'
 
 type Row = Record<string, unknown>
 type Db = typeof sql
@@ -51,6 +52,19 @@ export async function recordActingChange(ctx: HookContext, kind: 'created' | 'ch
     shown: ctx.tx.json(shown) as never,
     title: title == null || title === '' ? null : String(title),
   })}`
+}
+
+/**
+ * A platform record changed outside the save path while acting (a Change Proposal made, decided
+ * or withdrawn): recorded like any other change, so the session lists it and the record says who
+ * really did it. A no-op when nobody is acting. Undo leaves such a record alone (unrestorable).
+ */
+export async function recordActingRow(table: string, rowId: string, kind: 'created' | 'changed', before: Row | null, after: Row, shown: string[], title: string | null = null): Promise<void> {
+  const as = actingAs()
+  if (!as) return
+  const plain = (row: Row | null) => (row == null ? null : sql.json(JSON.parse(JSON.stringify(row)) as never)) as never
+  await sql`insert into act_as_change ${sql({ session: as.session, tester: as.tester, person: as.person, ref_table: table, ref_name: rowId, kind,
+    before: plain(before), after: plain(after), shown: sql.json(shown as never) as never, title })}`
 }
 
 /** A row as stored, without the grids a hook hangs on it: those are saved through their own rows. */
@@ -142,9 +156,12 @@ export async function actSession(user: SessionUser, id: string) {
 
 const key = (meta: TableMeta) => meta.row_key
 
+const BETWEEN = 'Someone else changed this row between two of the session\'s changes, so the earlier one is left.'
+
 /** Why Undo leaves a Table's rows alone, or null when it can put them back. */
 function unrestorable(meta: TableMeta | null): string | null {
   if (!meta || meta.kind !== 'table' || isBound(meta)) return 'Its Table is no longer there, or is kept outside Featherbase.'
+  if (meta.name === 'Change Proposal') return 'It is a record the platform keeps (a change proposal and its decision), which Undo does not take back. Withdraw or undo it there.'
   if (meta.columns.some((c) => c.column_type === 'Sub-table')) return 'It has rows inside it (a grid), which Undo does not put back.'
   return null
 }
@@ -159,12 +176,13 @@ function unrestorable(meta: TableMeta | null): string | null {
 export async function undoActSession(user: SessionUser, id: string) {
   await sessionFor(user, id)
   const touched: { table: string; row: string; event: 'updated' | 'deleted' | 'created' }[] = []
+  const live: string[] = []
   const result = await sql.begin(async (tx) => {
     const [session] = await tx`select id, tester, undone_at from act_as_session where id = ${id} for update`
     if (session!.undone_at != null) return { restored: 0, skipped: [], already_undone: true }
     const changes = await tx`select id, ref_table, ref_name, kind, before, after, title from act_as_change where session = ${id} order by id desc`
     // Per row: why it is left alone, or what Undo has put back so far.
-    const rows = new Map<string, { table: string; row: string; title: string; reason?: string; from?: Row | null; to?: Row | null; meta?: TableMeta }>()
+    const rows = new Map<string, { table: string; row: string; title: string; reason?: string; from?: Row | null; to?: Row | null; meta?: TableMeta; stopped?: boolean }>()
     for (const change of changes) {
       const table = String(change.ref_table)
       const rowId = String(change.ref_name)
@@ -183,6 +201,13 @@ export async function undoActSession(user: SessionUser, id: string) {
           else if (!current) state.reason = 'It was deleted since.'
           else if (!sameInstant(current.updated_at, (change.after as Row).updated_at)) state.reason = 'It was changed again since, outside this session.'
         }
+      }
+      // An older change of a row already put back: the row must have been untouched between the two,
+      // or what someone else did in between would be undone with it. The older change is left.
+      if (!state.reason && state.to !== undefined && !state.stopped && state.to && change.after && !sameInstant((change.after as Row).updated_at, state.to.updated_at)) state.stopped = true
+      if (state.stopped) {
+        await tx`update act_as_change set skipped = ${BETWEEN} where id = ${Number(change.id)}`
+        continue
       }
       if (!state.reason) {
         // A savepoint: a value the database no longer accepts (a link now gone, an id reused) skips this row only.
@@ -224,9 +249,12 @@ export async function undoActSession(user: SessionUser, id: string) {
       }
     }
     await tx`update act_as_session set undone_at = now(), undone_by = ${user.row_id} where id = ${id}`
+    // A session still going ends here: what is done next is a new session, with its own list and Undo.
+    live.push(...(await tx`select session_id from view_as_session where act_session = ${id} and ended_at is null`).map((r) => String(r.session_id)))
     await logAccess(user.row_id, 'act_as_undo', { table: 'Person', row_id: String(session!.tester), method: 'undo',
       scope: `session ${id}; ${restored.length} restored; ${skipped.length} skipped`, required: true }, tx)
     return { restored: restored.length, skipped: skipped.map((r) => ({ table: r.table, row: r.row, title: r.title, reason: r.reason! })), already_undone: false }
   })
+  for (const session of live) await endViewAsSession(session, 'undone')
   return { ...result, touched }
 }

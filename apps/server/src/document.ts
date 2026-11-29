@@ -1952,7 +1952,7 @@ async function setRetirement(
       position: 0,
       ref_table: meta.name,
       ref_name: name,
-      data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' } } as unknown as string,
+      data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' }, ...(actingMark() ? { acting: actingMark() } : {}) } as unknown as string,
     })}`
     const ctx: HookContext = { row: { ...whole, ...(updated as RowValues) }, old: whole, meta, user, isNew: false, tx: stx }
     await runHooks('after_save', ctx)

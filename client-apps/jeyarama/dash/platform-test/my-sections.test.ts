@@ -168,13 +168,16 @@ describe('what a person may propose', () => {
     await session(manager, true)
     expect(await act(tester, 'decide', { proposal: proposal.id, decision: 'approve' })).toMatchObject({ state: 'Applied' })
     expect(await sql`select maker, decided_by, proposal_state from change_proposal`).toEqual([{ maker: maker.user, decided_by: manager.user, proposal_state: 'Applied' }])
-    // The placement the approval ended is recorded as changed by the tester, acting as the manager.
-    expect(await sql`select tester, person, ref_table, ref_name, kind from act_as_change`).toEqual([
-      { tester: tester.user, person: manager.user, ref_table: 'Section Subcategory', ref_name: 'LKS-1', kind: 'changed' }])
+    // Every row is recorded with the tester: the ask as the team leader, then the placement the approval ended and
+    // the decision itself, as the manager.
+    expect(await sql`select tester, person, ref_table, ref_name, kind from act_as_change order by id`).toEqual([
+      { tester: tester.user, person: maker.user, ref_table: 'Change Proposal', ref_name: proposal.id, kind: 'created' },
+      { tester: tester.user, person: manager.user, ref_table: 'Section Subcategory', ref_name: 'LKS-1', kind: 'changed' },
+      { tester: tester.user, person: manager.user, ref_table: 'Change Proposal', ref_name: proposal.id, kind: 'changed' }])
     expect(asDay((await row('Section Subcategory', 'LKS-1')).ends_on)).not.toBeNull()
-    // Undo puts the placement back; the proposal itself is Dash's own record and stays (the session's list says so).
+    // Undo puts the placement back; the proposal is the platform's own record and stays, and the result says so.
     const [{ id }] = await sql`select id from act_as_session`
-    expect(await tester.post(`/api/view_as/sessions/${id}/undo`, {})).toMatchObject({ restored: 1, skipped: [] })
+    expect(await tester.post(`/api/view_as/sessions/${id}/undo`, {})).toMatchObject({ restored: 1, skipped: [expect.objectContaining({ table: 'Change Proposal', row: proposal.id })] })
     expect((await row('Section Subcategory', 'LKS-1')).ends_on).toBeNull()
   })
 

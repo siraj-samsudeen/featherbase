@@ -199,3 +199,54 @@ describe('Act as: Undo', () => {
     expect(await sql`select count(*)::int as n from actionproof.work`).toEqual([{ n: 2 }])
   })
 })
+
+// The security review's findings (#1469).
+describe('Act as: Undo never takes back what someone else did', () => {
+  test('a change someone else made between two of the session\'s changes to one row stays; only the later one is put back', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    const own = await save(meena, WORK, { row_id: 'meena-1', title: 'A' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    const first = await save(priya, WORK, { row_id: 'meena-1', title: 'B', updated_at: own.updated_at })
+    // Meena herself, outside the session.
+    const hers = await save(meena, WORK, { row_id: 'meena-1', title: 'C', updated_at: first.updated_at })
+    await save(priya, WORK, { row_id: 'meena-1', title: 'D', updated_at: hers.updated_at })
+    await exit(priya)
+    await undo(priya, session)
+    // The session's last change is taken back to what Meena wrote; her own change is not undone to the session's A.
+    expect(await work()).toEqual([expect.objectContaining({ row_id: 'meena-1', title: 'C' })])
+    const listed = await priya.get<Session>(`/api/view_as/sessions/${session}`)
+    expect(listed.changes.map((c) => [c.undone, c.skipped])).toEqual([
+      [false, 'Someone else changed this row between two of the session\'s changes, so the earlier one is left.'], [true, null]])
+  })
+
+  test('Undo ends a session still running, so what is done next is a new session that can be undone too', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'one', title: 'One' })
+    expect(await undo(priya, session)).toMatchObject({ restored: 1, already_undone: false })
+    expect((await priya.get<{ viewing: unknown }>('/api/view_as')).viewing).toBeNull()
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).ended_at).not.toBeNull()
+    await start(priya, meena.user)
+    const next = await sessionOf(priya)
+    expect(next).not.toBe(session)
+    await save(priya, WORK, { row_id: 'two', title: 'Two' })
+    await exit(priya)
+    expect(await undo(priya, next)).toMatchObject({ restored: 1, already_undone: false })
+    expect(await work()).toEqual([])
+  })
+})
+
+describe('Act as: retiring a row', () => {
+  test('the history entry of a row retired while acting carries the mark', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await makeTable(admin, { name: 'Shelf Label', columns: [{ column_name: 'note', column_type: 'Data' }] })
+    await grantRole(admin, { role: 'All', table: 'Shelf Label', can_read: true, can_create: true, can_write: true, can_delete: true })
+    const label = await save(meena, 'Shelf Label', { note: 'old label' })
+    await start(priya, meena.user)
+    expect((await answer(send(priya, 'POST', `/api/table/Shelf Label/${label.row_id}:retire`, { reason: 'No longer used' })))[0]).toBe(200)
+    const [entry] = await sql`select data from version where ref_table = 'Shelf Label' and ref_name = ${label.row_id} and data ? 'retirement'`
+    expect(entry.data.acting).toMatchObject({ tester: priya.user, person: meena.user })
+  })
+})
