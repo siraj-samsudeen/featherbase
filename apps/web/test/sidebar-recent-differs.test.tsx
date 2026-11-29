@@ -49,6 +49,8 @@ test("the foot says who the person is here, under their name", async ({ admin })
 test('accountLine: System Manager for a manager; else the top job and store; else the telling roles and how many more', () => {
   const as = (roles: string[], manage = false) => ({ roles, capabilities: { manage } })
   const none = { job: null, everyone_roles: [] }
+  // Before whoami answers there is nothing to say.
+  expect(accountLine(undefined, none)).toBe('')
   expect(accountLine(as(['All'], true), none)).toBe('System Manager')
   expect(accountLine(as(['All'], true), undefined, true)).toBe('System Manager')
   // #1473: the job and its store, as the app that describes people says it, win over any role.

@@ -15,7 +15,7 @@ import { discoverPackages } from 'server/src/runtime-packages'
 import { PHONE_QUERY } from '../src/components/TopBar'
 import { recordAction } from '../src/lib/recents'
 import { followDevice } from '../src/lib/theme'
-import { getToken } from '../src/lib/api'
+import { api, getToken } from '../src/lib/api'
 import { test, expect, renderApp } from './pg-test'
 import { appChoices, currentApp } from './app-switcher'
 
@@ -366,6 +366,44 @@ test("the line under the name leaves out the roles everyone holds; the Account m
   const roles = await within(await openAccountMenu()).findByTestId('account-roles')
   expect([...roles.querySelectorAll('li')].map((li) => li.textContent)).toEqual(expect.arrayContaining(['Menu Agent', 'Menu Everyone']))
   expect(within(roles).queryByRole('link')).toBeNull()
+})
+
+test("with a job the app says, the line reads the job and its store, and the Account menu links each record it may open", async ({ admin }) => {
+  const get = api.get.bind(api)
+  const account = { everyone_roles: [], job: {
+    role: 'Store Manager',
+    role_record: { table: 'Role', id: 'System Manager', name: 'Store Manager' },
+    site: { table: 'Person', id: admin.user!, name: 'Lakeside' },
+  } }
+  const spy = vi.spyOn(api, 'get').mockImplementation(((path: string, ...rest: unknown[]) =>
+    path === '/api/whoami/account' ? Promise.resolve(account) : (get as (...a: unknown[]) => unknown)(path, ...rest)) as typeof api.get)
+  try {
+    await renderApp('/featherbase/admin', admin)
+    // A manager reads System Manager under their name; the job is in the menu.
+    await waitFor(() => expect(screen.getByTestId('session-user-role')).toHaveTextContent('System Manager'))
+    const job = await within(await openAccountMenu()).findByTestId('account-job')
+    await waitFor(() => expect(within(job).getByRole('link', { name: 'Store Manager' })).toHaveAttribute('href', rowHref('Role', 'System Manager')))
+    expect(within(job).getByRole('link', { name: 'Lakeside' })).toHaveAttribute('href', rowHref('Person', admin.user!))
+    // Opening a record from the menu closes the menu.
+    await userEvent.click(within(job).getByRole('link', { name: 'Lakeside' }))
+    await waitFor(() => expect(screen.queryByTestId('account-menu')).not.toBeInTheDocument())
+  } finally { spy.mockRestore() }
+})
+
+test("a job whose business role the person may not read shows the job's own words, not a link", async ({ admin, createUser }) => {
+  const agent = await createUser({ email: 'menu.job@example.com', roles: [] })
+  const get = api.get.bind(api)
+  const spy = vi.spyOn(api, 'get').mockImplementation(((path: string, ...rest: unknown[]) =>
+    path === '/api/whoami/account' ? Promise.resolve({ everyone_roles: [], job: { role: 'Team Leader' } }) : (get as (...a: unknown[]) => unknown)(path, ...rest)) as typeof api.get)
+  try {
+    await installDashApp(admin)
+    onAddressThatOpens('dash')
+    await renderApp(ACCOUNT_SIGN_IN_METHODS_PATH, agent)
+    await waitFor(() => expect(screen.getByTestId('session-user-role')).toHaveTextContent(/^Team Leader$/))
+    const job = await within(await openAccountMenu()).findByTestId('account-job')
+    expect(job).toHaveTextContent('Team Leader')
+    expect(within(job).queryByRole('link')).toBeNull()
+  } finally { spy.mockRestore() }
 })
 
 // ---- 6. no loose Sign-In Methods or Log Out --------------------------------------
