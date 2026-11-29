@@ -1169,8 +1169,14 @@
       "operations": []
     },
     {
-      "id": "remove_legacy_prototype_tables",
+      "id": "declared_sidebar",
       "fromVersion": "0.15.1",
+      "toVersion": "0.15.2",
+      "operations": []
+    },
+    {
+      "id": "remove_legacy_prototype_tables",
+      "fromVersion": "0.15.2",
       "toVersion": "0.16.0",
       "operations": [
         {

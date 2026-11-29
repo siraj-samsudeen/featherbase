@@ -3,6 +3,7 @@
 // newest official Run, so no page carries a month picker. Who a page is for comes from the live org chart (signed_in).
 import { UNNAMED_TL, officialRuns } from './teamLeader/live'
 import { createElement, useEffect, useState } from 'react'
+import { useSidebarRows, type SidebarIcon } from '@featherbase/shop-floor/sidebar'
 import { Button, Card, EmptyState, Skeleton } from '@featherbase/shop-floor'
 import { readOp } from './api'
 import { SectionPage } from './teamLeader/SectionPage'
@@ -22,14 +23,14 @@ import { ReachAttentionPage } from './reach/ReachAttentionPage'
 import type { Reach } from './reach/live'
 
 const VIEWS = [
-  { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1' },
-  { key: 'section', label: 'My Section', group: 'Forecasts', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
-  { key: 'attention', label: 'Needs Your Attention', group: 'Forecasts', icon: 'M12 9v4M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z' },
-  { key: 'days', label: 'Day Review', group: 'Forecasts', icon: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
-  { key: 'unassigned', label: 'No Section', group: 'Forecasts', icon: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' },
-  { key: 'store-review', label: 'Store Manager Review', group: 'Forecasts', icon: 'M3 10 12 3l9 7v11H3zM9 21v-7h6v7' },
-  { key: 'category-review', label: 'Category Review', group: 'Forecasts', icon: 'M3 3h18v18H3zM3 9h18M9 9v12' },
-  { key: 'rb-review', label: 'RB Review', group: 'Forecasts', icon: 'M3 3v18h18M8 17v-4m5 4V9m5 8V6' },
+  { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'building' as SidebarIcon },
+  { key: 'section', label: 'My Section', group: 'Forecasts', icon: 'grid' as SidebarIcon },
+  { key: 'attention', label: 'Needs Your Attention', group: 'Forecasts', icon: 'alert' as SidebarIcon },
+  { key: 'days', label: 'Day Review', group: 'Forecasts', icon: 'calendar' as SidebarIcon },
+  { key: 'unassigned', label: 'No Section', group: 'Forecasts', icon: 'warning' as SidebarIcon },
+  { key: 'store-review', label: 'Store Manager Review', group: 'Forecasts', icon: 'store' as SidebarIcon },
+  { key: 'category-review', label: 'Category Review', group: 'Forecasts', icon: 'table' as SidebarIcon },
+  { key: 'rb-review', label: 'RB Review', group: 'Forecasts', icon: 'chart' as SidebarIcon },
 ] as const
 type View = typeof VIEWS[number]['key']
 
@@ -58,14 +59,12 @@ const reachInAddress = (): Reach | null => {
 }
 const reachParams = (r: Reach | null): Record<string, string> => (!r ? {} : r.kind === 'store' ? { reach: 'store', store: r.store } : { reach: 'region', region: r.region })
 
+// #1385 (slice 4): the pages are rows the shared sidebar draws from data, in its Forecasts section.
 function Sidebar({ current }: { current: View }) {
-  return createElement('featherbase-sidebar', { 'aria-label': 'Forecasting navigation' },
-    <span key="Forecasts" className="fc-sidebar-group">Forecasts</span>,
-    ...VIEWS.map(v => (
-      <a key={v.key} href={v.key === 'attention' || v.key === 'days' ? address(v.key, reachInAddress() ? reachParams(reachInAddress()) : sectionInAddress()) : address(v.key)} {...(current === v.key ? { 'aria-current': 'page' as const } : {})}>
-        <svg className="max-sm:hidden" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d={v.icon} /></svg>
-        <span data-testid={`nav-${v.key}`}>{v.label}</span>
-      </a>)))
+  const where = (key: View) => key === 'attention' || key === 'days' ? address(key, reachInAddress() ? reachParams(reachInAddress()) : sectionInAddress()) : address(key)
+  const rows = [{ id: 'forecasts', title: 'Forecasts', items: VIEWS.map(v => ({ id: v.key, label: v.label, address: where(v.key), icon: v.icon })) }]
+  useSidebarRows({ current: where(current), sections: rows })
+  return createElement('featherbase-sidebar', { 'aria-label': 'Forecasting navigation' })
 }
 /**
  * Moving between pages stays inside the app (TL-3, #1419): a click on a link that only changes this page's query
@@ -79,7 +78,8 @@ function useInAppNavigation() {
     const moved = () => setMoves(n => n + 1)
     const click = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null
+      // the shared sidebar's rows are in its shadow root: the click's first target is the link's own part
+      const a = (e.composedPath()[0] as Element).closest?.('a[href]') as HTMLAnchorElement | null
       if (!a || (a.target && a.target !== '_self')) return
       const to = new URL(a.href, location.href)
       if (to.origin !== location.origin || to.pathname !== location.pathname) return
