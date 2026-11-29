@@ -325,6 +325,7 @@ describe('#432: every write entry point is covered', () => {
     'PUT /api/table_def/:name': 'structure',
     'PUT /api/table_def/:name/id_pattern': 'structure',
     'PUT /api/table_def/:name/row_rule': 'who reads the rows (#1459): changes no row and no structure',
+    'PUT /api/table_def/:name/access': 'the grants and the row rule together (#1466): changes no row and no structure; a grant never makes an audit table writable',
     'POST /api/table_def/:name/rename_column': 'structure',
     'POST /api/table_def/:name/rename': 'structure',
     'POST /api/table_def/:name/archive': 'refuses system and system-written Tables (#905)',
