@@ -70,3 +70,4 @@ export {
   type CallRef, type ChildList, type PageActionName, type PageCheck, type PageColumnUse, type PageDefinition, type PageFunctionName, type PagePart, type PagePartName,
   type PageSampleSource, type PageSource, type PageStateValue, type PageStatus, type PageTableBand, type PageTableColumn, type PageTableSource, type PathRef,
 } from './page-definition'
+export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_GLOBAL, SIDEBAR_ROWS_EVENT, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, sidebarAddressUnder, sidebarSectionsUnder, type SidebarChildItem, type SidebarDeclaration, type SidebarIcon, type SidebarItem, type SidebarRows, type SidebarSection } from './app-sidebar'
