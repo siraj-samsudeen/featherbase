@@ -171,7 +171,10 @@ function WhatThisGives({ table, rule, sent, policy }: { table: string; rule: Row
             <DataList caption="What this gives, today" rows={data?.people ?? []} columns={columns} rowKey={(person) => person.id} rowTestId={(person) => `gives-${person.id}`}
               state={preview.isPending ? 'loading' : preview.isError ? 'error' : 'ready'} error={preview.error instanceof ApiError ? preview.error.message : undefined}
               onRetry={() => void preview.refetch()}
-              empty={{ title: 'No one to count for', body: 'No one but System Managers reaches this Table yet. Give a role a read grant in section 1, and save.' }} />
+              empty={{ title: 'No one to count for', body: policy
+                // under an app policy a System Manager is let in, or narrowed, as anyone is: nothing is said of them here
+                ? 'No one holds both a read grant here and a role the app’s access policy lets in yet.'
+                : 'No one but System Managers reaches this Table yet. Give a role a read grant in section 1, and save.' }} />
             {data && data.people.length > 0 && (
               <p className="text-[13px] text-ink-muted" data-testid="gives-note">
                 {data.more ? `The first ${data.people.length} people who reach this Table.` : 'Everyone who reaches this Table through a role.'} <ManagersNote policy={policy} />
