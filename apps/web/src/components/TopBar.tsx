@@ -624,7 +624,7 @@ function AccountMenu({ inMenu, inSidebar }: {
           <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate">{shown}</span>
             {/* #1253 mockup: who they are here, small and muted under the name. */}
-            {line && <span className="truncate text-xs text-ink-muted" data-testid="session-user-role">{line}</span>}
+            {line && <span className="truncate text-xs text-ink-muted" title={line} data-testid="session-user-role">{line}</span>}
           </span>
         )}
         <span className="sr-only">{t('Account')}: {shown}</span>
