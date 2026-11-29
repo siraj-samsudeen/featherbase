@@ -12,6 +12,8 @@ interface CommentRow {
   created_by: string
   /** #1224: who wrote it, named by the server even without Person read. */
   author_name?: string
+  /** #1469: written by a tester acting as the author. */
+  acting?: ActingMark
   created_at: string
 }
 

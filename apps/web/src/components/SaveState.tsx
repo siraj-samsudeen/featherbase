@@ -27,7 +27,7 @@ export function SaveState({ dirty, savedHere, savedAt, updatedAt, updatedBy, act
   const detail = dirty ? null : savedAt
     ? <>Saved {fmtClockTime(savedAt)}</>
     : changedAt
-      ? <>Last changed {fmtDateTime(changedAt)}{by && <> by <PrincipalLink id={by} /><ActingBy mark={acting} beside={by} /></>}</>
+      ? <>Last changed {fmtDateTime(changedAt)}{by && <> by <PrincipalLink id={by} name={acting?.person === by ? acting.person_name : undefined} /><ActingBy mark={acting} beside={by} /></>}</>
       : null
   const show = () => {
     clearTimeout(closing.current)

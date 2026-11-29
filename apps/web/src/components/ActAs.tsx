@@ -103,7 +103,7 @@ function ChangeLine({ change }: { change: ActSessionChange }) {
       {change.changed.length > 0 && (
         <ul className="mt-0.5 text-xs text-ink-muted">
           {change.changed.map(([field, before, after]) => (
-            <li key={field} className="[overflow-wrap:anywhere]"><span className="font-medium text-ink">{format.label(field)}</span>: {format.value(field, before)} → {format.value(field, after)}</li>
+            <li key={field} className="[overflow-wrap:anywhere]"><span className="font-medium text-ink">{field === 'submission_status' ? 'Status' : format.label(field)}</span>: {format.value(field, before)} → {format.value(field, after)}</li>
           ))}
         </ul>
       )}

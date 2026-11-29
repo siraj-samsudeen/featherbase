@@ -198,7 +198,6 @@ export async function startViewAs(user: SessionUser, person: unknown, switching 
     // #1469: one Act as session from start to Exit, across switches, so its changes are listed and undone together.
     const actSession = !acting ? null : before?.acting ? String(before.act_session) : `act_${randomUUID()}`
     if (acting && !before?.acting) await tx`insert into act_as_session (id, tester) values (${actSession}, ${user.row_id})`
-    if (before?.acting && !acting) await tx`update act_as_session set ended_at = now() where id = ${String(before.act_session)}`
     await tx`insert into view_as_session (session_id, tester, person, expires_at, acting, act_session)
       values (${session}, ${user.row_id}, ${person}, ${new Date(ends)}, ${acting}, ${actSession})
       on conflict (session_id) do update set tester = excluded.tester, person = excluded.person, started_at = now(), expires_at = excluded.expires_at, ended_at = null,

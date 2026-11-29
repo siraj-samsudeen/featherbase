@@ -167,6 +167,8 @@ describe('Act as: Undo', () => {
     await save(arun, 'Shelf Count', { note: 'took the code', code: 'A-1' })
     await sql`insert into ${sql(shelf)} (row_id, note) values (${again.row_id}, 'made again')`
     await sql`update act_as_change set ref_table = 'Shelf Gone' where ref_name = 'gone-table'`
+    // The list still reads, a row of the Table that is gone as plain text.
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).changes.find((c) => c.table === 'Shelf Gone')).toMatchObject({ can_open: false, title: 'gone-table' })
     const { restored, skipped } = await undo(priya, session)
     expect(restored).toBe(0)
     expect(Object.fromEntries(skipped.map((s) => [s.table, s.reason]))).toEqual({

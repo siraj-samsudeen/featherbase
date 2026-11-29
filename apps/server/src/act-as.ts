@@ -33,8 +33,8 @@ const STAMPS = new Set(['updated_at', 'updated_by', 'created_at', 'created_by'])
  * more of a row than the tester already saw as them.
  */
 export async function recordActingChange(ctx: HookContext, kind: 'created' | 'changed' | 'deleted'): Promise<void> {
-  const as = actingAs()
-  if (!as) return
+  // Called only while a tester is acting (controllers.ts).
+  const as = actingAs()!
   const rowId = String(ctx.row[ctx.meta.row_key])
   const readable = await permittedColumns(as.person, ctx.meta.name, 'read', String(ctx.row.created_by ?? ''))
   const shown = Object.keys(filterReadFields(ctx.meta.columns, readable, ctx.row))
@@ -123,7 +123,7 @@ export async function actSession(user: SessionUser, id: string) {
   const out = []
   for (const change of changes) {
     const key = `${change.ref_table}\n${change.ref_name}`
-    if (!opens.has(key)) opens.set(key, await readsRow(opensAs, String(change.ref_table), String(change.ref_name)).catch(() => false))
+    if (!opens.has(key)) opens.set(key, await readsRow(opensAs, String(change.ref_table), String(change.ref_name)))
     out.push({
       id: Number(change.id), table: String(change.ref_table), row: String(change.ref_name), title: (change.title as string | null) ?? String(change.ref_name),
       kind: String(change.kind), person: String(change.person), person_name: names.get(String(change.person)) ?? 'Unknown person',

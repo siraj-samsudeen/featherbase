@@ -8,7 +8,7 @@ import { AgentMark } from './AgentMark'
 import { ActingBy, type ActingMark } from './ActAs'
 
 type Entry =
-  | { kind: 'comment'; at: string; who: string; whoName?: string; content: string }
+  | { kind: 'comment'; at: string; who: string; whoName?: string; content: string; acting?: ActingMark }
   | { kind: 'version'; at: string; who: string; whoName?: string; changes: [string, unknown, unknown][]; created?: boolean; importRun?: string; resolution?: NonNullable<VersionRow['data']>['resolution']; retirement?: NonNullable<VersionRow['data']>['retirement']; agent?: string; acting?: ActingMark; undo?: boolean }
 
 // UI-019: activity timeline interleaving comments and versions (edits with
@@ -27,7 +27,7 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
   const entries = useMemo<Entry[]>(() => {
     const out: Entry[] = []
     for (const c of activity.data?.comments ?? [])
-      out.push({ kind: 'comment', at: c.created_at, who: c.created_by, whoName: c.author_name, content: c.content })
+      out.push({ kind: 'comment', at: c.created_at, who: c.created_by, whoName: c.author_name, content: c.content, acting: c.acting })
     for (const v of activity.data?.versions ?? []) {
       // #1101: a row an agent created gets a created entry with no changes,
       // only to carry the mark; it reads in the "created this" line instead.
@@ -97,7 +97,7 @@ export function ActivityTimeline({ table, name, bare = false, latest }: {
             <div className="min-w-0 flex-1">
               <div className="text-xs text-ink-muted">
                 <span className="font-medium text-ink" data-testid={e.kind === 'comment' ? 'comment-author' : undefined}><ActorName id={e.who} name={e.whoName} /></span>
-                {e.kind === 'version' && <ActingBy mark={e.acting} beside={e.who} />}{' '}
+                <ActingBy mark={e.acting} beside={e.who} />{' '}
                 {e.kind === 'comment' ? 'commented' : e.undo ? 'undid what was changed while acting' : e.retirement ? (e.retirement.action === 'retired' ? 'retired this' : 'reactivated this') : e.resolution ? (e.resolution.decision === 'keep' ? 'kept their correction' : 'adopted the import value') : e.importRun ? 'imported' : e.created ? 'created' : 'edited'}
                 {e.kind === 'version' && <AgentMark label={e.agent} />} ·{' '}
                 <span className="whitespace-nowrap" data-testid="activity-time">{fmtInstant(e.at)}</span>

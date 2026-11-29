@@ -118,8 +118,10 @@ export async function documentActivity(table: string, name: string, user: string
   const visibleDoc = await getDoc(table, name, user)
   const visibleFields = new Set(Object.keys(visibleDoc))
   const [comments, versions] = await Promise.all([
-    sql`select row_id, content, created_by, created_at from comment
-        where ref_table = ${table} and ref_name = ${name} order by created_at asc`,
+    // #1469: with who really wrote it, for a comment made by a tester acting as its author.
+    sql`select c.row_id, c.content, c.created_by, c.created_at, a.tester, a.person from comment c
+        left join act_as_change a on a.ref_table = 'Comment' and a.ref_name = c.row_id and a.kind = 'created'
+        where c.ref_table = ${table} and c.ref_name = ${name} order by c.created_at asc`,
     sql`select data, created_by, created_at from version
         where ref_table = ${table} and ref_name = ${name} order by created_at asc`,
   ])
@@ -134,7 +136,8 @@ export async function documentActivity(table: string, name: string, user: string
     author_name: names.get(String(entry.created_by)) ?? 'Unknown person',
   })
   // #1469: a change made while acting names the tester and the person acted as.
-  const acted = versions.flatMap((version) => (version.data as { acting?: ActingMark } | null)?.acting ?? [])
+  const acted = [...versions.flatMap((version) => (version.data as { acting?: ActingMark } | null)?.acting ?? []),
+    ...comments.filter((comment) => comment.tester).map((comment) => ({ tester: String(comment.tester), person: String(comment.person) }))]
   const actedNames = await actorNames(acted.flatMap((mark) => [mark.tester, mark.person]))
   const marks = new Map(acted.map((mark) => [mark.tester + mark.person, { tester: mark.tester, person: mark.person,
     tester_name: actedNames.get(mark.tester) ?? 'Unknown person', person_name: actedNames.get(mark.person) ?? 'Unknown person' }]))
@@ -159,5 +162,5 @@ export async function documentActivity(table: string, name: string, user: string
   })
   // #829: who made the row, and when, opens its Activity.
   const created = withAuthor({ created_by: visibleDoc.created_by, created_at: visibleDoc.created_at })
-  return { created, comments: comments.map(withAuthor), versions: visibleVersions }
+  return { created, comments: comments.map(({ tester, person, ...comment }) => ({ ...withAuthor(comment), ...(tester ? { acting: marks.get(String(tester) + String(person)) } : {}) })), versions: visibleVersions }
 }

@@ -11,6 +11,7 @@ import { viewAsRoute } from '../src/view-as'
 import { runViewingAs } from '../src/view-as-context'
 import { logAccess, logActivity } from '../src/audit'
 import { queueEmail } from '../src/email'
+import { closedToActing } from '../src/acting-tables'
 import { callerDocuments } from '../src/runtime-actions'
 import { tableRelation } from '../src/table-engine'
 import { grantRole, makeTable } from './fixtures'
@@ -155,6 +156,11 @@ describe('Act as: a change runs as the person, and is marked', () => {
 })
 
 describe('Act as: what stays closed', () => {
+  test('a Table that is not there is closed too', async () => {
+    expect(await closedToActing('No Such Table')).toBe(true)
+    expect(await closedToActing('Comment')).toBe(false)
+  })
+
   test('a System Manager acting as a System Manager changes none of Featherbase\'s own Tables, by any path', async ({ admin, createUser }) => {
     const { priya, meena, arun } = await actAsWorld(admin, createUser)
     await giveRole(priya.user!, 'System Manager')
@@ -305,7 +311,14 @@ describe('Act as: what the records say', () => {
     await start(priya, meena.user)
     await make(priya, 'made-acting')
     const changed = await priya.post<Saved>('/api/save_row', { table: WORK, row: { row_id: 'meena-own', title: 'Changed while acting', updated_at: own.updated_at } })
+    await priya.post('/api/table/Comment', { ref_table: WORK, ref_name: 'meena-own', content: 'Written while acting' })
     await exit(priya)
+    await meena.post('/api/table/Comment', { ref_table: WORK, ref_name: 'meena-own', content: 'Written by Meena herself' })
+    // A comment written while acting is the person's, by the tester; her own carries no mark.
+    const { comments } = await meena.get<{ comments: { content: string; author_name: string; acting?: unknown }[] }>(`/api/activity/${WORK}/meena-own`)
+    expect(comments.map((c) => [c.content, c.author_name, c.acting ?? null])).toEqual([
+      ['Written while acting', 'Meena Leader', { tester: priya.user, tester_name: 'Priya Tester', person: meena.user, person_name: 'Meena Leader' }],
+      ['Written by Meena herself', 'Meena Leader', null]])
     const marks = (client: TestClient, rows: unknown) => client.post<Record<string, Record<string, { tester_name: string; person_name: string }>>>('/api/acting_marks', { table: WORK, rows })
     const by = { tester: priya.user, tester_name: 'Priya Tester', person: meena.user, person_name: 'Meena Leader' }
     expect(await marks(meena, ['made-acting', 'meena-own', 'no-such-row'])).toEqual({ 'made-acting': { created: by, updated: by }, 'meena-own': { updated: by } })

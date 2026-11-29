@@ -6,7 +6,7 @@ process.env.TZ = 'Asia/Kolkata'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { rowHref, tableSlug } from 'shared'
 import type { TestClient } from 'feather-testing-postgres'
 import { WORK, actAsWorld, exit, removeActAsApps, start } from 'server/test/act-as-app'
@@ -29,6 +29,7 @@ async function acted(admin: TestClient, createUser: Parameters<typeof actAsWorld
   const session = (await world.priya.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
   await save(world.priya, { row_id: 'made', title: 'Made while acting' })
   const changed = await save(world.priya, { row_id: 'meena-1', title: 'Count the shelf twice', updated_at: own.updated_at })
+  await world.priya.post('/api/table/Comment', { ref_table: WORK, ref_name: 'meena-1', content: 'Counted with the tester' })
   await exit(world.priya)
   return { ...world, session, changed }
 }
@@ -45,6 +46,8 @@ test('a row\'s Activity names both people on a change made while acting, and on 
   expect(within(first!).getByTestId('acting-by')).toBeInTheDocument()
   expect(second).toHaveTextContent(/^Meena Leader edited · /)
   expect(within(second!).queryByTestId('acting-by')).toBeNull()
+  // A comment written while acting says so too.
+  expect(within(timeline).getByTestId('activity-comment')).toHaveTextContent(/^.*Meena Leader · by Priya Tester, acting as commented · /)
   // Both names are links to the people (the Administrator may open them).
   expect(within(first!).getByTestId('acting-by').querySelector('a[data-table="Person"]')).toHaveTextContent('Priya Tester')
 })
@@ -89,19 +92,19 @@ test('an Access Log row of the session lists what it changed, each row a link, a
   const [logged] = await sql`select row_id from access_log where operation = 'act_as_start'`
   await renderApp(`/featherbase/admin/table/${tableSlug('Access Log')}/row/${logged!.row_id}`, admin)
   const card = await screen.findByTestId('access-log-session', {}, WAIT)
-  await waitFor(() => expect(within(card).getAllByTestId('act-change')).toHaveLength(2), WAIT)
-  expect(within(card).getByRole('heading')).toHaveTextContent('2 changes by Priya Tester, acting as Meena Leader')
+  await waitFor(() => expect(within(card).getAllByTestId('act-change')).toHaveLength(3), WAIT)
+  expect(within(card).getByRole('heading')).toHaveTextContent('3 changes by Priya Tester, acting as Meena Leader')
   const [made, changed] = within(card).getAllByTestId('act-change')
   expect(made).toHaveTextContent('created as Meena Leader')
   expect(within(made!).getByRole('link', { name: 'made' })).toHaveAttribute('href', expect.stringContaining('/row/made'))
   await waitFor(() => expect(changed).toHaveTextContent('title: Count the shelf → Count the shelf twice'), WAIT)
   await userEvent.click(within(card).getByTestId('act-undo'))
-  expect(await within(card).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('2 rows were put back.')
+  expect(await within(card).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('3 rows were put back.')
   expect(await sql`select row_id, title from actionproof.work`).toEqual([{ row_id: 'meena-1', title: 'Count the shelf' }])
   // The row Undo removed is named, no longer a link.
-  await waitFor(() => expect(within(card).getAllByTestId('act-change-undone')).toHaveLength(2), WAIT)
+  await waitFor(() => expect(within(card).getAllByTestId('act-change-undone')).toHaveLength(3), WAIT)
   expect(within(within(card).getAllByTestId('act-change')[0]!).queryByRole('link', { name: 'made' })).toBeNull()
-  expect((await sql`select scope from access_log where operation = 'act_as_undo'`)[0]!.scope).toBe(`session ${actSession}; 2 restored; 0 skipped`)
+  expect((await sql`select scope from access_log where operation = 'act_as_undo'`)[0]!.scope).toBe(`session ${actSession}; 3 restored; 0 skipped`)
 })
 
 test('any other Access Log row shows no session', () => {
@@ -139,6 +142,18 @@ test('the session\'s list says when it cannot be read, when nothing was changed,
   await priya.post(`/api/view_as/sessions/${actSession}/undo`, {})
   shown(<ActSessionChanges session={actSession} undoNow />)
   expect(await screen.findByText('This session was already undone.', {}, WAIT)).toBeInTheDocument()
+})
+
+test('an Undo that does not run says so, and that nothing was changed', async ({ admin, createUser }) => {
+  const { priya, session: actSession } = await acted(admin, createUser)
+  const { api, setSession } = await import('../src/lib/api')
+  setSession(priya.token!, { row_id: priya.user!, email: null, full_name: 'Priya Tester' })
+  shown(<ActSessionChanges session={actSession} />)
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new Error('offline'))
+  await userEvent.click(await screen.findByTestId('act-undo', {}, WAIT))
+  expect(await screen.findByRole('alert', {}, WAIT)).toHaveTextContent('Undo did not run. Nothing was changed.')
+  post.mockRestore()
+  expect(await sql`select count(*)::int as n from actionproof.work`).toEqual([{ n: 2 }])
 })
 
 test('the words: how many changes, and as whom', () => {
