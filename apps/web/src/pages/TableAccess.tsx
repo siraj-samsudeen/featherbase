@@ -88,13 +88,12 @@ function draftOf(rule: RowRule | null): Draft {
   }
 }
 
-/** The rule the draft says, as it is sent: the server judges it, a half-made one included. */
-function ruleOf(draft: Draft): RowRuleDraft | null {
-  if (!draft.kind) return null
-  if (draft.kind === 'all' || draft.kind === 'administrators') return { kind: draft.kind }
+/** The rule the draft says with `kind` chosen, as it is sent: the server judges it, a half-made one included. */
+function ruleOf(draft: Draft, kind: Kind): RowRuleDraft {
+  if (kind === 'all' || kind === 'administrators') return { kind }
   const whole = draft.wholeFor.length ? { whole_for: draft.wholeFor } : {}
-  if (draft.kind === 'own') return { kind: 'own', ...(draft.named.length ? { columns: draft.named } : {}), ...whole }
-  if (draft.kind === 'places') return { kind: 'places', columns: draft.places, ...whole }
+  if (kind === 'own') return { kind: 'own', ...(draft.named.length ? { columns: draft.named } : {}), ...whole }
+  if (kind === 'places') return { kind: 'places', columns: draft.places, ...whole }
   return { kind: 'through', ...(draft.through ? { column: draft.through } : {}), ...whole }
 }
 
@@ -215,7 +214,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
     try {
       await api.put(`/api/table_def/${enc}/access`, {
         grants: [...dirtyRoles].map((role) => ({ role, ...matrix[role] })),
-        ...(ruleDirty ? { row_rule: returning ? null : ruleOf(draft) } : {}),
+        ...(ruleDirty ? { row_rule: returning || !draft.kind ? null : ruleOf(draft, draft.kind) } : {}),
       })
     } catch (e) {
       // the server's reason, beside the choice it concerns: the rule's in section 2, any other in section 1
@@ -385,7 +384,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
             {draft.kind && (
               <p className="rounded-control bg-fill px-3 py-2.5 text-sm text-ink" data-testid="rule-words">
                 <span className="font-medium">In words: </span>
-                <Sentence parts={rowRuleSentence(ruleOf(draft), { column, target })} renderRecord={(record) => <AdminRecordLink table={record.table} rowId={record.row} name={record.name} />} />
+                <Sentence parts={rowRuleSentence(ruleOf(draft, draft.kind), { column, target })} renderRecord={(record) => <AdminRecordLink table={record.table} rowId={record.row} name={record.name} />} />
               </p>
             )}
           </>
