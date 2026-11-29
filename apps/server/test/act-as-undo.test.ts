@@ -220,18 +220,18 @@ describe('Act as: Undo never takes back what someone else did', () => {
       [false, 'Someone else changed this row between two of the session\'s changes, so the earlier one is left.'], [true, null]])
   })
 
-  test('Undo ends a session still running, so what is done next is a new session that can be undone too', async ({ admin, createUser }) => {
+  test('Undo during a session still running moves it to a new session, so what is done next can be undone too', async ({ admin, createUser }) => {
     const { priya, meena } = await actAsWorld(admin, createUser)
     await start(priya, meena.user)
     const session = await sessionOf(priya)
     await save(priya, WORK, { row_id: 'one', title: 'One' })
     expect(await undo(priya, session)).toMatchObject({ restored: 1, already_undone: false })
-    expect((await priya.get<{ viewing: unknown }>('/api/view_as')).viewing).toBeNull()
-    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).ended_at).not.toBeNull()
-    await start(priya, meena.user)
+    // Still acting as her, under a new session; the undone one is closed.
     const next = await sessionOf(priya)
     expect(next).not.toBe(session)
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).ended_at).not.toBeNull()
     await save(priya, WORK, { row_id: 'two', title: 'Two' })
+    expect((await priya.get<Session>(`/api/view_as/sessions/${next}`)).changes).toHaveLength(1)
     await exit(priya)
     expect(await undo(priya, next)).toMatchObject({ restored: 1, already_undone: false })
     expect(await work()).toEqual([])

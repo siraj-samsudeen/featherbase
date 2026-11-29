@@ -291,7 +291,10 @@ export function ViewAsBanner() {
 }
 
 /** The Exit question, once the session's people are known. */
-function ActSessionExit({ session, changes, onExit, onClose }: { session: string; changes: number; onExit: () => void; onClose: () => void }) {
+function ActSessionExit({ session: current, changes: made, onExit, onClose }: { session: string; changes: number; onExit: () => void; onClose: () => void }) {
+  // As the dialog opened: Undo from it moves the running session on, and the dialog stays on the one undone.
+  const [session] = useState(current)
+  const [changes] = useState(made)
   const found = useQuery(actSessionQuery(session))
   return <ExitActAs session={session} changes={changes} people={namesOf(found.data?.people ?? [])} onExit={onExit} onClose={onClose} />
 }

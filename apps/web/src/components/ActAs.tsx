@@ -132,13 +132,15 @@ export const UNDO_LIMITS = 'Undo puts each row back as it was before the session
  * One Act as session: every row it changed, in order, each a link with what changed; and Undo,
  * for the tester of the session or a System Manager.
  */
-export function ActSessionChanges({ session, heading, onUndone, undoNow = false }: {
+export function ActSessionChanges({ session: given, heading, onUndone, undoNow = false }: {
   session: string
   heading?: ReactNode
   onUndone?: () => void
   /** Undo as soon as it is shown: the tester chose Undo all at Exit, having read what Undo cannot take back. */
   undoNow?: boolean
 }) {
+  // The session it was opened on: Undo moves a running session on to a new one, and this still shows the one undone.
+  const [session] = useState(given)
   const queryClient = useQueryClient()
   const found = useQuery(actSessionQuery(session))
   const [busy, setBusy] = useState(false)

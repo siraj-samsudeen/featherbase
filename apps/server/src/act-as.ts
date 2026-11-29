@@ -3,7 +3,7 @@
 // own transaction, from the session the server keeps: who really did it, as whom, and the row
 // before and after. No request can set or drop the record. From it come the mark beside "created
 // by" and "last changed by", the list of what a session changed, and Undo.
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { sql, type TxSql } from './db'
 import { AppError } from './errors'
 import { logAccess } from './audit'
@@ -18,7 +18,7 @@ import { readsRow } from './runtime-mail'
 import { isBound } from './sources/dispatch'
 import { tableRelation } from './table-engine'
 import { actingAs, type ActingMark } from './view-as-context'
-import { endViewAsSession } from './view-as'
+import { sessionScope } from './view-as'
 
 type Row = Record<string, unknown>
 type Db = typeof sql
@@ -176,7 +176,6 @@ function unrestorable(meta: TableMeta | null): string | null {
 export async function undoActSession(user: SessionUser, id: string) {
   await sessionFor(user, id)
   const touched: { table: string; row: string; event: 'updated' | 'deleted' | 'created' }[] = []
-  const live: string[] = []
   const result = await sql.begin(async (tx) => {
     const [session] = await tx`select id, tester, undone_at from act_as_session where id = ${id} for update`
     if (session!.undone_at != null) return { restored: 0, skipped: [], already_undone: true }
@@ -249,12 +248,18 @@ export async function undoActSession(user: SessionUser, id: string) {
       }
     }
     await tx`update act_as_session set undone_at = now(), undone_by = ${user.row_id} where id = ${id}`
-    // A session still going ends here: what is done next is a new session, with its own list and Undo.
-    live.push(...(await tx`select session_id from view_as_session where act_session = ${id} and ended_at is null`).map((r) => String(r.session_id)))
+    // A session still going carries on under a new session, so what is done next has its own list and Undo.
+    const running = await tx`select session_id, person from view_as_session where act_session = ${id} and ended_at is null`
+    if (running.length) await tx`update act_as_session set ended_at = now() where id = ${id} and ended_at is null`
+    for (const row of running) {
+      const next = `act_${randomUUID()}`
+      await tx`insert into act_as_session (id, tester) values (${next}, ${String(session!.tester)})`
+      await tx`update view_as_session set act_session = ${next} where session_id = ${String(row.session_id)}`
+      await logAccess(String(session!.tester), 'act_as_start', { table: 'Person', row_id: String(row.person), method: 'act_as', scope: sessionScope(next), required: true }, tx)
+    }
     await logAccess(user.row_id, 'act_as_undo', { table: 'Person', row_id: String(session!.tester), method: 'undo',
       scope: `session ${id}; ${restored.length} restored; ${skipped.length} skipped`, required: true }, tx)
     return { restored: restored.length, skipped: skipped.map((r) => ({ table: r.table, row: r.row, title: r.title, reason: r.reason! })), already_undone: false }
   })
-  for (const session of live) await endViewAsSession(session, 'undone')
   return { ...result, touched }
 }
