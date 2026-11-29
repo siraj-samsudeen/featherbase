@@ -21,6 +21,23 @@ describe('mergeSidebarSections', () => {
       { id: 'more', title: 'More', items: [row('more')] },
     ])
   })
+
+  test('a runtime row with a declared row\'s id takes its place, with its count and children (#1385 slice 5)', () => {
+    const declared: SidebarSection[] = [{ id: 'tasks', items: [
+      { ...row('Inbox', '/tasker/#page=inbox'), id: 'inbox' },
+      { ...row('Projects', '/tasker/#page=projects'), id: 'projects' },
+    ] }]
+    const runtime: SidebarSection[] = [{ id: 'tasks', items: [
+      { ...row('Projects', '#page=projects'), id: 'projects', children: [{ label: 'Launch', address: '#page=projects&project=a' }] },
+      { ...row('Inbox', '#page=inbox'), id: 'inbox', count: 4 },
+      { ...row('Later', '#page=later'), id: 'later' },
+    ] }]
+    expect(mergeSidebarSections(declared, runtime)).toEqual([{ id: 'tasks', items: [
+      { ...row('Inbox', '#page=inbox'), id: 'inbox', count: 4 },
+      { ...row('Projects', '#page=projects'), id: 'projects', children: [{ label: 'Launch', address: '#page=projects&project=a' }] },
+      { ...row('Later', '#page=later'), id: 'later' },
+    ] }])
+  })
 })
 
 test('a declared address resolves under the app root, its nested rows too; a path stays', () => {

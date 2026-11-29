@@ -310,7 +310,8 @@ describe('shared team visibility', () => {
     await install()
     try {
       expect(await admin.get('/api/app_catalog')).toEqual([
-        { name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist' },
+        // #1385 (slice 5): with the pages Tasker declares in its sidebar.
+        { name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist', sidebar: [expect.objectContaining({ id: 'tasks' })] },
       ])
       expect(await sql`select row_id from home_page where module = 'Tasker'`).toEqual([])
     } finally {

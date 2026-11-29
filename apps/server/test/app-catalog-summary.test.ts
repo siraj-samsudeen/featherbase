@@ -140,6 +140,13 @@ describe("#1385: an app's own sidebar sections, declared in its manifest", () =>
       const items = catalog.find((app) => app.name === 'tasker')?.sidebar?.[0].items
       expect(items?.map((item) => item.address)).toEqual(['/tasker/#page=inbox', '/tasker/?view=projects', '/featherbase/admin/table/tasker.task'])
       expect(items?.[1].children?.[0].address).toBe('/tasker/?view=projects&project=a')
+      // Slice 5: the command bar finds each declared row, its nested rows too, as a page of the app.
+      const { pages } = await admin.get<{ pages: { label: string; href: string; kind: string }[] }>('/api/command_destinations')
+      expect(pages.filter((page) => page.kind === 'App page')).toEqual([
+        { label: 'Tasker — Inbox', href: '/tasker/#page=inbox', kind: 'App page' },
+        { label: 'Tasker — Projects', href: '/tasker/?view=projects', kind: 'App page' },
+        { label: 'Tasker — Launch', href: '/tasker/?view=projects&project=a', kind: 'App page' },
+      ])
     } finally {
       await rm(copy, { recursive: true, force: true })
       await discoverPackages([])

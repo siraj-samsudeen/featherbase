@@ -3,6 +3,7 @@ import { PrincipalLink } from '../lib/people'
 import { cardClasses, fmtInstant } from '@featherbase/shop-floor'
 import { useChangeFormat, type ChangeData } from '../lib/change-format'
 import { AgentMark } from './AgentMark'
+import { ActingBy } from './ActAs'
 
 // #825: a Version row is one change to one row of another Table. It reads as
 // that change: who changed which row and when, then one line per field with
@@ -32,7 +33,9 @@ export function ChangeRecord({ values }: { values: Record<string, unknown> }) {
         </div>
         <div className="mt-1">
           Changed by <span className="font-medium text-ink"><PrincipalLink id={String(values.created_by ?? '')} /></span>
+          <ActingBy mark={data.acting} beside={String(values.created_by ?? '')} />
           <AgentMark label={data.agent?.token_label} />
+          {data.undo && <span data-testid="change-undo"> · an Undo of what was changed while acting</span>}
           {' · '}
           <span className="whitespace-nowrap">{fmtInstant(values.created_at as string | undefined)}</span>
           {source && <>{' · '}<span className="break-all">{source}</span></>}

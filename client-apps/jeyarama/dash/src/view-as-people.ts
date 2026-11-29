@@ -8,6 +8,8 @@ import { all, personNames, whoIs, type AccessContext } from './report-access-ser
 
 /** The Dash role whose holders may view as someone else (featherbase.json `viewAs.role`). */
 export const VIEW_AS_TESTER = 'View As Tester'
+/** #1469: the Dash role whose holders act as someone else instead (featherbase.json `viewAs.actRole`). */
+export const ACT_AS_TESTER = 'Act As Tester'
 
 /** The platform keeps the first 20 it may show, after its own checks; this leaves it room. */
 const LIMIT = 100
@@ -18,7 +20,7 @@ type Person = { person: string; name: string; code: string | null; jobs: string[
 
 /** People for View as: `{ persons }` describes those, in order; `{ q }` finds current staff whose name, code, or job and site hold every word typed. */
 export async function viewAsPeople(ctx: AccessContext, on: string = istToday()): Promise<Person[]> {
-  if (!(ctx.roles ?? []).includes(VIEW_AS_TESTER)) ctx.reject!('Only a View As Tester can look people up for View as')
+  if (![VIEW_AS_TESTER, ACT_AS_TESTER].some(role => (ctx.roles ?? []).includes(role))) ctx.reject!('Only a View As Tester can look people up for View as')
   const payload = ctx.payload as { q?: unknown; persons?: unknown } | undefined
   if (Array.isArray(payload?.persons)) return describe(ctx, payload.persons.filter((p): p is string => typeof p === 'string' && !!p).slice(0, MAX_DESCRIBED), on)
   const typed = text(payload?.q)

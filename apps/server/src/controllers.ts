@@ -1,3 +1,4 @@
+import { actingAs } from './view-as-context'
 import { readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
@@ -102,7 +103,16 @@ export async function runHooks(event: HookEvent, ctx: HookContext) {
     const hook = controller.hooks[event]
     if (hook) await hook(ctx)
   }
+  // #1469: every row changed while a tester acts as someone is recorded, whatever changed it (a
+  // save, a list action, an app action, another trigger), inside the change's own transaction.
+  // Not a wildcard controller: that would count as a controller on every Table (hasControllers).
+  // Loaded when needed: act-as.ts reaches back to the save path.
+  const kind = CHANGE_KINDS[event]
+  if (kind && actingAs() && !(event === 'on_update' && ctx.isNew)) await (await import('./act-as')).recordActingChange(ctx, kind)
 }
+
+/** The triggers that mean a row was made, changed or removed. A new row fires on_update too; it is recorded once, as created. */
+const CHANGE_KINDS: Partial<Record<HookEvent, 'created' | 'changed' | 'deleted'>> = { after_insert: 'created', on_update: 'changed', on_trash: 'deleted' }
 
 // DOC-004: controller modules live in src/controllers/*.ts, each default-
 // exporting a TableController. Loaded once at boot; a new file needs a

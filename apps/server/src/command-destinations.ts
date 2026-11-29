@@ -139,4 +139,10 @@ function accountPages(user: string, add: AddPage) {
 function appPages(app: Awaited<ReturnType<typeof appCatalog>>[number], add: AddPage) {
   add(app.title, app.href, 'App')
   for (const tab of app.tabs ?? []) add(`${app.title} — ${tab.label}`, tab.href, 'App tab')
+  // #1385 (slice 5): the pages an app declares in its sidebar, its nested rows too. A row to a page outside the
+  // app (an Admin Table) is that page's own destination, not the app's.
+  for (const section of app.sidebar ?? [])
+    for (const item of section.items)
+      for (const row of [item, ...(item.children ?? [])])
+        if (row.address.startsWith(app.href)) add(`${app.title} — ${row.label}`, row.address, 'App page')
 }

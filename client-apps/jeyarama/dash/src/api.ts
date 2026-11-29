@@ -54,10 +54,18 @@ const platformGet = async <T>(path: string): Promise<T> => {
   return await response.json() as T
 }
 
-/** #1222: whether the signed-in person may view as someone (the platform answers for them, never for whom they view). */
-export const mayViewAs = async () => (await platformGet<{ may?: boolean }>('/api/view_as').catch(() => ({ may: false }))).may === true
+/**
+ * #1222, #1469: what the signed-in person is offered for another person: "Act as" when they may act
+ * as others, "View as" when they may only view, null when neither (the platform answers for them,
+ * never for whom they view). While they are acting, the bar's Switch person is the one way on.
+ */
+export async function viewAsOffer(): Promise<'Act as' | 'View as' | null> {
+  const state = await platformGet<{ may?: boolean; mode?: string; viewing?: { acting?: boolean } | null }>('/api/view_as').catch(() => ({ may: false, mode: undefined, viewing: null }))
+  if (state.may !== true || state.viewing?.acting) return null
+  return state.mode === 'act' ? 'Act as' : 'View as'
+}
 
-/** #1222: view as `person`; the page (and other tabs on this sign-in) reload to show what they see. */
+/** #1222: view as `person` (#1469: or act as them, when the tester may); the page (and other tabs on this sign-in) reload to show what they see. */
 export async function startViewAs(person: string, name: string): Promise<void> {
   const response = await fetch('/api/view_as/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person }) })
   const body = await response.json().catch(() => ({}))

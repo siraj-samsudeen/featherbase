@@ -8,11 +8,12 @@ import { z } from 'zod'
 import { appPermissionSchema, registerApp, forgetRuntimePackages, listInstalledApps, suspendRuntimeApp, loadInstalledApps, provisionGrants, syncAppJobs, type AppManifest } from './apps'
 import { applyJobPlan, bindAppJobs, jobsDeclaration, planJobChanges, validateAppJobs } from './app-jobs'
 import { tableDefSchema } from './table-engine'
-import { PLATFORM_ROLES, hasPermission } from './permissions'
+import { PLATFORM_ROLES, getRoles, hasPermission } from './permissions'
 import { tableAccessPolicy } from './mandatory-access'
 import { AppError, errorMessage } from './errors'
+import { NOT_WHILE_ACTING, actingAs } from './view-as-context'
 import { appOperation, provisionApp, withAppIdentity } from './app-lifecycle'
-import { WHY_DEFAULT_LABEL, WHY_LABEL, APP_ACCENTS, APP_TAB_ICONS, SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, isSidebarAddress, namesDefaultPiece, sidebarSectionsUnder, APP_TAB_LABEL_MAX, APP_TAB_PATH, RESERVED_APP_ROOTS, appHref, appTabLinks, type AppScopeProvider, type AppScopeResolver, type AppProductAuthorizer, type AppOperationDeclaration, type RuntimeActionHandler, type RuntimeReadHandler, type RuntimeJobHandler } from 'shared'
+import { WHY_DEFAULT_LABEL, WHY_LABEL, APP_ACCENTS, APP_TAB_ICONS, SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, isSidebarAddress, namesDefaultPiece, sidebarSectionsUnder, APP_TAB_LABEL_MAX, APP_TAB_PATH, RESERVED_APP_ROOTS, appHref, appTabLinks, type SidebarSection, type AppScopeProvider, type AppScopeResolver, type AppProductAuthorizer, type AppOperationDeclaration, type RuntimeActionHandler, type RuntimeReadHandler, type RuntimeJobHandler } from 'shared'
 import { callerDocuments, callerRoles, executeRuntimeAction, executeRuntimeRead, type DeclaredOperations, linkedTables } from './runtime-actions'
 import { approvalTypesDeclaration, baseTablesDeclaration, baseTablesReader } from './change-proposals'
 import { actionDeclaration, readDeclaration, scopeProviderDeclaration, validateOperationFacts, freezeJson, type DeclaredAppOperation } from './app-access'
@@ -81,6 +82,8 @@ const sidebarDeclaration = z.object({
       icon: z.enum(SIDEBAR_ICONS),
       id: z.string().regex(/^[a-z][a-z0-9-]{0,40}$/).optional(),
       initials: z.boolean().optional(),
+      // #1385 (slice 5): the app's own roles the row is for; the catalog leaves it out for anyone holding none.
+      roles: z.array(z.string().min(1)).min(1).optional(),
       children: z.array(sidebarChild).optional(),
     }).strict()),
   }).strict()).min(1)
@@ -224,10 +227,16 @@ const manifestSchema = z.object({
   // #1222: View as. `role` is the app's own role whose holders may view as
   // another person, read-only; `people` is the read that finds and describes
   // people for the picker (payload { q } or { persons }), run as the tester.
+  // #1469: `actRole` is the app's own role whose holders act as another person instead: a change
+  // they make is the person's, marked with the tester.
   viewAs: z.object({
     role: z.string().min(1),
     people: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+    actRole: z.string().min(1).optional(),
   }).strict().optional(),
+  // #1469: the app's actions a tester may run while acting as someone. Any other action is refused
+  // then, so an action that gives roles or access of the app's own is never listed.
+  actAsActions: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,60}$/)).optional(),
   // #1267: who people are to the organisation. `describe` is the read that
   // says, for { persons }, each one's standing (current | left | none), code
   // and jobs; the platform runs it as the app's own actor (person-standing.ts).
@@ -591,8 +600,15 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
     throw new Error(`The app's gate is its read ${manifest.access.gate}, which is not one of the app's reads`)
   const strangers = (manifest.access?.approvers ?? []).filter(role => !(manifest.roles ?? []).includes(role))
   if (strangers.length) throw new Error(`The app's access approvers must be its own roles: ${strangers.join(', ')}`)
+  const sidebarStrangers = (manifest.sidebar?.sections ?? []).flatMap(section => section.items.flatMap(item => item.roles ?? []))
+    .filter(role => !(manifest.roles ?? []).includes(role))
+  if (sidebarStrangers.length) throw new Error(`A sidebar row may be for the app's own roles only: ${[...new Set(sidebarStrangers)].join(', ')}`)
   if (manifest.viewAs && !(manifest.roles ?? []).includes(manifest.viewAs.role))
     throw new Error(`The app's View as role must be one of its own roles: ${manifest.viewAs.role}`)
+  if (manifest.viewAs?.actRole && (manifest.viewAs.actRole === manifest.viewAs.role || !(manifest.roles ?? []).includes(manifest.viewAs.actRole)))
+    throw new Error(`The app's Act as role must be another of its own roles: ${manifest.viewAs.actRole}`)
+  const unknownActing = (manifest.actAsActions ?? []).filter(action => !Object.hasOwn(actionOperations, action))
+  if (unknownActing.length) throw new Error(`An action open to acting must be one of the app's actions: ${unknownActing.join(', ')}`)
   if (manifest.people?.describe && !Object.hasOwn(readOperations, manifest.people.describe))
     throw new Error(`The app's people are described by its read ${manifest.people.describe}, which is not one of the app's reads`)
   if (manifest.viewAs && !Object.hasOwn(readOperations, manifest.viewAs.people))
@@ -644,7 +660,11 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
             row: ctx.row, old: ctx.old, user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
             now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
             documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),
-            reject(message, fields) { throw new AppError('ValidationError', message, fields) },
+            reject(message, fields) {
+              // a refused save says who, on which Table, and why in the server log, so it can be traced afterwards
+              console.warn(JSON.stringify({ event: 'app_save_refused', app: manifest.name, table, person: ctx.user, message }))
+              throw new AppError('ValidationError', message, fields)
+            },
           })
         } finally { await access.close(); await base.close() }
       }) }
@@ -797,6 +817,10 @@ export function registerPreparedPackage(directory: string, name: string) {
 }
 
 export function runPackageAction(app: string, action: string, input: unknown, user: string) {
+  // #1469: while acting as someone, only an action the app names as safe runs; it could otherwise
+  // give roles or access of the app's own in the person's name.
+  if (actingAs() && !packages.get(app)?.manifest.actAsActions?.includes(action))
+    throw new AppError('PermissionError', NOT_WHILE_ACTING)
   return executeRuntimeAction(app, action, input, user, () => packages.get(app)?.actions)
 }
 
@@ -1166,6 +1190,17 @@ async function areaProblem(area: DeclaredArea): Promise<string | null> {
   return null
 }
 
+/** #1385 (slice 5): the declared rows this person may see: a row for some of the app's roles only to those who
+ *  hold one. The `roles` field stays on the server. */
+async function sidebarFor(user: string, sections: readonly SidebarSection[]): Promise<SidebarSection[]> {
+  const gated = sections.some(section => section.items.some(item => item.roles))
+  const held = gated ? new Set(await getRoles(user)) : new Set<string>()
+  return sections.map(section => ({
+    ...section,
+    items: section.items.filter(item => !item.roles || item.roles.some(role => held.has(role))).map(({ roles: _roles, ...item }) => item),
+  }))
+}
+
 export async function appCatalog(user: string) {
   const installed = await listInstalledApps()
   const result = []
@@ -1186,7 +1221,7 @@ export async function appCatalog(user: string) {
         ...(pkg.manifest.areas && { areas: await realAreas(pkg.name, pkg.manifest.areas) }),
         ...(pkg.manifest.tabs && { tabs: appTabLinks(appHref(pkg.name), pkg.manifest.tabs.items) }),
         // #1385 (slice 4): the app's own sidebar sections, addresses under its root.
-        ...(pkg.manifest.sidebar && { sidebar: sidebarSectionsUnder(appHref(pkg.name), pkg.manifest.sidebar.sections) }),
+        ...(pkg.manifest.sidebar && { sidebar: sidebarSectionsUnder(appHref(pkg.name), await sidebarFor(user, pkg.manifest.sidebar.sections)) }),
       })
   }
   return result
@@ -1290,7 +1325,7 @@ export function peopleDescribers(): { app: string; describe: string }[] {
   return [...packages.values()].flatMap((pkg) => pkg.manifest.people?.describe ? [{ app: pkg.name, describe: pkg.manifest.people.describe }] : [])
 }
 
-export function viewAsApps(): { app: string; role: string; people: string }[] {
+export function viewAsApps(): { app: string; role: string; people: string; actRole?: string }[] {
   return [...packages.values()].flatMap((pkg) => pkg.manifest.viewAs ? [{ app: pkg.name, ...pkg.manifest.viewAs }] : [])
 }
 

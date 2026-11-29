@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { sql } from './db'
 import { viewingAs } from './view-as-context'
+import { closedToActing } from './acting-tables'
 import { AppError } from './errors'
 import { activeApps } from './app-lifecycle'
 import { isActingSystemActor } from './system-actor'
@@ -183,8 +184,9 @@ export async function permissionScope(
 
 /** permissionScope for a principal whose roles were read already (#1254: once for many people). */
 export async function permissionScopeHolding(principal: string, roles: string[], table: string, action: PermAction): Promise<PermScope> {
-  // #1222: while viewing as someone, the screens offer no change.
-  if (viewingAs() && action !== 'read' && action !== 'read_identifiers') return 'none'
+  // #1222: while viewing as someone, the screens offer no change. #1469: while acting, none on a Table closed to acting.
+  const as = viewingAs()
+  if (as && action !== 'read' && action !== 'read_identifiers' && (!as.acting || (await closedToActing(table)))) return 'none'
   if (!(await admittedHolding(roles, table))) return 'none'
   if (privilegedHolding(principal, roles)) return 'all'
   const active = await permissionGrantsHolding(roles, table, action)

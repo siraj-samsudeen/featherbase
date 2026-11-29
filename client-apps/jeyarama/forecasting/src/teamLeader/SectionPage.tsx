@@ -7,6 +7,8 @@ import { liveActions, loadSection, loadState, loadStore, type Section, type Sect
 import { SectionSwitcher } from './SectionSwitcher'
 import { storeStepOf } from '../shared/model'
 import { TeamLeaderReview } from './TeamLeaderReview'
+import { readOp } from '../api'
+import type { SignedIn } from '../signedIn'
 
 export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   viewer: Viewer; href: (line: string) => string
@@ -22,6 +24,9 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
     try { setSection(await loadSection(viewer, month)); setFailed(false) } catch { setFailed(true) }
   }, [viewer.name, viewer.place, viewer.role, month])
   useEffect(() => { setSection(undefined); void load() }, [load])
+  // who is signed in: only the section's Team Leader (or an administrator, viewing as them) answers its lines
+  const [me, setMe] = useState<SignedIn | null>(null)
+  useEffect(() => { readOp<SignedIn>('signed_in').then(setMe, () => setMe(null)) }, [])
   const [store, setStore] = useState<StoreSummary | null>(null)
   useEffect(() => { if (sectionHref) loadStore(viewer.place.split(' · ')[0]).then(setStore, () => setStore(null)) }, [viewer.place, sectionHref])
   const refresh = useCallback(async () => {
@@ -40,10 +45,12 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   const line = hash.get('open') ?? new URLSearchParams(window.location.search).get('line')
   const band = hash.get('open') ? hash.get('band') : null
   const byRow = new Map(section.lines.map(l => [l.rowId, l.name]))
+  const at = section.org.sections.find(s => s.name === section.header.section)
+  const answers = !!me && (me.admin || !!at?.teamLeaderIds.some(id => me.employees.includes(id)))
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>
       <TeamLeaderReview header={section.header} lines={section.lines} storeStep={storeStepOf(section.lines)} state={section.state}
-        actions={liveActions(section, viewer.name, () => void refresh())} hrefFor={l => href(l.name)}
+        actions={answers ? liveActions(section, viewer.name, () => void refresh()) : undefined} hrefFor={l => href(l.name)}
         switcher={store && sectionHref && storeHref ? <SectionSwitcher store={store.store} current={section.header.section} sections={store.sections}
           href={s => sectionHref(store.store, s)} storeHref={storeHref(store.store)} /> : undefined}
         openLine={line && section.lines.some(l => l.name === line) ? line : null} openBand={band}

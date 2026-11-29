@@ -5,7 +5,7 @@ import platformCss from '../index.css?inline'
 import { shadowCss } from './style'
 import { getSignedInUser } from '../lib/api'
 import { SIDEBAR_DRAWER_QUERY } from '../lib/sidebar-collapsed'
-import { SidebarAside } from '../components/SidebarAside'
+import { SIDEBAR_TRANSITION_NAME, SidebarAside } from '../components/SidebarAside'
 import { attachPickersHost, type PickersHost } from './pickers-host'
 
 /** Admin's sidebar widths (SidebarAside: md:w-60, the rail md:w-14, a w-64 drawer), for every app (#1227, #1248). */
@@ -84,6 +84,7 @@ export class FeatherbaseSidebar extends HTMLElement {
 
   connectedCallback() {
     this.setAttribute('role', 'navigation')
+    this.style.viewTransitionName = SIDEBAR_TRANSITION_NAME
     if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'Application navigation')
     if (!this.root) {
       const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' })

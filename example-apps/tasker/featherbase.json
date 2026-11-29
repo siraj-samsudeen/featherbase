@@ -7,6 +7,17 @@
   "icon": "checklist",
   "server": "dist/server.mjs",
   "client": "dist/client",
+  "sidebar": {"version": 1, "sections": [{"id": "tasks", "items": [
+    {"id": "inbox", "label": "Inbox", "address": "#page=inbox", "icon": "inbox"},
+    {"id": "work", "label": "My Work", "address": "#page=work", "icon": "person"},
+    {"id": "verify", "label": "To Verify", "address": "#page=verify", "icon": "check-circle"},
+    {"id": "issues", "label": "Issues", "address": "#page=issues", "icon": "warning"},
+    {"id": "together", "label": "Together", "address": "#page=together", "icon": "people"},
+    {"id": "stores", "label": "Stores", "address": "#page=stores", "icon": "store"},
+    {"id": "personal", "label": "Personal Tasks", "address": "#page=personal", "icon": "clipboard"},
+    {"id": "views", "label": "Views", "address": "#page=views", "icon": "filter"},
+    {"id": "projects", "label": "Projects", "address": "#page=projects", "icon": "folder"}
+  ]}]},
   "entryTable": "tasker.task",
   "actions": {
     "version": 2,

@@ -1,4 +1,4 @@
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from './pg-test'
@@ -23,7 +23,13 @@ test('runtime validators inspect owned rows through caller permissions and abort
     await admin.post('/api/install_app', { name: 'other' })
     const first = await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'first', quantity: 37 } })
     expect(first).toMatchObject({ validation_runs: 1 })
-    await expectRefused(admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'duplicate', quantity: 37 } }), 417, 'already represented')
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await expectRefused(admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'duplicate', quantity: 37 } }), 417, 'already represented')
+      // the server log says who was refused, on which Table, and why
+      expect(warned.mock.calls.map(c => String(c[0])).filter(l => l.includes('app_save_refused')).map(l => JSON.parse(l)))
+        .toEqual([{ event: 'app_save_refused', app: 'other', table: 'other.task', person: 'Administrator', message: 'Quantity already represented' }])
+    } finally { warned.mockRestore() }
     expect(await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'second', quantity: 19 } })).toMatchObject({ validation_runs: 2 })
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

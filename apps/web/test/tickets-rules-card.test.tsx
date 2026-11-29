@@ -100,7 +100,13 @@ describe('the Rules card (#1196)', () => {
       // The page's own keys (its token) still read; only the layout key is blocked.
       get.mockRestore()
       const { session } = await openAs(x, 'Bala')
-      const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+      // Only the layout key is blocked: the page's token reads stay as they were, so a link
+      // that asks the platform mid-click (as itself) is not part of what this test blocks.
+      const read = Storage.prototype.getItem
+      const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+        if (key === 'tickets.rules.layout') throw new Error('blocked')
+        return read.call(this, key)
+      })
       set.mockImplementation(() => { throw new Error('blocked') })
       await session.within('.rules', (rules) => rules.clickButton('Tiles'))
       expect(within(card()).getByRole('article', { name: 'Buyer is blank' })).toBeInTheDocument()

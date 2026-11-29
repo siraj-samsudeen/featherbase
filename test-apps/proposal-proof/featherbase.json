@@ -58,6 +58,7 @@
       }
     }
   },
+  "actAsActions": ["probe"],
   "actions": {
     "version": 2,
     "tables": [

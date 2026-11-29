@@ -48,7 +48,7 @@ describe('describe_people', () => {
   it('says each person is current, left or none, in the order asked, with jobs and their sites', async () => {
     expect(await describePeople(context({ persons: ['p-old', 'p-asha', 'p-nobody', 'p-jobless', 7, 'p-asha'] }), ON)).toEqual([
       { person: 'p-old', status: 'left', code: '3999', jobs: [] },
-      { person: 'p-asha', status: 'current', code: '2001', jobs: [{ job: 'Buyer' }, { job: 'Team Leader', site: { table: 'Site', id: 'LKS', name: 'Lakeside' } }] },
+      { person: 'p-asha', status: 'current', code: '2001', jobs: [{ job: 'Team Leader', site: { table: 'Site', id: 'LKS', name: 'Lakeside' } }, { job: 'Buyer' }] },
       { person: 'p-nobody', status: 'none', code: null, jobs: [] },
       { person: 'p-jobless', status: 'current', code: '5000', jobs: [] },
     ])
@@ -84,8 +84,9 @@ describe('describe_people', () => {
     const ctx = { ...context({ persons: ['p-asha', 'p-corrected'] }), baseTables: tables(data) }
     const [asha, corrected] = await describePeople(ctx, ON)
     expect(asha!.jobs).toEqual([
-      { job: 'Buyer', business_role: { table: 'dash.business_role', id: 'br-buyer', name: 'Buyer' } },
+      // the highest job first: a Team Leader's job before one the job list does not rank
       { job: 'Team Leader', site: { table: 'Site', id: 'LKS', name: 'Lakeside' }, business_role: { table: 'dash.business_role', id: 'br-lead', name: 'Floor Lead' } },
+      { job: 'Buyer', business_role: { table: 'dash.business_role', id: 'br-buyer', name: 'Buyer' } },
     ])
     expect(corrected!.jobs).toEqual([
       { job: 'Cashier', site: { table: 'Site', id: 'LKS', name: 'Lakeside' }, business_role: { table: 'dash.business_role', id: 'br-owner', name: 'Owner Director' } },

@@ -6,6 +6,8 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Featherbase</title>
+    <!-- #1385 (slice 5): moving between Featherbase pages, the frame holds still (runtime-shell.ts opts apps in). -->
+    <style>@view-transition { navigation: auto; }</style>
     <script>
       // #380: paint the theme before the first frame, so a dark phone never
       // flashes light. Same rule as src/lib/theme.ts: the signed-in person's
