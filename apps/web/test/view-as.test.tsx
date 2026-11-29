@@ -12,6 +12,9 @@ class FakeApiError extends Error {
 let state: ViewAsState | Error = { may: false }
 let found: ViewAsPerson[] = []
 let signedIn = true
+let may = false
+let rows: { reads: number | null; total: number | null; why: boolean } | Error = { reads: null, total: null, why: false }
+let check: unknown = new Error('no check')
 const post = vi.fn(async (_path: string, _body?: unknown): Promise<unknown> => ({}))
 vi.mock('../src/lib/api', () => ({
   ApiError: FakeApiError,
@@ -19,13 +22,17 @@ vi.mock('../src/lib/api', () => ({
   api: {
     get: vi.fn(async (path: string) => {
       if (path === '/api/view_as') { if (state instanceof Error) throw state; return state }
+      if (path.startsWith('/api/view_as/may')) return { may }
+      if (path.startsWith('/api/view_as/rows')) { if (rows instanceof Error) throw rows; return rows }
+      if (path.startsWith('/api/view_as/check')) { if (check instanceof Error) throw check; return check }
       return found
     }),
     post: (path: string, body?: unknown) => post(path, body),
   },
 }))
 
-const { ViewAsBanner, ViewAsButton, ViewAsPicker, identityLine, VIEWING_AS_ATTRIBUTE } = await import('../src/components/ViewAs')
+const { ViewAsBanner, ViewAsButton, ViewAsPicker, ViewAsThisPerson, identityLine, startViewingAs, VIEWING_AS_ATTRIBUTE } = await import('../src/components/ViewAs')
+const { ViewAsRows } = await import('../src/components/ViewAsRows')
 const { setViewedPerson, viewedPerson } = await import('../src/lib/viewing-as')
 const viewingMarker = (row_id = 'P-1', full_name = 'Asha Leader') => setViewedPerson({ row_id, full_name })
 
@@ -35,12 +42,18 @@ const viewingAsha = (extra: Partial<ViewAsState> = {}): ViewAsState =>
   ({ may: true, viewing: { ...asha, expires_at: new Date(Date.now() + 3_600_000).toISOString() }, recent: [asha, mohan], frequent: [asha], ...extra })
 
 let reload: ReturnType<typeof vi.fn>
+let assign: ReturnType<typeof vi.fn>
 beforeEach(() => {
   reload = vi.fn()
-  vi.stubGlobal('location', { ...window.location, pathname: '/admin', reload })
+  assign = vi.fn()
+  vi.stubGlobal('location', { ...window.location, pathname: '/admin', search: '', hash: '', reload, assign })
   state = { may: false }
   found = []
   signedIn = true
+  may = false
+  rows = { reads: null, total: null, why: false }
+  check = new Error('no check')
+  window.sessionStorage.clear()
   post.mockReset().mockResolvedValue({})
   window.localStorage.clear()
   document.documentElement.removeAttribute('data-featherbase-viewing-as')
@@ -200,19 +213,38 @@ describe('the banner', () => {
     expect(screen.queryByTestId('view-as-banner')).toBeNull()
   })
 
-  test('viewing: who, their line, for viewing only; the page is marked; Switch opens the picker', async () => {
+  // #1466 (screen A4): the bar now says read-only, who is really signed in and when it ends; "For viewing only" and
+  // "Switch" were its words before.
+  test('viewing: who, their line, read-only, who is signed in and when it ends; the page is marked; Switch person opens the picker', async () => {
     viewingMarker()
-    state = viewingAsha()
+    const ends = new Date(Date.now() + 3_600_000)
+    state = viewingAsha({ tester: { person: 'tester', name: 'Priya Tester' }, person_link: true, viewing: { ...asha, expires_at: ends.toISOString() } })
     show(<ViewAsBanner />)
     const banner = await screen.findByTestId('view-as-banner')
     expect(banner.textContent).toContain('Viewing as Asha Leader · 2001 · Team Leader · Lakeside')
-    expect(banner.textContent).toContain('For viewing only')
+    const clock = ends.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    expect(screen.getByTestId('view-as-terms').textContent).toBe(`Read-only · you are Priya Tester · ends ${clock}`)
+    // both people are records: links, since a person's record opens for whoever the page reads as
+    expect(banner.querySelector('a[data-record-link="link"][data-table="Person"][data-row="P-1"]')?.textContent).toBe('Asha Leader')
+    expect(banner.querySelector('a[data-record-link="link"][data-table="Person"][data-row="tester"]')?.textContent).toBe('Priya Tester')
+    expect(within(banner).getByRole('button', { name: 'Switch person' })).toBeTruthy()
+    expect(within(banner).getByRole('button', { name: 'Exit' })).toBeTruthy()
     expect(document.documentElement.hasAttribute(VIEWING_AS_ATTRIBUTE)).toBe(true)
     await userEvent.click(screen.getByTestId('view-as-switch'))
     expect(screen.getByTestId('view-as-switch-panel')).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByTestId('view-as-switch-panel')).toBeNull()
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  test('a person\'s record that does not open for the viewer is plain text; an older server that names no tester is said without one', async () => {
+    viewingMarker()
+    state = viewingAsha()
+    show(<ViewAsBanner />)
+    const banner = await screen.findByTestId('view-as-banner')
+    expect(banner.querySelector('a[data-record-link="link"]')).toBeNull()
+    expect(banner.querySelector('[data-record-link="text"][data-table="Person"][data-row="P-1"]')?.textContent).toBe('Asha Leader')
+    expect(screen.getByTestId('view-as-terms').textContent).toMatch(/^Read-only · ends \d{2}:\d{2}$/)
   })
 
   test('a person with no staff line shows the fallback words', async () => {
@@ -241,6 +273,136 @@ describe('the banner', () => {
     show(<ViewAsBanner />)
     await screen.findByTestId('view-as-banner')
     await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 2000 })
+  })
+})
+
+describe('#1466 starting from a page about a person, and coming back', () => {
+  test('starting goes to the person\'s home and remembers the page; Exit comes back to it; a private window just reloads', async () => {
+    vi.stubGlobal('location', { ...window.location, pathname: '/featherbase/admin/access/check', search: '?person=P-1&table=Visits', hash: '', reload, assign })
+    const failed = vi.fn()
+    await startViewingAs(asha, failed)
+    expect(post).toHaveBeenLastCalledWith('/api/view_as/start', { person: 'P-1' })
+    expect(assign).toHaveBeenLastCalledWith('/')
+    expect(viewedPerson()).toMatchObject({ row_id: 'P-1' })
+    expect(window.sessionStorage.getItem('featherbase.view-as.from')).toBe('/featherbase/admin/access/check?person=P-1&table=Visits')
+    // elsewhere now, viewing; a switch keeps the first place
+    vi.stubGlobal('location', { ...window.location, pathname: '/featherbase/admin/table/visits', search: '', hash: '', reload, assign })
+    state = viewingAsha()
+    show(<ViewAsBanner />)
+    await userEvent.click(await screen.findByTestId('view-as-switch'))
+    await userEvent.click((await screen.findAllByTestId('view-as-pick'))[0]!)
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/view_as/start', { person: 'P-2' }))
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(window.sessionStorage.getItem('featherbase.view-as.from')).toBe('/featherbase/admin/access/check?person=P-1&table=Visits')
+    await userEvent.click(screen.getByTestId('view-as-exit'))
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('/featherbase/admin/access/check?person=P-1&table=Visits'))
+    expect(window.sessionStorage.getItem('featherbase.view-as.from')).toBeNull()
+    expect(viewedPerson()).toBeNull()
+    expect(failed).not.toHaveBeenCalled()
+  })
+
+  test('Exit on the very page the view started from reloads it', async () => {
+    window.sessionStorage.setItem('featherbase.view-as.from', '/admin')
+    viewingMarker()
+    state = viewingAsha()
+    show(<ViewAsBanner />)
+    await userEvent.click(await screen.findByTestId('view-as-exit'))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  test('a browser that keeps nothing for the tab still starts and exits', async () => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string) { if (this === window.sessionStorage) throw new Error(`no storage for ${key}`) })
+    const none = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage) { if (this === window.sessionStorage) throw new Error('no storage'); return null })
+    try {
+      await startViewingAs(asha, vi.fn())
+      expect(assign).toHaveBeenLastCalledWith('/')
+    } finally { refuse.mockRestore(); none.mockRestore() }
+  })
+
+  test('"View as" on a page about a person: offered to someone who may view as them, and a refusal is said', async () => {
+    state = { may: true }
+    const none = show(<ViewAsThisPerson person="P-1" name="Asha Leader" />)
+    await waitFor(() => expect(none.container.innerHTML).toBe(''))
+    none.unmount()
+    may = true
+    show(<ViewAsThisPerson person="P-1" name="Asha Leader" detail="@asha.l" />)
+    const offer = await screen.findByTestId('view-as-this-person')
+    expect(offer.textContent).toBe('View as Asha Leader · @asha.l')
+    post.mockRejectedValueOnce(new FakeApiError('That person is turned off and cannot sign in, so there is nothing to view', 403))
+    await userEvent.click(offer)
+    expect((await screen.findByRole('alert')).textContent).toBe('That person is turned off and cannot sign in, so there is nothing to view')
+    await userEvent.click(offer)
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('/'))
+  })
+
+  test('someone who may not view as anyone is not asked about a person', async () => {
+    state = { may: false }
+    may = true
+    const view = show(<ViewAsThisPerson person="P-1" name="Asha Leader" />)
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+    expect(view.container.innerHTML).toBe('')
+  })
+})
+
+describe('#1466 a list\'s count while viewing as someone', () => {
+  test('not viewing: nothing; viewing with nothing counted: nothing', async () => {
+    state = { may: true }
+    const idle = show(<ViewAsRows table="Visits" />)
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+    expect(idle.container.innerHTML).toBe('')
+    idle.unmount()
+    viewingMarker()
+    state = viewingAsha()
+    const uncounted = show(<ViewAsRows table="Visits" />)
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+    expect(uncounted.container.innerHTML).toBe('')
+    uncounted.unmount()
+    // a count the network drops says nothing either
+    rows = new FakeApiError('down', 500)
+    const dropped = show(<ViewAsRows table="Visits" />)
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+    expect(dropped.container.innerHTML).toBe('')
+  })
+
+  test('the count alone for a tester who may not know the total; one row is a row', async () => {
+    viewingMarker()
+    state = viewingAsha()
+    rows = { reads: 1, total: null, why: false }
+    const one = show(<ViewAsRows table="Visits" />)
+    expect((await screen.findByTestId('view-as-rows')).textContent).toBe('Showing 1 row')
+    expect(screen.queryByTestId('view-as-why')).toBeNull()
+    one.unmount()
+    rows = { reads: 1_250, total: 500_000, why: false }
+    const many = show(<ViewAsRows table="Visits" />)
+    expect((await screen.findByTestId('view-as-rows')).textContent).toBe('Showing 1,250 of 5,00,000 rows')
+    expect(screen.getByTestId('view-as-rows').getAttribute('title')).toBe('What Asha Leader reads of this Table, before any filter of the list.')
+    many.unmount()
+    rows = { reads: 1, total: 1, why: false }
+    show(<ViewAsRows table="Visits" />)
+    expect((await screen.findByTestId('view-as-rows')).textContent).toBe('Showing 1 of 1 row')
+  })
+
+  test('"Why?" for a tester who may check access; a check the server refuses is said, and Escape or a click outside closes it', async () => {
+    viewingMarker()
+    state = viewingAsha()
+    rows = { reads: 2, total: 5, why: true }
+    check = new FakeApiError('Requires the System Manager role', 403)
+    show(<ViewAsRows table="Visits" />)
+    expect((await screen.findByTestId('view-as-rows')).textContent).toBe('Showing 2 of 5 rows · Why?')
+    await userEvent.click(screen.getByTestId('view-as-why'))
+    const dialog = await screen.findByTestId('view-as-why-dialog')
+    expect(await within(dialog).findByText('Requires the System Manager role')).toBeTruthy()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByTestId('view-as-why-dialog')).toBeNull()
+    check = new Error('offline')
+    await userEvent.click(screen.getByTestId('view-as-why'))
+    expect(await within(await screen.findByTestId('view-as-why-dialog')).findByText('Cannot check access')).toBeTruthy()
+    // a click inside stays; one outside closes
+    await userEvent.click(screen.getByTestId('view-as-why-dialog'))
+    expect(screen.getByTestId('view-as-why-dialog')).toBeTruthy()
+    await userEvent.click(screen.getByTestId('view-as-why-dialog').parentElement!)
+    expect(screen.queryByTestId('view-as-why-dialog')).toBeNull()
   })
 })
 
