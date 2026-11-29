@@ -371,3 +371,43 @@ test('everything in the sidebar reads in Title Case, the words the data gives in
   expect(view.getByRole('link', { name: 'Needs A Manager' })).toBeInTheDocument()
   expect(view.getByRole('link', { name: 'Stock & Pricing' })).toBeInTheDocument()
 })
+
+test("the sidebar element is the one the browser holds still between Featherbase pages, as the Admin's is", async ({ admin }) => {
+  const { sidebar } = openAppPage(admin)
+  await framed(sidebar)
+  expect(sidebar.style.viewTransitionName).toBe('featherbase-sidebar')
+  // The Admin's document opts in as every app's does (runtime-shell.ts).
+  const { readFileSync } = await import('node:fs')
+  expect(readFileSync('index.html', 'utf8')).toMatch(/@view-transition \{ navigation: auto; \}/)
+})
+
+// Slice 5: a long list of one kind (Tasker's projects) shows its first eight, then Show More; the open one shows
+// whatever its place.
+test('a long list shows eight rows, then Show More, and the open row always', async ({ admin }) => {
+  const projects = Array.from({ length: 12 }, (_, i) => ({ label: `Project ${i + 1}`, address: `#p${i + 1}` }))
+  const { sidebar } = openAppPage(admin, { current: '#p11', sections: [{ id: 'work', items: [
+    { label: 'Projects', address: '#projects', icon: 'folder', children: projects },
+  ] }] })
+  const view = shadow(sidebar)
+  await view.findByRole('link', { name: 'Project 1' })
+  const shown = () => view.getAllByRole('link').map((link) => link.textContent).filter((text) => text?.startsWith('Project '))
+  expect(shown()).toEqual(['Project 1', 'Project 2', 'Project 3', 'Project 4', 'Project 5', 'Project 6', 'Project 7', 'Project 8', 'Project 11'])
+  await userEvent.click(view.getByRole('button', { name: 'Show 3 More' }))
+  expect(shown()).toHaveLength(12)
+  await userEvent.click(view.getByRole('button', { name: 'Show Fewer' }))
+  expect(shown()).toHaveLength(9)
+})
+
+// Slice 5 (developer experience): an app that declares sections and gives a runtime section of another id is
+// told once, since a typo in an id otherwise becomes a silent extra section.
+test('a runtime section whose id no declared section has is reported once to the app developer', async ({ admin }) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const get = api.get
+  vi.spyOn(api, 'get').mockImplementation((path: string) => (path === '/api/app_catalog'
+    ? Promise.resolve([{ name: 'tickets', title: 'Tickets', href: '/tickets/', sidebar: [{ id: 'views', items: [{ label: 'All Tickets', address: '/tickets/#all', icon: 'inbox' }] }] }])
+    : get(path)) as never)
+  const { sidebar } = openAppPage(admin, { sections: [{ id: 'veiws', items: [{ label: 'Mine', address: '#mine', icon: 'person' }] }] })
+  await shadow(sidebar).findByRole('link', { name: 'Mine' })
+  await waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringMatching(/"veiws".*no section.*declares/)))
+  expect(warn.mock.calls.filter(([message]) => String(message).includes('"veiws"'))).toHaveLength(1)
+})
