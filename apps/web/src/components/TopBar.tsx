@@ -9,7 +9,7 @@ import { fetchAppCatalog } from '../lib/app-catalog'
 import { pageLoad } from '../lib/page-load'
 import { AccountSwitcherSection } from './AccountSwitcherSection'
 import { useBarAddress } from '../lib/bar-address'
-import { useIsPreview, useWhoAmI, type Capabilities, type OpenableApp } from '../lib/session'
+import { useAccountFacts, useIsPreview, useWhoAmI, type AccountFacts, type Capabilities, type OpenableApp } from '../lib/session'
 import { THEMES, THEME_LABEL, type Theme } from '../lib/theme'
 import { useThemeChoice } from '../lib/theme-choice'
 import { useI18n } from '../lib/i18n'
@@ -525,11 +525,23 @@ const MENU_ITEM = menuItemClasses()
 /** The roles everyone holds say nothing about who someone is. */
 const EVERYONE_ROLES = new Set(['All', 'Guest'])
 
-/** Under the name at the sidebar's foot: "System Manager" for whoever manages
- *  the instance, else their first role and how many more. */
-export function roleLine(who: { roles: string[]; capabilities: { manage: boolean } }): string {
+/** #1473: the person's roles that say something about them: not All, Guest or the instance's everyone roles. */
+export function tellingRoles(roles: string[], everyoneRoles: readonly string[] = []): string[] {
+  return roles.filter((role) => !EVERYONE_ROLES.has(role) && !everyoneRoles.includes(role))
+}
+
+/** Under the name at the sidebar's foot (#1473): "System Manager" for whoever manages the instance, else
+ *  their top job and its store as the app that describes people says it, else their telling roles: the
+ *  first and how many more. Nothing while the app's answer is on its way, so the line doesn't jump. */
+export function accountLine(
+  who: { roles: string[]; capabilities: { manage: boolean } },
+  facts: AccountFacts | null | undefined,
+  pending = false,
+): string {
   if (who.capabilities.manage) return 'System Manager'
-  const roles = who.roles.filter((role) => !EVERYONE_ROLES.has(role))
+  if (pending) return ''
+  if (facts?.job) return [facts.job.role, facts.job.site?.name].filter(Boolean).join(' · ')
+  const roles = tellingRoles(who.roles, facts?.everyone_roles)
   return [roles[0], roles.length > 1 ? `+${roles.length - 1} more` : null].filter(Boolean).join(' · ')
 }
 
@@ -544,6 +556,8 @@ function AccountMenu({ inMenu, inSidebar }: {
   const signOutNow = useSignOut()
   const navigate = useNavigate()
   const whoami = useWhoAmI().data
+  const account = useAccountFacts()
+  const line = whoami ? accountLine(whoami, account.data, account.isPending && account.fetchStatus !== 'idle') : ''
   const caps = whoami?.capabilities
   const [open, setOpen] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -610,7 +624,7 @@ function AccountMenu({ inMenu, inSidebar }: {
           <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="truncate">{shown}</span>
             {/* #1253 mockup: who they are here, small and muted under the name. */}
-            {whoami && roleLine(whoami) && <span className="truncate text-xs text-ink-muted" data-testid="session-user-role">{roleLine(whoami)}</span>}
+            {line && <span className="truncate text-xs text-ink-muted" data-testid="session-user-role">{line}</span>}
           </span>
         )}
         <span className="sr-only">{t('Account')}: {shown}</span>
@@ -633,6 +647,15 @@ function AccountMenu({ inMenu, inSidebar }: {
               />
             )}
           </div>
+          {whoami && (
+            <AccountStanding
+              job={account.data?.job ?? null}
+              roles={tellingRoles(whoami.roles)}
+              manage={Boolean(caps?.manage)}
+              canOpenRole={Boolean(caps && (caps.manage || caps.tables.includes('Role')))}
+              onNavigate={(href) => { setOpen(false); void navigate({ href }) }}
+            />
+          )}
           <AccountSwitcherSection onDone={() => setOpen(false)} />
           {extras && (
             <>
@@ -678,6 +701,49 @@ function AccountMenu({ inMenu, inSidebar }: {
           <button role="menuitem" type="button" onClick={() => void signOutNow()} data-testid="logout" className={MENU_ITEM}>
             {t('Log Out')}
           </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** #1473: in the Account menu, who the person is here: their top job and its store, and every role they
+ *  hold (not All or Guest), so nothing the sidebar's one line leaves out is lost. Each record is a
+ *  RecordLink (#1227): the job's records were named only where the person may read them; a role opens
+ *  for someone who may read Role. */
+function AccountStanding({ job, roles, manage, canOpenRole, onNavigate }: {
+  job: AccountFacts['job']
+  roles: string[]
+  manage: boolean
+  canOpenRole: boolean
+  onNavigate: (href: string) => void
+}) {
+  const { t } = useI18n()
+  const shownRoles = manage && !roles.includes('System Manager') ? ['System Manager', ...roles] : roles
+  if (!job && !shownRoles.length) return null
+  return (
+    <div className="border-t border-border px-3 py-2 text-xs" data-testid="account-standing">
+      {job && (
+        <div className="mb-1.5" data-testid="account-job">
+          <div className="text-ink-muted">{t('Job')}</div>
+          <div className="text-sm text-ink">
+            {job.role_record
+              ? <RecordLink table={job.role_record.table} rowId={job.role_record.id} name={job.role_record.name} onNavigate={onNavigate} />
+              : <span>{job.role}</span>}
+            {job.site && <>{' · '}<RecordLink table={job.site.table} rowId={job.site.id} name={job.site.name} onNavigate={onNavigate} /></>}
+          </div>
+        </div>
+      )}
+      {shownRoles.length > 0 && (
+        <div data-testid="account-roles">
+          <div className="text-ink-muted">{t('Roles')}</div>
+          <ul className="text-sm text-ink">
+            {shownRoles.map((role) => (
+              <li key={role} className="truncate">
+                <RecordLink table="Role" rowId={role} name={role} canOpen={canOpenRole} onNavigate={onNavigate} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

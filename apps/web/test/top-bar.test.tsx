@@ -347,6 +347,27 @@ test("for someone who may not open Person records, the name in the Account menu 
   expect(within(identity).queryByRole('link')).toBeNull()
 })
 
+// #1473: the Account menu lists every role the person holds, so nothing the sidebar's one line leaves
+// out is lost; each is a link to its Role record for someone who may open Role, plain text otherwise.
+test("the Account menu lists the person's roles, each a link to its Role record for someone who may open it", async ({ admin }) => {
+  await renderApp('/featherbase/admin', admin)
+  const roles = await within(await openAccountMenu()).findByTestId('account-roles')
+  await waitFor(() => expect(within(roles).getByRole('link', { name: 'System Manager' })).toHaveAttribute('href', rowHref('Role', 'System Manager')))
+})
+
+test("the line under the name leaves out the roles everyone holds; the Account menu still lists them, as plain text for someone who may not open Role", async ({ admin, createUser }) => {
+  for (const role of ['Menu Agent', 'Menu Everyone']) await admin.post('/api/save_row', { table: 'Role', row: { row_id: role } })
+  await admin.post('/api/save_row', { table: 'System Settings', row: { everyone_roles: 'Menu Everyone' } })
+  const agent = await createUser({ email: 'menu.agent@example.com', roles: ['Menu Everyone', 'Menu Agent'] })
+  await installDashApp(admin)
+  onAddressThatOpens('dash')
+  await renderApp(ACCOUNT_SIGN_IN_METHODS_PATH, agent)
+  await waitFor(() => expect(screen.getByTestId('session-user-role')).toHaveTextContent(/^Menu Agent$/))
+  const roles = await within(await openAccountMenu()).findByTestId('account-roles')
+  expect([...roles.querySelectorAll('li')].map((li) => li.textContent)).toEqual(expect.arrayContaining(['Menu Agent', 'Menu Everyone']))
+  expect(within(roles).queryByRole('link')).toBeNull()
+})
+
 // ---- 6. no loose Sign-In Methods or Log Out --------------------------------------
 
 test.for([

@@ -38,7 +38,8 @@ reads.describe = ({ payload }) => payload.persons.map((person) => globalThis.__a
   await admin.post('/api/install_app', { name: 'barproof' })
 }
 
-type Facts = { job: string | null; everyone_roles: string[] }
+type Ref = { table: string; id: string; name: string }
+type Facts = { job: { role: string; role_record?: Ref; site?: Ref } | null; everyone_roles: string[] }
 
 test('with no app describing people there is no job, and the roles everyone holds are listed', async ({ admin, createUser }) => {
   await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Al Reader' } })
@@ -58,14 +59,18 @@ test("the top job and its store, as the person reads them; the business role's t
     { job: 'SM', site: { table: 'barproof.note', id: store.row_id, name: 'the app says' }, business_role: { table: 'barproof.note', id: role.row_id, name: 'the app says' } },
     { job: 'Cashier', site: { table: 'barproof.note', id: store.row_id, name: 'XYZ' } },
   ] } }
-  expect(await ravi.get<Facts>('/api/whoami/account')).toEqual({ job: 'Store Manager · XYZ', everyone_roles: [] })
+  expect(await ravi.get<Facts>('/api/whoami/account')).toEqual({ job: {
+    role: 'Store Manager',
+    role_record: { table: 'barproof.note', id: role.row_id, name: 'Store Manager' },
+    site: { table: 'barproof.note', id: store.row_id, name: 'XYZ' },
+  }, everyone_roles: [] })
 })
 
 test("a store the person may not read is left out; the job's own words stay", async ({ admin, createUser }) => {
   await installDescriber(admin)
   const mia = await createUser({ email: 'mia.1473@example.test' })
   globalThis.__accountStanding = { [mia.user!]: { person: mia.user, status: 'current', jobs: [{ job: 'Team Leader', site: { table: 'barproof.note', id: 'N-1', name: 'Lakeside' } }] } }
-  expect((await mia.get<Facts>('/api/whoami/account')).job).toBe('Team Leader')
+  expect((await mia.get<Facts>('/api/whoami/account')).job).toEqual({ role: 'Team Leader' })
 })
 
 test('someone who has left, or who holds no job today, has no job line', async ({ admin, createUser }) => {
