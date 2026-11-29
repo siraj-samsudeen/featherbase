@@ -2,7 +2,7 @@
 // person reads, and the tester is led to the check of why. Both are the tester's own questions about the person
 // they view, so they run as the tester (viewAsRoute), never as the person. The counts are Check access's own
 // (countRowsRead, countAllRows) and share its one length of time. Counts and reasons only: no row leaves here.
-import { checkAccess, counterWithin, countAllRows, countRowsRead, type AccessCheck } from './access-check'
+import { checkAccess, counterWithin, countAllRows, countRowsRead, sideBySide, type AccessCheck } from './access-check'
 import type { SessionUser } from './auth'
 import { AppError } from './errors'
 import { getMeta } from './meta'
@@ -35,11 +35,15 @@ export async function viewAsRows(tester: SessionUser, table: string): Promise<Vi
   if (meta.kind !== 'table' || meta.data_source) return NOTHING
   const count = counterWithin()
   const why = await isPrivileged(tester.row_id)
-  const [reads, total, own] = await Promise.all([
-    countRowsRead(meta, viewing.as.person, count).catch(unless),
-    countAllRows(meta, count),
-    why ? null : countRowsRead(meta, tester.row_id, count).catch(unless),
-  ])
+  const counts = sideBySide()
+  const asked = [
+    counts.start(countRowsRead(meta, viewing.as.person, count).catch(unless)),
+    counts.start(countAllRows(meta, count)),
+    counts.start(why ? Promise.resolve(null) : countRowsRead(meta, tester.row_id, count).catch(unless)),
+  ] as const
+  // every count has ended before the answer, or a failure, is given
+  await counts.settled()
+  const [reads, total, own] = await Promise.all(asked)
   // the person may not read the Table at all: the list says so itself
   if (reads === null) return { ...NOTHING, why }
   return { reads, total: total !== null && (why || own === total) ? total : null, why }

@@ -83,11 +83,21 @@ export function counterWithin(ms = CHECK_BUDGET_MS): Counter {
   }
 }
 
-/** A count asked for now and read later: one never read (the check stopped before it) fails without a sound. */
-function started<T>(asked: Promise<T>): Promise<T> {
-  asked.catch(() => {})
-  return asked
+/** Work asked for side by side, each piece read when the answer needs it. One never read (the check stopped before
+ *  it) fails without a sound, and `settled` waits for every piece to end: an answer, or a failure, leaves nothing
+ *  running behind it. */
+export function sideBySide() {
+  const asked: Promise<unknown>[] = []
+  return {
+    start<T>(work: Promise<T>): Promise<T> {
+      work.catch(() => {})
+      asked.push(work)
+      return work
+    },
+    settled: async (): Promise<void> => { await Promise.allSettled(asked) },
+  }
 }
+type SideBySide = ReturnType<typeof sideBySide>
 
 /** Every row of a Table a list would count: retired rows apart. */
 export async function countAllRows(meta: TableMeta, count: Counter): Promise<number | null> {
@@ -206,6 +216,11 @@ async function sharedBeyond(meta: TableMeta, person: string, listedWhere: Frag |
  * holds the viewer's session.
  */
 export async function checkAccess(personId: unknown, tableName: unknown, viewer: string, viewAs: (person: string) => Promise<boolean>): Promise<AccessCheck> {
+  const counts = sideBySide()
+  try { return await checkWith(counts, personId, tableName, viewer, viewAs) } finally { await counts.settled() }
+}
+
+async function checkWith({ start: started }: SideBySide, personId: unknown, tableName: unknown, viewer: string, viewAs: (person: string) => Promise<boolean>): Promise<AccessCheck> {
   if (typeof tableName !== 'string' || !tableName) throw new AppError('ValidationError', 'Choose a Table', { table: 'Choose a Table' })
   const person = await personOf(personId)
   const count = counterWithin()
@@ -360,6 +375,11 @@ export interface AccessPreview {
  * `rule` (the rule as chosen on the page, saved or not). Each is counted through scopedWhere with the rule tried.
  */
 export async function previewAccess(tableName: string, input: { row_rule?: unknown }, viewer: string): Promise<AccessPreview> {
+  const counts = sideBySide()
+  try { return await previewWith(counts, tableName, input, viewer) } finally { await counts.settled() }
+}
+
+async function previewWith({ start: started }: SideBySide, tableName: string, input: { row_rule?: unknown }, viewer: string): Promise<AccessPreview> {
   const meta = await getMeta(tableName)
   const none: AccessPreview = { problem: null, total: null, people: [], more: false }
   if (meta.kind !== 'table' || meta.data_source) return none
@@ -399,9 +419,9 @@ export async function previewAccess(tableName: string, input: { row_rule?: unkno
     reaching.push(id)
   }
   const details = await peopleDetails(reaching, viewer)
-  const people = await Promise.all(reaching.map(async (id) => ({
+  const people = await Promise.all(reaching.map((id) => started((async () => ({
     id, name: (await personOf(id)).name, detail: details.get(id) ?? null, through: (await readerRoles(id, meta.name)).map((r) => r.role),
     rows: await withRuleTried(meta.name, rule, () => countRowsRead(meta, id, count)),
-  })))
+  }))())))
   return { problem: null, total: await totalAsked, people, more }
 }
