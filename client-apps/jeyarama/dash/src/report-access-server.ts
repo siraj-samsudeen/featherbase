@@ -242,6 +242,17 @@ export type Who = {
   held?: { job: string; site?: { id: string; name: string } }[]
 }
 
+/** Job Assignment's jobs from the bottom up, as its `job` choices list them (an app cannot read a column's choices,
+ *  so the order is kept here): a person's highest job comes first wherever their jobs are listed. Head office staff
+ *  ranks with Staff; a job not listed comes after every listed one. */
+export const JOB_SENIORITY = ['Staff', 'Team Leader', 'Department Manager', 'Floor Manager', 'Store Manager', 'Cluster Manager',
+  'Chief Operating Officer', 'Director', 'Managing Director']
+const RANKED_AS: Record<string, string> = { 'Head office staff': 'Staff' }
+const rankOf = (job: string) => JOB_SENIORITY.indexOf(RANKED_AS[job] ?? job)
+/** Highest job first, then by the line's words, so the order is the same on every load. */
+export const bySeniority = (a: { job: string; line: string }, b: { job: string; line: string }) =>
+  rankOf(b.job) - rankOf(a.job) || a.line.localeCompare(b.line)
+
 export async function whoIs(base: Documents, persons: string[], on: string, opts: { sites?: boolean } = {}): Promise<Map<string, Who>> {
   const wanted = [...new Set(persons.filter(Boolean))]
   const found = new Map<string, Who>(wanted.map(person => [person, opts.sites ? { code: null, jobs: [], staff: 'none', held: [] } : { code: null, jobs: [], staff: 'none' }]))
@@ -267,7 +278,7 @@ export async function whoIs(base: Documents, persons: string[], on: string, opts
         const site = sites.get(exact(row.site))
         held.set(line(row), site ? { job: exact(row.job), site: { id: exact(row.site), name: site } } : { job: exact(row.job) })
       }
-      const lines = [...held.keys()].sort()
+      const lines = [...held.keys()].map(l => ({ line: l, job: held.get(l)!.job })).sort(bySeniority).map(x => x.line)
       found.set(person, { code: nullable(mine[0].employee_code), jobs: lines, staff: 'current', ...(opts.sites ? { held: lines.map(l => held.get(l)!) } : {}) })
     } else if (left && !handGiven.has(person)) found.set(person, { code: nullable(left.employee_code), jobs: [], staff: 'left', ...(opts.sites ? { held: [] } : {}) })
   }

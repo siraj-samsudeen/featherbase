@@ -84,8 +84,10 @@ type Revertable = { migrations: { id: string }[]; tables?: { name: string; decid
  *  role's two columns back on its list, and no setup runs or access decisions. It comes off before all the others. */
 export const RUN_TABLES = ['dash.setup_run', 'dash.access_decision']
 export function revertRolesInFeatherbase(manifest: Revertable) {
-  // #1469's 0.13.51 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off first.
+  // #1469's 0.13.52 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off first.
   revertActAs(manifest as never)
+  // 0.13.51 (a person's jobs listed highest first) changes no Table and comes off next.
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'jobs_highest_first', fromVersion: '0.13.50', operations: [] })
   // #1458's 0.13.50 (the top jobs and regional readers reach their own region) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'top_jobs_own_region', fromVersion: '0.13.49', operations: [] })
   // #1385's 0.13.49 (the sidebar's rows declared for the shared sidebar) changes no Table and comes off next.
@@ -235,9 +237,9 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
 
 /** #1469's role, which the latest step brings: Act As Tester, with View As Tester's one grant. */
 export const ACT_AS_TESTER = 'Act As Tester'
-/** #1469's 0.13.51 taken out of a manifest: no Act As Tester, nor its grant, nor the actions open to acting. */
+/** #1469's 0.13.52 taken out of a manifest: no Act As Tester, nor its grant, nor the actions open to acting. */
 export function revertActAs(manifest: { roles: string[]; permissions: { role: string }[]; migrations: { id: string }[]; viewAs?: { actRole?: string }; actAsActions?: string[] }) {
-  expect(manifest.migrations.pop()).toMatchObject({ id: 'act_as', fromVersion: '0.13.50', operations: [] })
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'act_as', fromVersion: '0.13.51', operations: [] })
   manifest.roles = manifest.roles.filter(role => role !== ACT_AS_TESTER)
   manifest.permissions = manifest.permissions.filter(p => p.role !== ACT_AS_TESTER)
   delete manifest.viewAs?.actRole
@@ -248,6 +250,8 @@ export function revertActAs(manifest: { roles: string[]; permissions: { role: st
 export const VIEW_AS_TESTER = 'View As Tester'
 export const withoutViewAsTester = <T extends Grant | { create?: string }>(list: T[]) =>
   list.filter(entry => ('create' in entry ? entry.create : ((entry as Grant).grant ?? (entry as Grant).withdraw)?.role) !== VIEW_AS_TESTER)
+    // #1469's Act As Tester comes with a later step too.
+    .filter(entry => ('create' in entry ? entry.create : ((entry as Grant).grant ?? (entry as Grant).withdraw)?.role) !== 'Act As Tester')
 
 /**
  * #1222's 0.13.22 taken out of a manifest: no View As Tester, nor its grant, nor View as. Its read

@@ -3682,9 +3682,15 @@
       "operations": []
     },
     {
-      "id": "act_as",
+      "id": "jobs_highest_first",
       "fromVersion": "0.13.50",
       "toVersion": "0.13.51",
+      "operations": []
+    },
+    {
+      "id": "act_as",
+      "fromVersion": "0.13.51",
+      "toVersion": "0.13.52",
       "operations": []
     }
   ],
