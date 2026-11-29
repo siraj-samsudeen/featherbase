@@ -31,6 +31,7 @@ test('what points at the two Tables goes with them, as when a Table is deleted',
   for (const name of TABLES) await admin.post('/api/table_def', { name, columns: [{ column_name: 'title', column_type: 'Data' }] })
   await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Dwf Reader' } })
   await grantRole(admin, { table: 'Web Form', role: 'Dwf Reader', can_read: true })
+  await grantRole(admin, { table: 'Person', role: 'Dwf Reader', can_read: true })
   // Two home pages with a Website card: one holds only the two Tables, the other also a link someone added.
   await sql`insert into home_page (row_id, label) values ('dwf-plain', 'Plain'), ('dwf-added', 'Added')`
   await homeLink('dwf-plain', 1, 'Card Break', 'Website', null)
@@ -53,5 +54,5 @@ test('what points at the two Tables goes with them, as when a Table is deleted',
   expect(await sql`select label from home_page_link where parent = 'dwf-added' order by position`).toEqual([{ label: 'Website' }, { label: 'Person' }])
   expect(await sql`select 1 from permission where ref_table in ${sql(TABLES)}`).toHaveLength(0)
   // A grant on another Table is untouched.
-  expect((await sql`select 1 from permission where ref_table = 'Person'`).length).toBeGreaterThan(0)
+  expect((await sql`select 1 from permission where ref_table = 'Person' and role = 'Dwf Reader'`).length).toBeGreaterThan(0)
 })
