@@ -298,7 +298,7 @@ export function AdminShell({ fillHeight, account = false }: { fillHeight: boolea
           {/* #772: each data source and the databases it reads; System Managers only. */}
           {canManage && <DataSourcesSidebar />}
           {/* #1466: the screens about who reads what, a System Manager's: every Table's access, then the lists of
-              the people, the roles and the Access Log. */}
+              the people and the roles, the check of one person's access, and the Access Log. */}
           <SidebarGroup
             heading="Access"
             tone="violet"
@@ -307,6 +307,7 @@ export function AdminShell({ fillHeight, account = false }: { fillHeight: boolea
               { to: '/featherbase/admin/access/tables', label: 'Tables', icon: ShieldLock, testid: 'access-tables-link' },
               { to: '/featherbase/admin/table/$table', params: { table: 'person' }, label: 'People', icon: UserRound, testid: 'access-people-link' },
               { to: '/featherbase/admin/table/$table', params: { table: 'role' }, label: 'Roles', icon: Lock, testid: 'access-roles-link' },
+              { to: '/featherbase/admin/access/check', label: 'Check access', icon: UserRoundSearch, testid: 'access-check-link' },
               { to: '/featherbase/admin/table/$table', params: { table: 'access-log' }, label: 'Access Log', icon: History, testid: 'access-log-link' },
             ] : []}
           />

@@ -55,6 +55,7 @@ import { InstanceHealth } from './pages/InstanceHealth'
 import { Apps } from './pages/Apps'
 import { TableAccessPage } from './pages/TableAccess'
 import { AccessTablesPage } from './pages/AccessTables'
+import { AccessCheckPage } from './pages/AccessCheck'
 import { GlossaryPage } from './pages/Glossary'
 import { FirstRunSetup, WelcomeSetup } from './pages/FirstRunSetup'
 import { KanbanView } from './components/KanbanView'
@@ -1084,6 +1085,27 @@ const accessTablesRoute = createRoute({
   ),
 })
 
+// #1466: "Check access": how one person comes to read one Table's rows, step by step. The address carries both,
+// so a check can be linked to. Only a System Manager opens it.
+const accessCheckRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'access/check',
+  validateSearch: (search: Record<string, unknown>): { person?: string; table?: string } => ({
+    ...(typeof search.person === 'string' && search.person ? { person: search.person } : {}),
+    ...(typeof search.table === 'string' && search.table ? { table: search.table } : {}),
+  }),
+  component: function AccessCheckRoute() {
+    const { person, table } = accessCheckRoute.useSearch()
+    const navigate = accessCheckRoute.useNavigate()
+    return (
+      <ManageOnly>
+        <AccessCheckPage person={person} table={table}
+          onChoose={(next) => void navigate({ search: (before) => ({ ...before, ...next }), replace: true })} />
+      </ManageOnly>
+    )
+  },
+})
+
 // #1466: one Table's access on one page: its grants, its row rule and the further limits on its rows (static
 // first segment). It took the place of the permission grid (SET-003).
 const accessRoute = createRoute({
@@ -1235,5 +1257,5 @@ export const routeTree = rootRoute.addChildren([
   portalDocRoute,
   accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, accessExplanationRoute]),
   printRoute,
-  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, accessTablesRoute, accessRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
+  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, accessTablesRoute, accessCheckRoute, accessRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
 ])

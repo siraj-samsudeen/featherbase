@@ -16,6 +16,10 @@ export const opensFrom = (data: { viewer_opens?: string[]; viewer_opens_rows?: {
   rows: new Set((data.viewer_opens_rows ?? []).map((r) => `${r.table}\u0000${r.row_id}`)),
 })
 
+/** #1466: the person the page is about, when the viewer may check their access (a System Manager): each Table then
+ *  leads to the check of that person on that Table. */
+export const CheckContext = createContext<string | null>(null)
+
 /** One record, as the shared RecordLink (#1227): a link when the viewer may
  *  open it, else the same words as plain text. Without `id` it is a Table,
  *  linked to its list. */
@@ -176,13 +180,20 @@ function Through({ t }: { t: Reached }) {
  *  one line ("Every account can read 8 tables — Show"), spec item 7. */
 export function ReachTable({ tables, through }: { tables: Reached[]; through: boolean }) {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
-  const cols = through ? 4 : 3
+  const checked = useContext(CheckContext)
+  const cols = (through ? 4 : 3) + (checked ? 1 : 0)
   const row = (t: Reached) => (
     <tr key={t.table} className="border-t border-border" data-testid="access-table-row">
       <td className="py-1.5 pr-3"><Rec table={t.table} name={t.label} /></td>
       <td className="py-1.5 pr-3"><Can on={t.read} own={t.readOwn} /></td>
       <td className="py-1.5 pr-3"><Can on={t.change} own={t.changeOwn} /></td>
       {through && <td className="py-1.5 text-ink-muted"><Through t={t} /></td>}
+      {checked && (
+        <td className="py-1.5 pl-3 text-right">
+          <a href={`/featherbase/admin/access/check?${new URLSearchParams({ person: checked, table: t.table }).toString()}`} className="font-medium text-action hover:underline"
+            aria-label={`Check their access to ${t.label}`} data-testid="access-check-link">Check</a>
+        </td>
+      )}
     </tr>
   )
   return (
@@ -193,6 +204,7 @@ export function ReachTable({ tables, through }: { tables: Reached[]; through: bo
           <th className="w-28 pb-2 pr-3 font-medium">Read</th>
           <th className="w-32 pb-2 pr-3 font-medium">Change</th>
           {through && <th className="pb-2 font-medium">Through</th>}
+          {checked && <th className="pb-2 font-medium"><span className="sr-only">Check</span></th>}
         </tr>
       </thead>
       {byArea(tables).map(([area, ts]) => {

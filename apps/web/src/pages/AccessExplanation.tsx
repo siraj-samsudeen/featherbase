@@ -4,8 +4,9 @@ import { ApiError, api, getSessionUser, getSignedInUser } from '../lib/api'
 import { viewedPerson } from '../lib/viewing-as'
 import { ShownName } from '../lib/people'
 import { Card, EmptyState, Notice, ShieldLock, buttonClasses, fmtDate, fmtInstantIST } from '@featherbase/shop-floor'
-import { AreasLayout, LayoutToggle, RolesLayout, SummaryLayout, reachedTables, useAccessLayout, withImplicitRoles, Actor, OpensContext, Rec, opensFrom, type RoleRow, type TableReach } from './AccessLayouts'
+import { AreasLayout, LayoutToggle, RolesLayout, SummaryLayout, reachedTables, useAccessLayout, withImplicitRoles, Actor, CheckContext, OpensContext, Rec, opensFrom, type RoleRow, type TableReach } from './AccessLayouts'
 import { usePageTitle } from '../lib/page-title'
+import { useIsSystemManager } from '../lib/session'
 
 // #628: "What can this person see, and why". The platform's own reasons, from
 // GET /api/access_explanation/:person: roles, the Tables they reach, the Data
@@ -80,6 +81,8 @@ export function AccessExplanation({ person: asked }: { person: string }) {
   const they = self ? 'you' : 'they'
   const them = self ? 'you' : 'them'
   const [layout, setLayout] = useAccessLayout()
+  // #1466: a System Manager is led from each Table to the check of this person on it
+  const manages = useIsSystemManager()
   const { data, error } = useQuery({
     queryKey: ['access-explanation', person],
     queryFn: () => api.get<Explanation>(`/api/access_explanation/${encodeURIComponent(person)}`),
@@ -122,6 +125,7 @@ export function AccessExplanation({ person: asked }: { person: string }) {
       {error && !refused && !missing && <Notice tone="negative">{(error as Error).message}</Notice>}
       {data && (
         <OpensContext.Provider value={opensFrom(data)}>
+        <CheckContext.Provider value={manages ? person : null}>
           {data.roles.every((r) => r.app || r.everyone) && (
             <p className="text-sm text-ink-muted" data-testid="access-roles-empty">No roles of {self ? 'your' : 'their'} own: only what every account can see{data.roles.length ? ', and the roles below' : ''}.</p>
           )}
@@ -171,6 +175,7 @@ export function AccessExplanation({ person: asked }: { person: string }) {
               ))}
             </ul>
           </Section>}
+        </CheckContext.Provider>
         </OpensContext.Provider>
       )}
     </div>

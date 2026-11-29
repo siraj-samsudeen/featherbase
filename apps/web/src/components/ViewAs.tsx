@@ -89,6 +89,9 @@ async function changeView(path: string, body: unknown, onError: (message: string
   }
 }
 
+/** Start viewing as a person from a page that names them (#1466: Check access). The page reloads as them. */
+export const startViewingAs = (person: ViewAsPerson, onError: (message: string) => void) => changeView('/api/view_as/start', { person: person.person }, onError, person)
+
 /** One person: their record (a link when the tester may open it, #1227) and the button that views as them. */
 function PersonRow({ person, onPick }: { person: ViewAsPerson; onPick: (person: ViewAsPerson) => void }) {
   return (

@@ -10,6 +10,7 @@ import { ensureHomePageForTable } from './home-pages'
 import { rowRuleReport, setRowRule } from './row-rule'
 import { saveTableAccess, tableAccess } from './table-access'
 import { accessTablesReport } from './access-tables'
+import { checkAccess, previewAccess } from './access-check'
 import { logAccess } from './audit'
 import { who, type Env } from './route-context'
 
@@ -73,6 +74,27 @@ tableDefRoutes.put('/api/table_def/:name/access', async (c) => {
 tableDefRoutes.get('/api/access/tables', async (c) => {
   await assertSystemManager(who(c))
   return c.json({ data: await accessTablesReport() })
+})
+
+// #1466: "Check access": how one person comes to read one Table's rows, step by step, as counts and reasons. The
+// counts are a System Manager's to see (they say how many rows a Table holds); no row is in the answer.
+tableDefRoutes.get('/api/access/check', async (c) => {
+  await assertSystemManager(who(c))
+  const { mayViewAsPerson } = await import('./view-as')
+  const table = c.req.query('table')
+  return c.json(await checkAccess(c.req.query('person'), table ? await resolveTableName(table) : table, (person) => mayViewAsPerson(c.get('user'), person)))
+})
+
+// #1466: section 4 of a Table's Access page: what a few of the people who reach it would read with the rule as
+// chosen on the page (`row_rule`, as JSON; absent for the rule as saved). A read: nothing is stored.
+tableDefRoutes.get('/api/table_def/:name/access/preview', async (c) => {
+  await assertSystemManager(who(c))
+  const sent = c.req.query('row_rule')
+  let input: { row_rule?: unknown } = {}
+  if (sent !== undefined) {
+    try { input = { row_rule: JSON.parse(sent) as unknown } } catch { throw new AppError('ValidationError', 'row_rule must be JSON') }
+  }
+  return c.json(await previewAccess(await resolveTableName(c.req.param('name')), input))
 })
 
 tableDefRoutes.get('/api/row_rules', async (c) => {

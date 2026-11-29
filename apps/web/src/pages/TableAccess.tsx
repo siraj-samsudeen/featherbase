@@ -1,19 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { policyNarrowing, rowRuleSentence, type RowRule, type RowRuleDraft } from 'shared'
 import {
-  Button, Card, ChoiceCards, Notice, PageHeader, PickMany, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
-  labelClasses,
+  Button, Card, ChoiceCards, DataList, Notice, PageHeader, PickMany, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
+  buttonClasses, labelClasses, type DataColumn,
 } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
-import { AdminRecordLink, AppLink, ListLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
+import { AdminRecordLink, AppLink, ListLink, Listed, RoleLink, TableLink, checkAccessHref } from '../components/AdminRecordLink'
 import { ModuleCrumb } from '../components/ModuleCrumb'
 import { LeaveQuestion, UnsavedBar, useLeaveGuard } from '../components/UnsavedChanges'
 
 // #1466 (screen A2 of docs/design/access-screens): one Table's access on one page, top to bottom in the order the
 // server checks it. 1: its grants (who reaches it), as the permission grid had them. 2: its row rule (which rows
 // they read), chosen from the closed set and said back as a sentence before saving. 3: what else narrows its
-// rows, shown here and edited where it lives. System Managers only: the server refuses both reads to anyone else.
+// rows, shown here and edited where it lives. 4: what the rule as chosen gives a few of the people who reach the
+// Table, counted before saving. System Managers only: the server refuses both reads to anyone else.
 // The page reads the Table's definition and settings, never its rows, so it opens for a Table whose access policy
 // keeps the System Manager from the rows. Save is one request, saved whole or not at all; leaving with something
 // unsaved asks first, as the record form does.
@@ -111,6 +113,64 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
       <span className={labelClasses('mb-0')}>{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
+  )
+}
+
+/** What the rule as chosen would give a few of the people who reach the Table (apps/server/src/access-check.ts). */
+interface Preview {
+  problem: string | null
+  total: number | null
+  people: { id: string; name: string; through: string[]; rows: number | null }[]
+  more: boolean
+}
+
+/** Section 4: for a few of the people who reach the Table, the rows each would read with the rule as it is chosen
+ *  on the page, saved or not. The server counts each through the code that reads their lists. */
+function WhatThisGives({ table, rule, sent }: { table: string; rule: RowRuleDraft | null; sent: boolean }) {
+  const search = sent ? `?row_rule=${encodeURIComponent(JSON.stringify(rule))}` : ''
+  const preview = useQuery({
+    queryKey: ['access-preview', table, search],
+    queryFn: () => api.get<Preview>(`/api/table_def/${encodeURIComponent(table)}/access/preview${search}`),
+    // the last answer stays while the next choice is counted
+    placeholderData: keepPreviousData,
+  })
+  const data = preview.data
+  const total = data?.total ?? null
+  const columns: DataColumn<Preview['people'][number]>[] = [
+    { key: 'person', header: 'Person', phone: 'title', cell: (person) => <AdminRecordLink table="Person" rowId={person.id} name={person.name} /> },
+    { key: 'through', header: 'Reaches it through', phone: 'meta', cell: (person) => <Listed items={person.through.map((role) => <RoleLink key={role} role={role} />)} /> },
+    { key: 'rows', header: 'Rows they read', align: 'end', phone: 'value', cell: (person) => (person.rows === null ? 'not counted' : fmtCount(person.rows)) },
+    {
+      key: 'of', header: total === null ? 'of its rows' : `of ${fmtCount(total)}`, phone: 'value',
+      cell: (person) => <span className="text-ink-muted">{person.rows === null ? '' : person.rows === 0 ? 'none yet' : person.rows === total ? 'every row' : ''}</span>,
+    },
+    {
+      key: 'check', header: <span className="sr-only">Check</span>, align: 'end', phone: 'hidden',
+      cell: (person) => (
+        <Link to="/featherbase/admin/access/check" search={{ person: person.id, table }} className="font-medium text-action underline-offset-2 hover:underline"
+          aria-label={`Check ${person.name}`} data-testid="preview-check">Check</Link>
+      ),
+    },
+  ]
+  return (
+    <Section number={4} title="What this gives, today" note="counted with the rule above, before you save" testid="access-gives">
+      {data?.problem
+        ? <p className="text-sm text-ink-muted" data-testid="gives-problem">Not counted: the rule above is not one this Table can take yet.</p>
+        : (
+          <>
+            <DataList caption="What this gives, today" rows={data?.people ?? []} columns={columns} rowKey={(person) => person.id} rowTestId={(person) => `gives-${person.id}`}
+              state={preview.isPending ? 'loading' : preview.isError ? 'error' : 'ready'} error={preview.error instanceof ApiError ? preview.error.message : undefined}
+              onRetry={() => void preview.refetch()}
+              empty={{ title: 'No one to count for', body: 'No one but System Managers reaches this Table yet. Give a role a read grant in section 1, and save.' }} />
+            {data && data.people.length > 0 && (
+              <p className="text-[13px] text-ink-muted" data-testid="gives-note">
+                {data.more ? `The first ${data.people.length} people who reach this Table.` : 'Everyone who reaches this Table through a role.'} System Managers read every row and are not listed.
+                {' '}Grants are counted as saved.
+              </p>
+            )}
+          </>
+        )}
+    </Section>
   )
 }
 
@@ -255,6 +315,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
         breadcrumb={<>{info.app ? <AppLink {...info.app} /> : <ModuleCrumb meta={{ name: info.table, module: info.module }} className="hover:text-ink" />} / <TableLink table={info.table} label={info.label} canOpen={info.can_open} /> / Access</>}
         title={`Access to ${info.label}`}
         actions={<>
+          <Link to="/featherbase/admin/access/check" search={{ table: info.table }} className={buttonClasses()} data-testid="check-a-person">Check a person</Link>
           {savedAt > 0 && !dirty && <span className="text-sm text-positive" data-testid="perm-saved">Saved</span>}
           <Button variant="primary" data-testid="perm-save" disabled={saving || !dirty} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
         </>}
@@ -422,6 +483,9 @@ export function TableAccessPage({ address, problem }: { address: string; problem
           )}
         </p>
       </Section>
+      {info.kinds.length > 0 && info.kind === 'table' && !info.connected && (
+        <WhatThisGives table={info.table} sent={ruleDirty} rule={returning ? info.app_rule : draft.kind ? ruleOf(draft, draft.kind) : null} />
+      )}
       {dirty && <UnsavedBar onSave={() => void save()} saving={saving} disabled={saving} />}
       <LeaveQuestion guard={leaveGuard} body="Your changes to this Table’s access haven’t been saved." />
     </div>

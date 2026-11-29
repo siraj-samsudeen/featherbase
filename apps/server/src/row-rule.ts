@@ -30,8 +30,18 @@ export async function rowRuleOf(meta: TableMeta): Promise<RowRule | null> {
   return declaredRule(meta)
 }
 
+// #1466: a rule being chosen on a Table's Access page, tried before it is saved. While `work` runs, the Table is read
+// by `rule` instead of its own, through every path that reads it, so "what this gives" is counted by the code that
+// will enforce the rule once saved. Only the System Manager's preview enters here; nothing is stored.
+const trying = new AsyncLocalStorage<{ table: string; rule: RowRule | null }>()
+export function withRuleTried<T>(table: string, rule: RowRule | null, work: () => Promise<T>): Promise<T> {
+  return trying.run({ table, rule }, work)
+}
+
 /** A Table's own rule (not a view's or a Sub-table's): the instance's, else its loaded app's. */
 export async function declaredRule(table: { name: string; owner_app?: string | null; row_rule?: unknown }): Promise<RowRule | null> {
+  const tried = trying.getStore()
+  if (tried?.table === table.name) return tried.rule
   if (table.row_rule != null) {
     const stored = rowRuleSchema.safeParse(table.row_rule)
     // a stored rule this version cannot read closes the Table, rather than opening it

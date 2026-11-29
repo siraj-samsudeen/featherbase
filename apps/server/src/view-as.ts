@@ -76,6 +76,11 @@ async function unviewable(tester: string, person: string): Promise<string | null
   return null
 }
 
+/** Whether `user` may view as `person` now: a View As Tester, and a person who can be viewed. */
+export async function mayViewAsPerson(user: SessionUser, person: string): Promise<boolean> {
+  return (await mayViewAs(user)) && (await unviewable(user.row_id, person)) === null
+}
+
 async function nameOf(person: string): Promise<string> {
   const [row] = await sql`select coalesce(nullif(trim(full_name), ''), '@' || nullif(username, ''), 'Unnamed person') as name from person where row_id = ${person}`
   return String(row?.name ?? 'Unnamed person')

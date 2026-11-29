@@ -81,6 +81,7 @@ export const ADMIN_PAGES: readonly { slug: string; title: string; manage?: true;
   { slug: 'setup/person', title: 'Set up administrators', administrator: true, unrecorded: true },
   // #1466: every Table's access on one list.
   { slug: 'access/tables', title: 'Access to Tables', manage: true, unrecorded: true },
+  { slug: 'access/check', title: 'Check Access', manage: true, unrecorded: true },
 ]
 
 // Keep the recent-actions catalogue's existing membership unchanged.
