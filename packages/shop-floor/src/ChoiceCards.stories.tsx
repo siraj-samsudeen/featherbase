@@ -34,16 +34,17 @@ export const NothingChosen: Story = {
   play: async ({ canvasElement }) => {
     const group = within(within(canvasElement).getByRole('group', { name: 'Which rows they read' }))
     for (const card of group.getAllByRole('button')) await expect(card).toHaveAttribute('aria-pressed', 'false')
-    await userEvent.click(group.getByRole('button', { name: /Their own/ }))
-    await expect(group.getByRole('button', { name: /Their own/ })).toHaveAttribute('aria-pressed', 'true')
-    await expect(group.getByRole('button', { name: /Every row/ })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(group.getByRole('button', { name: 'Their own' }))
+    await expect(group.getByRole('button', { name: 'Their own' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(group.getByRole('button', { name: 'Their own' })).toHaveAccessibleDescription('Created by or named in')
+    await expect(group.getByRole('button', { name: 'Every row' })).toHaveAttribute('aria-pressed', 'false')
   },
 }
 
 export const OneChosen: Story = {
   render: () => <Reaches initial="places" />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button', { name: /Their places/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(within(canvasElement).getByRole('button', { name: 'Their places' })).toHaveAttribute('aria-pressed', 'true')
   },
 }
 
@@ -52,7 +53,7 @@ export const ShownNotOffered: Story = {
   render: () => <Reaches initial="own" disabled />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('button', { name: /Their own/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.getByRole('button', { name: 'Their own' })).toHaveAttribute('aria-pressed', 'true')
     for (const card of canvas.getAllByRole('button')) await expect(card).toBeDisabled()
   },
 }
