@@ -8,6 +8,9 @@ export interface ChangeData {
   import_revert?: string
   resolution?: { field: string; decision: 'keep' | 'source'; incoming: unknown }
   agent?: { token_id: string; token_label: string }
+  /** #1469: made by a tester acting as the person; an Undo of such a session. */
+  acting?: { tester: string; person: string; session: string }
+  undo?: { session: string; by: string; restored: boolean }
 }
 
 // #421, #825: a changed value reads the way the rest of the Admin shows it (a

@@ -337,12 +337,13 @@ async function activitySnapshot(db: Db, table: string, rowId: string): Promise<{
 }
 
 /** Removes every platform record naming a row: its comments, history, files,
- *  shares, tags and the rest (ROW_ID_HOLDERS), all but the Access Log. */
+ *  shares, tags and the rest (ROW_ID_HOLDERS), all but the Access Log and, like it,
+ *  the record of what a tester changed while acting as someone (#1469). */
 async function forgetRow(db: Db, table: string, rowId: string, files: string[]) {
   const attached = await db`select file_url from ${db(`${PLATFORM_SCHEMA}.file`)} where ref_table = ${table} and ref_name = ${rowId}`
   files.push(...attached.map((f) => String(f.file_url)))
   for (const { relation, tableColumn, nameColumn } of ROW_ID_HOLDERS) {
-    if (relation === 'access_log') continue
+    if (relation === 'access_log' || relation === 'act_as_change') continue
     await db`delete from ${db(`${PLATFORM_SCHEMA}.${relation}`)} where ${db(tableColumn)} = ${table} and ${db(nameColumn)} = ${rowId}`
   }
 }

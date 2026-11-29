@@ -1,5 +1,6 @@
 // View as (#1222) by real reads and writes on the platform: a View As Tester sees Dash as another
-// person does; anything they change is their own, never the person's. Made-up people and stores.
+// person does, and changes nothing while viewing; an Act As Tester (#1469) works as the person, marked.
+// Made-up people and stores.
 import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
 import { makeClient } from 'feather-testing-postgres'
 import { describe, expect } from 'vitest'
@@ -35,7 +36,7 @@ async function refused(sent: Response | Promise<Response>, says: string) {
 }
 const reports = (client: TestClient) => ok<{ result: { key: string }[] }>(call(client, 'app_reads', 'reports', {})).then(r => r.result.map(x => x.key))
 type Person = { person: string; name: string; code: string | null; jobs: string[] }
-type State = { may: boolean; viewing?: Person | null; recent?: Person[]; frequent?: Person[] }
+type State = { may: boolean; mode?: string; viewing?: Person | null; recent?: Person[]; frequent?: Person[] }
 const state = (client: TestClient) => ok<State>(client.fetch('/api/view_as'))
 const start = (client: TestClient, person: string) => client.fetch('/api/view_as/start', { method: 'POST', headers: json, body: JSON.stringify({ person }) })
 const exit = (client: TestClient) => ok<State>(client.fetch('/api/view_as/exit', { method: 'POST', headers: json, body: '{}' }))
@@ -109,14 +110,30 @@ describe('View as: a tester sees what a person sees', () => {
     expect(await reports(tester)).toEqual(['open'])
   })
 
-  test('a change made while viewing is the tester\'s own, never the person\'s', async ({ admin, createUser }) => {
+  // #1469 (ADR 0028): a change while viewing is refused as read-only. Before, it ran as the tester themself.
+  test('a change made while viewing is refused as read-only, made as neither', async ({ admin, createUser }) => {
     const { tester, buyer, other } = await setup(admin, createUser)
     await ok(start(tester, buyer.user))
-    // The tester also manages report access: the give goes through as the tester, not as Meena.
-    await ok(call(tester, 'app_actions', 'give_report', { report: 'vendor_sales', person: other.user }))
+    // The tester also manages report access: the give is not made, as the tester or as Meena.
+    await refused(call(tester, 'app_actions', 'give_report', { report: 'vendor_sales', person: other.user }), 'View as is read-only')
     const access = sql(await tableRelation('dash.report_access'))
-    expect(await sql`select created_by from ${access} where report = 'vendor_sales' and person = ${other.user}`).toEqual([{ created_by: tester.user }])
+    expect(await sql`select created_by from ${access} where report = 'vendor_sales' and person = ${other.user}`).toEqual([])
     expect((await state(tester)).viewing?.person).toBe(buyer.user)
+  })
+
+  // #1469: an Act As Tester finds people and reads as them, as a View As Tester does; what gives access
+  // (a report, a role) is refused while acting, whoever the tester is. Acting on sections: my-sections.test.ts.
+  test('an Act As Tester reads as the person; giving a report is refused while acting', async ({ admin, createUser }) => {
+    const { buyer, other } = await setup(admin, createUser)
+    const actor = await createUser({ email: 'aa-actor@example.test', roles: ['Act As Tester', 'Report Access Manager'] })
+    expect(await state(actor)).toMatchObject({ may: true, mode: 'act' })
+    expect((await search(actor, 'Team Leader Lakeside')).map(p => p.person)).toEqual([buyer.user])
+    await ok(start(actor, buyer.user))
+    expect(await reports(actor)).toEqual(['sales'])
+    // The actor manages report access themself; while acting, a give is refused all the same.
+    await refused(call(actor, 'app_actions', 'give_report', { report: 'vendor_sales', person: other.user }), 'This cannot be done while acting as someone')
+    const access = sql(await tableRelation('dash.report_access'))
+    expect(await sql`select 1 from ${access} where report = 'vendor_sales'`).toEqual([])
   })
 
   test('cannot view yourself, a System Manager, or someone turned off', async ({ admin, createUser }) => {

@@ -14,8 +14,9 @@ import { AppError, errorResponse } from './errors'
 import { addressRoutes, servesAppRoot } from './unavailable-address'
 import { unavailableHref } from 'shared'
 import { runInSession } from './session-context'
-import { VIEW_AS_ENDED, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
-import { runViewingAs } from './view-as-context'
+import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
+import { actingAs, runViewingAs } from './view-as-context'
+import { actSession, actingMarks, undoActSession } from './act-as'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
 import { tableStorageIdentity } from './table-engine'
 import { deleteDoc, getDoc, revokeGrant, rowCapabilities, saveDoc } from './document'
@@ -761,13 +762,13 @@ app.post('/deliver/app', async (c) => {
   return c.json(await deliverApp(await c.req.json().catch(() => null)))
 })
 
-/** #1222: an app the person being viewed can't open. Nothing is asked in their name. */
-function viewingNoAccessPage(name: string): string {
+/** #1222: an app the person being viewed (#1469: or acted as) can't open. Nothing is asked in their name. */
+function viewingNoAccessPage(name: string, acting = false): string {
   const who = name.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not open to ${who}</title></head>
     <body style="font:16px system-ui;background:#f4f5f6;color:#1c2126;margin:0;padding:8vw"><main style="max-width:36rem;margin:auto;background:white;border:1px solid #ebeef0;border-radius:8px;padding:2rem">
-    <h1>${who} can't open this application</h1><p>You are viewing as ${who}, for viewing only. They have no access to it, so there is nothing of theirs to see here.</p>
-    <form method="post" action="/api/view_as/exit"><button type="submit" style="font:inherit;padding:.5rem 1rem;border-radius:6px;border:0;background:#1c2126;color:white;cursor:pointer">Exit View as</button></form></main></body></html>`
+    <h1>${who} can't open this application</h1><p>You are ${acting ? `acting as ${who}` : `viewing as ${who}, for viewing only`}. They have no access to it, so there is nothing of theirs to see here.</p>
+    <form method="post" action="/api/view_as/exit"><button type="submit" style="font:inherit;padding:.5rem 1rem;border-radius:6px;border:0;background:#1c2126;color:white;cursor:pointer">Exit ${acting ? 'Act as' : 'View as'}</button></form></main></body></html>`
 }
 
 // #1207: how an agent signs in from the agent address alone (agent-auth-routes.ts).
@@ -782,9 +783,12 @@ app.use('/api/*', async (c, next) => {
   // as the person viewed; the pages offer no change while viewing.
   await sweepExpiredViewAs()
   const viewing = await activeViewAs(user)
-  const route = viewing ? viewAsRoute(c.req.method, c.req.path, user.row_id) : 'tester'
+  const route = viewing ? viewAsRoute(c.req.method, c.req.path, user.row_id, viewing.as.acting) : 'tester'
   if (viewing && route === 'drop') return c.body(null, 204)
-  if (viewing && route === 'read') {
+  // #1469: a change is refused unless the tester is acting and it is open to acting.
+  if (viewing && route === 'refuse') throw new AppError('PermissionError', viewing.as.acting ? NOT_WHILE_ACTING : VIEW_AS_READ_ONLY)
+  // #1469: while acting, a change that is open to acting runs as the person too, and is marked (act-as.ts).
+  if (viewing && (route === 'read' || route === 'person')) {
     c.set('user', viewing.user)
     c.set('viewingAs', viewing.as)
     await runInSession(user.sign_in, () => runViewingAs(viewing.as, () => next()))
@@ -812,9 +816,19 @@ app.get('/api/view_as/people', async (c) => {
   return c.json(await searchViewAs(c.get('user'), c.req.query('q')))
 })
 app.post('/api/view_as/start', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { person?: unknown } | null
-  await startViewAs(c.get('user'), body?.person)
+  const body = (await c.req.json().catch(() => null)) as { person?: unknown; switch?: unknown } | null
+  await startViewAs(c.get('user'), body?.person, body?.switch === true)
   return c.json(await viewAsState(c.get('user')))
+})
+// #1469: what one Act as session changed, and Undo: for its tester or a System Manager, as themself.
+app.get('/api/view_as/sessions/:id', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json(await actSession(c.get('user'), c.req.param('id')))
+})
+app.post('/api/view_as/sessions/:id/undo', async (c) => {
+  const { touched, ...result } = await undoActSession(c.get('user'), c.req.param('id'))
+  for (const row of touched) publishDocEvent(row.table, row.row, row.event)
+  return c.json(result)
 })
 app.post('/api/view_as/exit', async (c) => {
   await endViewAs(c.get('user'))
@@ -933,7 +947,7 @@ app.get('*', async (c, next) => {
           : c.redirect(unavailableHref(url.pathname), 302)
       if (!navigation || path.extname(asset)) throw error
       // #1222: while viewing, nothing is asked in the viewed person's name; just say they can't open it.
-      if (viewing) return c.html(viewingNoAccessPage(viewing.as.name), 403)
+      if (viewing) return c.html(viewingNoAccessPage(viewing.as.name, viewing.as.acting), 403)
       // #955: a served app this person cannot open: opening it is the request.
       const asked = user && (await requestAccess(user.row_id, name))
       if (asked && asked.state !== 'open')
@@ -978,8 +992,8 @@ app.get('/api/whoami', async (c) => {
   const access = manage
     ? { readable: [] as string[], creatable: [] as string[], deletable: [] as string[], ownGrant: true, admin: true }
     : await tableAccessFor(user.row_id, roles)
-  // #1222: while viewing as someone, the shell offers no new rows.
-  if (c.get('viewingAs')) {
+  // #1222: while viewing as someone, the shell offers no new rows. #1469: while acting, it offers the person's.
+  if (c.get('viewingAs') && !c.get('viewingAs')!.acting) {
     access.creatable = []
     access.deletable = []
   }
@@ -1389,6 +1403,12 @@ app.post('/api/setup/system-managers', async (c) => {
 app.get('/api/people/waiting_for_access/count', async (c) => {
   await assertSystemManager(who(c))
   return c.json({ count: await countWaitingForAccess() })
+})
+
+// #1469: for rows the caller reads, which were created, or last changed, by a tester acting as the person named.
+app.post('/api/acting_marks', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { table?: unknown; rows?: unknown } | null
+  return c.json(await actingMarks(body?.table, body?.rows, who(c)))
 })
 
 // #955: a page that found the person has no access to it (Featherbase's
@@ -2094,6 +2114,14 @@ app.get('/api/table/:table', async (c) => {
   return c.json(await getList(table, listArgsFromQuery(c.req.query()), user.row_id))
 })
 
+// #1469: the row and list actions a tester may take while acting as someone: each goes through the
+// ordinary save path row by row, so each row is checked and marked. Any other (rename, import, purge,
+// a workflow action, a data source's) is refused then.
+const OPEN_TO_ACTING: ReadonlySet<string> = new Set(['submit', 'cancel', 'amend', 'retire', 'reactivate', 'bulk-edit', 'bulk-delete'])
+function assertOpenToActing(suffix: string) {
+  if (actingAs() && !OPEN_TO_ACTING.has(suffix)) throw new AppError('PermissionError', NOT_WHILE_ACTING)
+}
+
 // POST with no suffix is create-only: a client-sent name is honored for
 // prompt-named Tables but an existing name conflicts instead of silently
 // updating. A suffix must name a registered write-effect collection action.
@@ -2107,6 +2135,7 @@ app.post('/api/table/:table', async (c) => {
     const action = getCollectionAction(suffix)
     if (!action || action.effect !== 'write')
       throw new AppError('NotFoundError', `No writable collection action ":${suffix}"`)
+    assertOpenToActing(suffix)
     // #432: one gate for every write action, present and future (import,
     // import-revert, …) — a system-written Table takes none of them.
     assertRowsWritable(await getMeta(table), 'changed')
@@ -2146,6 +2175,7 @@ app.post('/api/table/:table/:name', async (c) => {
   const action = getRowAction(suffix)
   if (!action || action.effect !== 'write')
     throw new AppError('NotFoundError', `No writable row action ":${suffix}"`)
+  assertOpenToActing(suffix)
   // #432: submit, cancel, amend, rename, workflow actions and any later one.
   assertRowsWritable(await getMeta(table), 'changed')
   const args = (await c.req.json().catch(() => ({}))) as Record<string, unknown>

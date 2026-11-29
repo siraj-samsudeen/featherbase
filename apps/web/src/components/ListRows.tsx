@@ -13,6 +13,7 @@ import { useI18n } from '../lib/i18n'
 import { formatValue, useSettings, type Settings } from '../lib/settings'
 import { PrincipalLink, PrincipalName, usePrincipalLabels } from '../lib/people'
 import { OneLine } from './list-one-line'
+import { ActingBy, useRowActingMark } from './ActAs'
 import { Button, DataCards, LinkActions, Select, touchLinkClasses, useRecordHref, cellClasses, tagClasses, useRowDensity, type DataColumn } from '@featherbase/shop-floor'
 import { ArrowDown, ArrowUp } from '@featherbase/shop-floor'
 import { RetiredBadge } from './RowRetirement'
@@ -204,6 +205,8 @@ export function ListCell({
   quiet?: boolean
 }) {
   const { t } = useI18n()
+  // #1469: created by and last changed by say when a tester did it, acting as the person.
+  const acting = useRowActingMark(String(row.row_id), shownCol.column_name)
   // #910: a link opens the linked row in the drill pane, over this list.
   const navigation = useNavigation()
   const nav = navigation?.step.screen === 'list' && navigation.step.table === table ? navigation : null
@@ -257,7 +260,7 @@ export function ListCell({
       ) : col.column_type === 'Reference' && isPrincipalTable(col.reference_table) && value ? (
         // #1224: who made, changed or retired a row is named to anyone who may read the row.
         // #1264: and links to them (the row's own click already leaves links alone).
-        <PrincipalLink id={String(value)} actorOf={ACTOR_COLUMNS.has(col.column_name) ? table : undefined} />
+        <><PrincipalLink id={String(value)} actorOf={ACTOR_COLUMNS.has(col.column_name) ? table : undefined} /><ActingBy mark={acting} beside={String(value)} /></>
       ) : col.column_type === 'Reference' && col.reference_table && !isBlank(value) ? (
         // #792: a link reads as the linked row's title and opens that row;
         // #910 D5: its code follows when people use one.
