@@ -11,7 +11,8 @@
 
 ## 3. Page
 
-- [x] 3.1 `request-trail.ts`: an id per click, key press that submits or page opening, sent with every `/api` call, with the page; installed by the Admin's entry and the shared bar
+- [x] 3.1 `request-trail.ts`: an id for each thing the person does (click, key press, typing, hover, page opening, back), with the control's name and the page, sent with every `/api` call; a call nobody caused is marked background; installed by the Admin's entry and the shared bar
+- [x] 3.2 A click on a button, a link or a tab is reported in batches to `/api/request_trail`, and becomes a `click` row named by the session (owner, 29-Nov-2026: the browser's report is acceptable)
 
 ## 4. Proof
 

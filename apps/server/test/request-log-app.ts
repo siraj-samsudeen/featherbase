@@ -59,6 +59,6 @@ export type LogRow = Record<string, string | number | null>
 export async function recordsOf(person: string): Promise<LogRow[]> {
   return await sql<LogRow[]>`
     select row_id, person, person_name, viewing_as, viewing_as_name, key_label, kind, outcome, ref_table, ref_row, operation, message,
-      error_type, http_status, method, path, started_from, page
+      error_type, http_status, method, path, started_from, started_by, started_label, page
     from request_log where person = ${person} order by started_at, created_at, row_id`
 }

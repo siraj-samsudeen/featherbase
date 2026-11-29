@@ -158,7 +158,7 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   // #1468: who made each server call. The names are as they were then; the message is what the caller was told.
   request_log: {
     person: id, person_name: text, viewing_as: id, viewing_as_name: text, key_label: text, kind: code, outcome: code, ref_table: code,
-    ref_row: on('ref_table'), operation: code, message: text, error_type: code, method: code, path: code, started_from: code, page: code,
+    ref_row: on('ref_table'), operation: code, message: text, error_type: code, method: code, path: code, started_from: code, started_by: code, started_label: text, page: code,
   },
   permission: { '*': code },
   pre_auth_bucket: { '*': code },

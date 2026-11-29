@@ -12,7 +12,7 @@ import { assertRowsWritable } from './system-written'
 import { assertNotView, storedTable } from './views'
 import { AppError, errorResponse } from './errors'
 import { addressRoutes, servesAppRoot } from './unavailable-address'
-import { PAGE_HEADER, STARTED_FROM_HEADER, unavailableHref } from 'shared'
+import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER, STARTED_LABEL_HEADER, unavailableHref } from 'shared'
 import { runInSession } from './session-context'
 import { VIEW_AS_ENDED, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { runViewingAs } from './view-as-context'
@@ -110,7 +110,7 @@ import checklists from './sample-apps/checklists'
 import { loadScriptReports, runScriptReport, scriptReportMeta } from './script-report'
 import { readGlossary, takeAppWording } from './glossary'
 import { who, type Env } from './route-context'
-import { requestLog } from './request-log'
+import { recordPageClicks, requestLog } from './request-log'
 import { noteCaller, noteTarget } from './request-context'
 import { OAUTH_STATE_COOKIE, OAUTH_VERIFIER_COOKIE, authCredential, clearLoginChallengeCookies, externalOrigin, oauthRedirectUri, setLoginChallengeCookies, setSidCookie } from './session-cookies'
 import { mimeEssence, serveFile } from './file-serving'
@@ -166,7 +166,7 @@ app.use(
   cors({
     origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', STARTED_FROM_HEADER, PAGE_HEADER],
+    allowHeaders: ['Content-Type', 'Authorization', STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER],
     maxAge: 600,
   }),
 )
@@ -1054,6 +1054,10 @@ app.post('/api/events', async (c) => {
   publishUserEvent(who(c), 'feed_mine')
   return c.json({ inserted: timestamps.length, timestamps })
 })
+
+// #1468: the clicks the page reports (a button, a link, a tab), for the Request Log. Named by the session.
+app.post(REQUEST_TRAIL_PATH, async (c) =>
+  c.json({ recorded: await recordPageClicks(c.get('user'), await c.req.json().catch(() => null)) }))
 
 app.get('/api/events/summary', async (c) => {
   return c.json({ entries: await eventSummary(who(c)) })

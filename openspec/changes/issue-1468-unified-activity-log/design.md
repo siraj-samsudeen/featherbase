@@ -24,6 +24,14 @@ The page sends `X-Featherbase-Started-From` (an id it makes per click, key press
 
 Rejected: the browser's Referer. The instance answers `Referrer-Policy: no-referrer`, and loosening a security header for this was not worth it.
 
+### Clicks that cause no call are the browser's word, kept in the same log
+
+A Cancel, an alert opening and a tab whose data is loaded never reach the server, so only the page can report them. The owner accepted the browser's report as a record (29-Nov-2026). The page reports clicks on buttons, links and tabs in batches; each becomes a row of kind `click` in the Request Log, sharing its id with the calls it caused. The session says who; the page's claim about who is ignored. A control is named by its label on the page and a field by its label, never its value.
+
+Rejected: a separate table for page-reported clicks. One timeline is the point; the kind tells the browser's word from the server's.
+
+Whether a call is "background" is a rule of thumb in the page: no action by the person and no call of theirs ending in the last two seconds, or thirty seconds since they acted. It can misplace a slow chain's late call; it never changes who made the call.
+
 ### Reads in full, bounded by retention
 
 A sample cannot answer "did this person open this row". Every call is recorded; a daily job removes reads and job runs that succeeded after 30 days and everything else after 400 days. The health ping and the page's own batch of viewed pages (already User Event) are not recorded.

@@ -41,6 +41,39 @@ Then both records carry that click's id and the page "/barproof/notes"
 And each record has an id of its own, which the server also answered the call with
 ```
 
+### Requirement: Each call says what the person did to cause it
+Each record of a call SHALL say what the person did (a click, a key press, typing, resting on a link, opening the page, going back) and name the button, link, tab or field they did it on. A call the page made by itself, such as a count it refreshes, SHALL be marked as nobody's doing. What a person typed SHALL never be recorded; the field is named by its label.
+
+#### Scenario: A preview fetched by resting on a link says so
+
+```gherkin
+Given an app that refuses a note saying "over the cap"
+And a made-up Team Leader who may use the app
+When the Team Leader rests on the link "North store" and the page fetches the list of notes for its preview
+Then the record of that read says it was started by a hover on "link: North store"
+```
+
+#### Scenario: A count the page refreshes by itself is nobody's doing
+
+```gherkin
+Given an app that refuses a note saying "over the cap"
+And a made-up Team Leader who may use the app
+When the Team Leader's page asks for the list of notes by itself
+Then the record of that read says it was started in the background, with no control named
+```
+
+### Requirement: A click that causes no call is recorded too
+A click on a button, a link or a tab SHALL be recorded as the page reports it, whether or not it caused a call, so a Cancel or a change of tab is found beside the calls around it. Such a record SHALL be marked as a click the page reported, and SHALL name the signed-in person whatever the page says.
+
+#### Scenario: A Cancel is found beside the refused save before it
+
+```gherkin
+Given a made-up Team Leader whose save of note "n-1468" was refused
+When the Team Leader's page reports a click on the button "Cancel"
+Then the Request Log has a click record naming the Team Leader and "button: Cancel"
+And a System Manager searching for the Team Leader's calls finds the refused save and then the Cancel
+```
+
 ### Requirement: Viewing as someone keeps the tester's name
 While a tester views as another person, each record SHALL name the tester and say whom they were viewing as.
 
@@ -95,7 +128,7 @@ And a System Manager who tries to change a record is refused too
 ```
 
 ### Requirement: Nothing secret is recorded
-A record SHALL never hold what was sent with a call: no password, no token, no form values and nothing after the "?" of an address.
+A record SHALL never hold what was sent with a call: no password, no token, no form values, nothing typed into a field and nothing after the "?" of an address.
 
 #### Scenario: A failed sign-in records neither the name nor the password
 

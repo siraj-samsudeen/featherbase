@@ -6,7 +6,7 @@ import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
 import { sql } from '../../src/db'
 import { drainJobs, enqueue, registerJob } from '../../src/jobs'
-import { PAGE_HEADER, STARTED_FROM_HEADER } from 'shared'
+import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER, STARTED_LABEL_HEADER } from 'shared'
 import { purgeRequestLog, REQUEST_ID_HEADER } from '../../src/request-log'
 import { connectAgent, issueToken } from '../agent-driver'
 import { expectRefused, expectStatus } from '../fixtures'
@@ -66,6 +66,44 @@ describe('request-log', () => {
       expect(answers.map((a) => a.headers.get(REQUEST_ID_HEADER))).toEqual(records.map((r) => r.row_id))
       expect(new Set(records.map((r) => r.row_id)).size).toBe(2)
     })
+  })
+
+  scenario('A preview fetched by resting on a link says so', async ({ admin, createUser }, step) => {
+    let people!: Awaited<ReturnType<typeof installed>>
+    await step('an app that refuses a note saying "over the cap"', async () => { people = await installed(admin, createUser) })
+    await step('a made-up Team Leader who may use the app')
+    await step('the Team Leader rests on the link "North store" and the page fetches the list of notes for its preview', async () => {
+      await expectStatus(await people.leader.fetch(`/api/table/${NOTE}`, { headers: { [STARTED_FROM_HEADER]: 'hover-1468', [STARTED_BY_HEADER]: 'hover', [STARTED_LABEL_HEADER]: encodeURIComponent('link: North store') } }), 200)
+    })
+    await step('the record of that read says it was started by a hover on "link: North store"', async () =>
+      expect(await recordsOf(people.leader.user!)).toEqual([expect.objectContaining({ kind: 'read', ref_table: NOTE, started_from: 'hover-1468', started_by: 'hover', started_label: 'link: North store' })]))
+  })
+
+  scenario('A count the page refreshes by itself is nobody\'s doing', async ({ admin, createUser }, step) => {
+    let people!: Awaited<ReturnType<typeof installed>>
+    await step('an app that refuses a note saying "over the cap"', async () => { people = await installed(admin, createUser) })
+    await step('a made-up Team Leader who may use the app')
+    await step("the Team Leader's page asks for the list of notes by itself", async () => {
+      await expectStatus(await people.leader.fetch(`/api/table/${NOTE}`, { headers: { [STARTED_FROM_HEADER]: 'poll-1468', [STARTED_BY_HEADER]: 'background' } }), 200)
+    })
+    await step('the record of that read says it was started in the background, with no control named', async () =>
+      expect(await recordsOf(people.leader.user!)).toEqual([expect.objectContaining({ kind: 'read', person: people.leader.user, started_by: 'background', started_label: null })]))
+  })
+
+  scenario('A Cancel is found beside the refused save before it', async ({ admin, createUser }, step) => {
+    let people!: Awaited<ReturnType<typeof installed>>
+    await step('a made-up Team Leader whose save of note "n-1468" was refused', async () => {
+      people = await installed(admin, createUser)
+      await saveNote(people.leader, 'n-1468', 'over the cap')
+    })
+    await step('the Team Leader\'s page reports a click on the button "Cancel"', async () => {
+      await people.leader.post(REQUEST_TRAIL_PATH, { clicks: [{ id: 'click-1468', by: 'click', label: 'button: Cancel', page: '/barproof/notes', at: Date.now() + 1 }] })
+    })
+    await step('the Request Log has a click record naming the Team Leader and "button: Cancel"', async () =>
+      expect((await recordsOf(people.leader.user!)).at(-1)).toMatchObject({
+        person: people.leader.user, person_name: 'Made-up Team Leader', kind: 'click', started_by: 'click', started_label: 'button: Cancel', started_from: 'click-1468', page: '/barproof/notes' }))
+    await step("a System Manager searching for the Team Leader's calls finds the refused save and then the Cancel", async () =>
+      expect((await search(admin, [['person', '=', people.leader.user]])).map((r) => [r.kind, r.outcome])).toEqual([['save', 'refused'], ['click', 'ok']]))
   })
 
   scenario('A read made while viewing as a Team Leader', async ({ admin, createUser }, step) => {

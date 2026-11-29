@@ -2,13 +2,13 @@
 // taken to be from its address, and that recording a call never fails or changes the call.
 import { afterEach, describe, expect, vi } from 'vitest'
 import { Hono } from 'hono'
-import { STARTED_FROM_HEADER } from 'shared'
+import { REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER, STARTED_LABEL_HEADER } from 'shared'
 import { test } from './pg-test'
 import { sql } from '../src/db'
 import { drainJobs, enqueue, loadJobs } from '../src/jobs'
 import { describeCall, recordJobRun, requestLog, REQUEST_ID_HEADER } from '../src/request-log'
 import { noteAccessToken, noteCaller, noteTarget, requestNotes } from '../src/request-context'
-import { makeTable } from './fixtures'
+import { expectRefused, makeTable } from './fixtures'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -79,6 +79,43 @@ describe('the Table and row a call is about', () => {
     noteCaller({ row_id: 'psn_made_up' })
     noteAccessToken('made-up')
     expect(requestNotes()).toBeUndefined()
+  })
+})
+
+describe('what the page says started a call', () => {
+  test('a call keeps what the person did and the control they did it on, in any script; a kind the page made up is dropped', async ({ admin }) => {
+    await admin.fetch('/api/whoami', { headers: { [STARTED_FROM_HEADER]: 'click-1468', [STARTED_BY_HEADER]: 'hover', [STARTED_LABEL_HEADER]: encodeURIComponent('link: வடக்கு கடை') } })
+    await admin.fetch('/api/whoami', { headers: { [STARTED_FROM_HEADER]: 'click-1469', [STARTED_BY_HEADER]: 'telepathy', [STARTED_LABEL_HEADER]: '%E0%A4%A' } })
+    expect(await sql`select started_from, started_by, started_label from request_log where path = '/api/whoami' order by started_from`).toEqual([
+      { started_from: 'click-1468', started_by: 'hover', started_label: 'link: வடக்கு கடை' },
+      { started_from: 'click-1469', started_by: null, started_label: '%E0%A4%A' },
+    ])
+  })
+
+  test('the clicks a page reports are rows of their own, named by the session and never by the page', async ({ admin, createUser }) => {
+    const leader = await createUser({ email: 'clicks-1468@example.test', fullName: 'Made-up Team Leader', roles: [] })
+    const at = Date.now() - 5_000
+    expect(await leader.post(REQUEST_TRAIL_PATH, { clicks: [
+      { id: 'click-1468', by: 'click', label: 'button: Cancel', page: '/forecasting/plan?section=kids', at },
+      { id: 'click-1469', by: 'key', label: 'tab: Map', page: '/forecasting/plan', at: Date.now() + 86_400_000, person: 'Administrator' },
+    ] })).toEqual({ recorded: 2 })
+    const rows = await sql`select person, person_name, kind, outcome, started_from, started_by, started_label, page, path, started_at from request_log where person = ${leader.user!} order by started_from`
+    expect(rows.map(({ started_at, ...row }) => row)).toEqual([
+      { person: leader.user, person_name: 'Made-up Team Leader', kind: 'click', outcome: 'ok', started_from: 'click-1468', started_by: 'click', started_label: 'button: Cancel', page: '/forecasting/plan', path: null },
+      { person: leader.user, person_name: 'Made-up Team Leader', kind: 'click', outcome: 'ok', started_from: 'click-1469', started_by: 'key', started_label: 'tab: Map', page: '/forecasting/plan', path: null },
+    ])
+    // The browser's clock is believed only when it is close; the report itself is not a row.
+    expect((rows[0].started_at as Date).getTime()).toBe(at)
+    expect(Math.abs((rows[1].started_at as Date).getTime() - Date.now())).toBeLessThan(60_000)
+    // A System Manager finds the click beside the calls it caused, by its id.
+    expect((await admin.get<{ data: unknown[] }>(`/api/table/${encodeURIComponent('Request Log')}?${new URLSearchParams({ filters: JSON.stringify([['started_from', '=', 'click-1468']]) })}`)).data).toHaveLength(1)
+  })
+
+  test('a report that is not a list of clicks is refused, and so is one from nobody', async ({ admin, api }) => {
+    await expectRefused(admin.post(REQUEST_TRAIL_PATH, { clicks: [{ id: 'not an id', by: 'click', label: '', page: '/', at: 1 }] }), 417, 'Expected { clicks')
+    await expectRefused(admin.post(REQUEST_TRAIL_PATH, { clicks: [] }), 417)
+    expect((await admin.fetch(REQUEST_TRAIL_PATH, { method: 'POST', body: 'not json' })).status).toBe(417)
+    expect((await api.fetch(REQUEST_TRAIL_PATH, { method: 'POST', body: JSON.stringify({ clicks: [] }) })).status).toBe(401)
   })
 })
 

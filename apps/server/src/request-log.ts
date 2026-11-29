@@ -9,7 +9,9 @@
 // The message is the one the caller was already answered with.
 import { randomBytes } from 'node:crypto'
 import type { Context, Next } from 'hono'
-import { PAGE_HEADER, STARTED_FROM_HEADER } from 'shared'
+import * as z from 'zod'
+import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY, STARTED_BY_HEADER, STARTED_FROM_HEADER, STARTED_LABEL_HEADER, type StartedBy } from 'shared'
+import { AppError } from './errors'
 import { sql } from './db'
 import { PLATFORM_SCHEMA } from './platform-schema'
 import { agentMark } from './agent-context'
@@ -19,19 +21,21 @@ import type { ViewingAs } from './view-as-context'
 /** The server's own id for a call, answered with it. */
 export const REQUEST_ID_HEADER = 'X-Request-Id'
 
-type Kind = 'read' | 'save' | 'delete' | 'action' | 'app_read' | 'app_action' | 'sign_in' | 'mcp' | 'job'
+type Kind = 'read' | 'save' | 'delete' | 'action' | 'app_read' | 'app_action' | 'sign_in' | 'mcp' | 'job' | 'click'
 type Outcome = 'ok' | 'refused' | 'error'
 
 /** Reads and job runs that succeeded are kept this long; every other row, the longer time. */
 export const READ_RETENTION_DAYS = 30
 export const RETENTION_DAYS = 400
-const PASSING_KINDS: Kind[] = ['read', 'app_read', 'mcp', 'job']
+const PASSING_KINDS: Kind[] = ['read', 'app_read', 'mcp', 'job', 'click']
 
 const MESSAGE_MAX = 2000
 const STARTED_FROM = /^[A-Za-z0-9_-]{1,64}$/
 // The health probe names no one and is asked every few seconds; the page's
-// batch of what a person looked at is itself a record (User Event).
-const NOT_RECORDED = new Set(['/api/ping', '/api/events'])
+// batch of what a person looked at is itself a record (User Event), and its
+// batch of clicks becomes rows here by itself.
+const NOT_RECORDED = new Set(['/api/ping', '/api/events', REQUEST_TRAIL_PATH])
+const LABEL_MAX = 200
 const SIGN_IN = /^\/api\/(?:login(?:\/delegated)?|signup|logout|oauth\/.+|handoff\/.+|password_invite\/accept|reset_password|accounts(?:\/.+)?)$/
 const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -93,6 +97,8 @@ interface LogRow {
   method?: string | null
   path?: string | null
   started_from?: string | null
+  started_by?: StartedBy | null
+  started_label?: string | null
   page?: string | null
 }
 
@@ -128,6 +134,8 @@ async function write(row: LogRow): Promise<void> {
       method: row.method ?? null,
       path: cut(row.path, 1000),
       started_from: row.started_from ?? null,
+      started_by: row.started_by ?? null,
+      started_label: cut(row.started_label, LABEL_MAX),
       page: cut(row.page, 500),
     })}`
   } catch (error) {
@@ -136,6 +144,8 @@ async function write(row: LogRow): Promise<void> {
 }
 
 const newId = () => randomBytes(8).toString('hex')
+const startedBy = (value: string | undefined): StartedBy | null => (STARTED_BY as readonly string[]).includes(value ?? '') ? (value as StartedBy) : null
+const pagePath = (value: string | undefined) => value?.split(/[?#]/)[0]
 
 /** What the caller was told, read from the answer itself: the error envelope every refusal carries. */
 async function toldOf(res: Response): Promise<{ type?: string; message?: string }> {
@@ -186,10 +196,47 @@ export async function requestLog(c: Context, next: Next): Promise<void> {
     method: c.req.method,
     path,
     started_from: outer?.id ?? (startedFrom && STARTED_FROM.test(startedFrom) ? startedFrom : null),
-    page: c.req.header(PAGE_HEADER)?.split(/[?#]/)[0],
+    started_by: startedBy(c.req.header(STARTED_BY_HEADER)),
+    started_label: decoded(c.req.header(STARTED_LABEL_HEADER)),
+    page: pagePath(c.req.header(PAGE_HEADER)),
   })
   if (threw) throw threw
   c.res.headers.set(REQUEST_ID_HEADER, notes.id)
+}
+
+const clicksSchema = z.object({
+  clicks: z.array(z.object({
+    id: z.string().regex(STARTED_FROM),
+    by: z.enum(STARTED_BY),
+    label: z.string().max(LABEL_MAX),
+    page: z.string().max(500),
+    at: z.number(),
+  })).min(1).max(50),
+})
+// A batch can arrive a little late (a closing tab); a time wilder than this is taken as now.
+const CLICK_MAX_AGE_MS = 10 * 60_000
+
+/** The clicks a page reports: a button, a link or a tab the person used, whether or not it caused a call.
+ *  The browser's word, kept as kind `click`; who made them is the session's, never the page's, to say. */
+export async function recordPageClicks(caller: { row_id: string; full_name?: string | null }, body: unknown): Promise<number> {
+  const parsed = clicksSchema.safeParse(body)
+  if (!parsed.success) throw new AppError('ValidationError', 'Expected { clicks: [{ id, by, label, page, at }] } (max 50)')
+  const now = Date.now()
+  for (const click of parsed.data.clicks)
+    await write({
+      row_id: newId(),
+      started_at: new Date(click.at > now || click.at < now - CLICK_MAX_AGE_MS ? now : click.at),
+      person: caller.row_id,
+      person_name: caller.full_name,
+      kind: 'click',
+      outcome: 'ok',
+      duration_ms: 0,
+      started_from: click.id,
+      started_by: click.by,
+      started_label: click.label,
+      page: pagePath(click.page),
+    })
+  return parsed.data.clicks.length
 }
 
 /** A job's attempt, beside its Job Execution row: jobs change data too, and nobody clicked. */
