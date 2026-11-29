@@ -125,7 +125,7 @@ function ListLink({ table, filters, testid, children }: { table: string; filters
  *  that is not there (deleted, renamed) as every Table page does. */
 export function TableAccessPage({ address, problem }: { address: string; problem: (error: unknown, retry: () => void) => ReactNode }) {
   const queryClient = useQueryClient()
-  const access = useQuery({ queryKey: ['table-access', address], queryFn: () => api.get<TableAccess>(`/api/table_def/${encodeURIComponent(address)}/access`), retry: false })
+  const access = useQuery({ queryKey: ['table-access', address], queryFn: () => api.get<TableAccess>(`/api/table_def/${encodeURIComponent(address)}/access`) })
   const table = access.data?.table ?? ''
   const enc = encodeURIComponent(table)
   const grants = useQuery({ queryKey: ['permissions', table], queryFn: () => api.get<PermissionsResponse>(`/api/permissions/${enc}`), enabled: Boolean(table) })

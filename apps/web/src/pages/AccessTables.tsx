@@ -43,9 +43,9 @@ const accessHref = (table: string) => `${tableHref(table)}/access`
 function RuleTag({ line }: { line: Line }) {
   const hue: ChipHue = !line.rule ? 'red' : line.everyone_reads_whole ? 'amber' : line.rule.kind === 'all' ? 'grey' : 'green'
   return (
-    <span data-testid="rule-tag">
+    <span className="flex flex-col items-start gap-1" data-testid="rule-tag">
       <Chip hue={hue}>{line.rule ? RULE[line.rule.kind] : 'Closed · no rule yet'}</Chip>
-      {line.rule_columns.length > 0 && <span className="ml-2 text-ink-muted" data-testid="rule-columns">{line.rule_columns.join(', ')}</span>}
+      {line.rule_columns.length > 0 && <span className="text-[13px] text-ink-muted" data-testid="rule-columns">{line.rule_columns.join(', ')}</span>}
     </span>
   )
 }
@@ -67,7 +67,7 @@ function Narrowed({ line }: { line: Line }) {
 }
 
 const COLUMNS: DataColumn<Line>[] = [
-  { key: 'table', header: 'Table', phone: 'title', cell: (line) => <TableLink table={line.table} label={line.label} href={accessHref(line.table)} /> },
+  { key: 'table', header: 'Table', phone: 'title', cell: (line) => <span className="sm:whitespace-nowrap"><TableLink table={line.table} label={line.label} href={accessHref(line.table)} /></span> },
   { key: 'app', header: 'App', phone: 'meta', cell: (line) => (line.app ? <AppLink {...line.app} /> : '—') },
   {
     key: 'who', header: 'Who reaches it', phone: 'value',
