@@ -523,7 +523,6 @@ describe('#432: configurable automation never reaches a system-written table', (
     'Email Rule.ref_table': 'runs after a public save or submit, which audit tables never get',
     'Service Level Agreement.ref_table': 'stamps a row during a public save, which audit tables never get',
     'Webhook.webhook_table': 'fires after a public save, which audit tables never get; reads only',
-    'Web Form.ref_table': 'inserts through the guarded public save',
     'Client Script.ref_table': 'runs in the browser on forms that are read-only here',
     'Print Format.ref_table': 'reads only',
     'Report.ref_table': 'reads only',
