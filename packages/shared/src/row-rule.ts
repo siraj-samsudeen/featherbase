@@ -54,6 +54,18 @@ export type RuleWord = string | { record: { table: string; row: string; name: st
 export interface RowRuleNames {
   column?: (name: string) => string
   target?: (column: string) => { table: string; name: string } | undefined
+  /** The app's access policy on the Table, by its columns' labels: it narrows the rows whatever the rule says. */
+  policy?: PolicyColumns | null
+}
+/** The labels of an access policy's shared mark and of the row it follows. */
+export interface PolicyColumns { shared: string | null; follows: string | null }
+
+/** Which rows an app's access policy leaves a person, in words, or null when it narrows no rows (it only names roles).
+ *  It applies to everyone, a System Manager included. */
+export function policyNarrowing(policy: PolicyColumns | null | undefined): string | null {
+  if (!policy || (!policy.shared && !policy.follows)) return null
+  if (!policy.shared) return `a row is read as its ${policy.follows} is`
+  return `the rows marked ${policy.shared} and the rows they created${policy.follows ? `; a row with a ${policy.follows} is read as that row is` : ''}`
 }
 
 const listed = <T>(items: readonly T[], last: string): (T | string)[] =>
@@ -63,8 +75,11 @@ const listed = <T>(items: readonly T[], last: string): (T | string)[] =>
  *  half made, saying what is still to choose. The Access page shows it; a record in it is a link there. */
 export function rowRuleSentence(rule: RowRuleDraft | null | undefined, names: RowRuleNames = {}): RuleWord[] {
   if (!rule) return ['No rule yet. Only System Managers read its rows.']
-  if (rule.kind === 'all') return ['Everyone who reaches this Table reads every row.']
-  if (rule.kind === 'administrators') return ['Only System Managers read its rows.']
+  const narrowing = policyNarrowing(names.policy)
+  const further = narrowing ? ` The app’s access policy narrows these further, for System Managers too: ${narrowing}.` : ''
+  if (rule.kind === 'all')
+    return [narrowing ? `Everyone who reaches this Table reads the rows the app’s access policy leaves them: ${narrowing}. It narrows System Managers too.` : 'Everyone who reaches this Table reads every row.']
+  if (rule.kind === 'administrators') return [`Only System Managers read its rows.${further}`]
   const label = (name: string) => names.column?.(name) ?? name
   const words: RuleWord[] = []
   if (rule.kind === 'own') {
@@ -81,9 +96,11 @@ export function rowRuleSentence(rule: RowRuleDraft | null | undefined, names: Ro
     if (target) words.push({ record: { table: 'Table', row: target.table, name: target.name } }, ' ')
     words.push('row they can read.')
   }
-  if (rule.whole_for?.length)
-    words.push(' Those holding ', ...listed(rule.whole_for.map((role): RuleWord => ({ record: { table: 'Role', row: role, name: role } })), 'or'), ' read every row.')
-  words.push(' System Managers always read every row.')
+  // System Manager is not named among them: the last sentence says it
+  const whole = (rule.whole_for ?? []).filter((role) => role !== 'System Manager')
+  if (whole.length)
+    words.push(' Those holding ', ...listed(whole.map((role): RuleWord => ({ record: { table: 'Role', row: role, name: role } })), 'or'), ' read every row.')
+  words.push(narrowing ? further : ' System Managers always read every row.')
   return words
 }
 

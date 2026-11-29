@@ -64,4 +64,4 @@ export { RECORD_FACTS_LIMITS, RECORD_FACT_TONES, actionDoneSchema, actionPreview
 export { WORKED_OUT_LIMITS, workedOutRowSchema, workedOutSchema, type WorkedOut, type WorkedOutAnswer, type WorkedOutRow } from './worked-out'
 export { ADDRESS_MAX, UNAVAILABLE_PATH, askedAddress, unavailableHref } from './unavailable-address'
 export { needsEmail, personMeta, personMetaShort, personMetaText, type PersonLabel, type PersonMetaPart } from './person-label'
-export { rowRuleSchema, rowRuleSentence, rowRuleWords, ruleWordsText, ROW_RULE_KINDS, type RowRule, type RowRuleDraft, type RowRuleNames, type RuleWord } from './row-rule'
+export { policyNarrowing, rowRuleSchema, rowRuleSentence, rowRuleWords, ruleWordsText, ROW_RULE_KINDS, type RowRule, type RowRuleDraft, type PolicyColumns, type RowRuleNames, type RuleWord } from './row-rule'
