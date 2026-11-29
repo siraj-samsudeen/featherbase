@@ -244,8 +244,10 @@ function AppDetails({ app, repositoryUrl }: { app: CatalogApp; repositoryUrl: st
   )
 }
 
-export function Apps() {
-  const [selectedName, setSelectedName] = useState<string | null>(null)
+/** `app` is the app the address names (a link to one app's details); the list on the page chooses another. */
+export function Apps({ app: named }: { app?: string }) {
+  const [chosen, setSelectedName] = useState<string | null>(null)
+  const selectedName = chosen ?? named ?? null
   const apps = useQuery({
     queryKey: ['apps'],
     queryFn: () => api.get<{ catalog: CatalogApp[]; build: BuildInfo }>('/api/apps'),

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { rowRuleSentence, type RowRule, type RowRuleDraft } from 'shared'
+import { policyNarrowing, rowRuleSentence, type RowRule, type RowRuleDraft } from 'shared'
 import {
   Button, Card, ChoiceCards, Notice, PageHeader, PickMany, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
   labelClasses,
@@ -179,6 +179,9 @@ export function TableAccessPage({ address, problem }: { address: string; problem
   /** An app's rule is shown, not offered, until the System Manager asks to change it for this instance. */
   const locked = (info.from === 'app' && !changing) || returning
   const policy = info.limits.policy
+  /** The policy keeps a System Manager out too, unless it names their role. */
+  const shutsManagers = !!policy && !policy.roles.includes('System Manager')
+  const narrowing = policyNarrowing(policy)
   const policyRoles = policy && <Listed last="or" items={policy.roles.map((role) => <RoleLink key={role} role={role} />)} />
   const column = (name: string) => [...info.person_columns, ...info.through_columns, ...info.place_columns].find((c) => c.name === name)?.label ?? name
   const target = (name: string) => {
@@ -248,8 +251,8 @@ export function TableAccessPage({ address, problem }: { address: string; problem
   return (
     <div data-testid="table-access" className="flex max-w-5xl flex-col gap-4">
       <PageHeader
-        // The path starts where the Table's list and record do, at its module.
-        breadcrumb={<><ModuleCrumb meta={{ name: info.table, module: info.module }} className="hover:text-ink" /> / <TableLink table={info.table} label={info.label} canOpen={info.can_open} /> / Access</>}
+        // The path starts at the Table's app, or where its list and record do, at its module.
+        breadcrumb={<>{info.app ? <AppLink {...info.app} /> : <ModuleCrumb meta={{ name: info.table, module: info.module }} className="hover:text-ink" />} / <TableLink table={info.table} label={info.label} canOpen={info.can_open} /> / Access</>}
         title={`Access to ${info.label}`}
         actions={<>
           {savedAt > 0 && !dirty && <span className="text-sm text-positive" data-testid="perm-saved">Saved</span>}
@@ -265,7 +268,7 @@ export function TableAccessPage({ address, problem }: { address: string; problem
           <>
             {policy && (
               <p className="text-sm text-ink" data-testid="grants-policy">
-                A grant here reaches only those who also hold {policyRoles}: the app’s access policy lets in no one else, not even a System Manager.
+                A grant here reaches only those who also hold {policyRoles}: the app’s access policy lets in no one else{shutsManagers && ', not even a System Manager'}.
               </p>
             )}
             {listed.length === 0
@@ -378,14 +381,14 @@ export function TableAccessPage({ address, problem }: { address: string; problem
             {draft.kind && (
               <p className="rounded-control bg-fill px-3 py-2.5 text-sm text-ink" data-testid="rule-words">
                 <span className="font-medium">In words: </span>
-                <Sentence parts={rowRuleSentence(ruleOf(draft, draft.kind), { column, target })} renderRecord={(record) => <AdminRecordLink table={record.table} rowId={record.row} name={record.name} />} />
+                <Sentence parts={rowRuleSentence(ruleOf(draft, draft.kind), { column, target, policy })} renderRecord={(record) => <AdminRecordLink table={record.table} rowId={record.row} name={record.name} />} />
               </p>
             )}
           </>
         )}
       </Section>
 
-      <Section number={3} title="Further limits" note="shown here, edited where they live" testid="access-limits">
+      <Section number={3} title="Further limits and shares" note="shown here, edited where they live" testid="access-limits">
         <p className="text-sm text-ink" data-testid="limit-scope">
           <span className="text-ink-muted">Data Scope: </span>
           {info.limits.data_scope_people === 0 ? 'none on this Table.' : (
@@ -396,13 +399,16 @@ export function TableAccessPage({ address, problem }: { address: string; problem
             </>
           )}
         </p>
+        <p className="-mt-2 text-[13px] text-ink-muted" data-testid="limit-scope-note">
+          A Data Scope limit applies on top of the rule, including to rows that name the person.
+        </p>
         <p className="text-sm text-ink" data-testid="limit-shares">
           <span className="text-ink-muted">Shares: </span>
           {info.limits.shared_rows === 0 ? 'none.' : (
             <>
               <ListLink table="Share" testid="limit-shares-link" filters={[['share_table', '=', info.table]]}>
-                {fmtCount(info.limits.shared_rows)} {info.limits.shared_rows === 1 ? 'row' : 'rows'} shared with {fmtCount(info.limits.shared_people)} {info.limits.shared_people === 1 ? 'person' : 'people'}
-              </ListLink>.
+                {fmtCount(info.limits.shared_rows)} {info.limits.shared_rows === 1 ? 'row' : 'rows'} also opened to {fmtCount(info.limits.shared_people)} {info.limits.shared_people === 1 ? 'person' : 'people'}
+              </ListLink>, beyond the rule.
             </>
           )}
         </p>
@@ -410,11 +416,8 @@ export function TableAccessPage({ address, problem }: { address: string; problem
           <span className="text-ink-muted">App policy: </span>
           {!policy ? 'none.' : (
             <>
-              only those holding {policyRoles} reach this Table. A System Manager needs one of these roles too.
-              {policy.shared && ` They read the rows marked ${policy.shared} and the rows they created.`}
-              {policy.follows && (policy.shared
-                ? ` A row with a ${policy.follows} is read as that row is.`
-                : ` A row is read as its ${policy.follows} is.`)}
+              only those holding {policyRoles} reach this Table.{shutsManagers && ' A System Manager needs one of these roles too.'}
+              {narrowing && ` They read ${narrowing}.`}
             </>
           )}
         </p>

@@ -14,8 +14,10 @@ export function AdminRecordLink(props: { table: string; rowId: string; name: str
 export const TableLink = ({ table, label, href, canOpen = true }: { table: string; label: string; href?: string; canOpen?: boolean }) =>
   <AdminRecordLink table="Table" rowId={table} name={label} href={href ?? tableHref(table)} canOpen={canOpen} />
 export const RoleLink = ({ role }: { role: string }) => <AdminRecordLink table="Role" rowId={role} name={role} />
-/** An app by its title, opening the Apps page. */
-export const AppLink = ({ name, title }: { name: string; title: string }) => <AdminRecordLink table="Installed App" rowId={name} name={title} href="/featherbase/admin/apps" />
+/** The Apps page with one app's details chosen. */
+export const appDetailsHref = (name: string) => `/featherbase/admin/apps?app=${encodeURIComponent(name)}`
+/** An app by its title, opening that app's details on the Apps page. */
+export const AppLink = ({ name, title }: { name: string; title: string }) => <AdminRecordLink table="Installed App" rowId={name} name={title} href={appDetailsHref(name)} />
 
 /** A list of the Admin narrowed to the rows that concern one Table: where a further limit on it is edited. */
 export function ListLink({ table, filters, testid, children }: { table: string; filters: [string, string, unknown][]; testid: string; children: ReactNode }) {

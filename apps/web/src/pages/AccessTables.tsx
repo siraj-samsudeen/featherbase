@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { adminPageTitle, tableHref, type RowRule } from 'shared'
+import { adminPageTitle, policyNarrowing, tableHref, type RowRule } from 'shared'
 import { Chip, DataList, GroupChip, PageHeader, SearchInput, fmtCount, type ChipHue, type DataColumn } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
 import { usePageTitle } from '../lib/page-title'
-import { AppLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
+import { AppLink, ListLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
 
 // #1466 (screen A1 of docs/design/access-screens): every Table's access on one list, one line per Table (a
 // Sub-table and a view follow another Table and are not listed): who reaches it, which of its rows they read, and
@@ -21,7 +21,9 @@ interface Line {
   rule: RowRule | null
   rule_columns: string[]
   everyone_reads_whole: boolean
+  narrowed: boolean
   data_scope_people: number
+  data_scope_tables: string[]
   policy: { roles: string[]; shared: string | null; follows: string | null } | null
 }
 
@@ -34,7 +36,7 @@ const FILTERS: { key: string; label: string; holds: (line: Line) => boolean }[] 
   { key: 'all', label: 'All', holds: () => true },
   { key: 'everyone', label: 'Everyone reads every row', holds: (line) => line.everyone_reads_whole },
   { key: 'closed', label: 'Closed, no rule yet', holds: (line) => !line.rule },
-  { key: 'narrowed', label: 'Narrowed', holds: (line) => line.data_scope_people > 0 || !!line.policy },
+  { key: 'narrowed', label: 'Narrowed', holds: (line) => line.narrowed },
 ]
 
 const accessHref = (table: string) => `${tableHref(table)}/access`
@@ -54,12 +56,17 @@ function Narrowed({ line }: { line: Line }) {
   const { policy } = line
   return (
     <div className="flex flex-col gap-0.5" data-testid="also-narrowed">
-      {line.data_scope_people > 0 && <span>Data Scope: {fmtCount(line.data_scope_people)} {line.data_scope_people === 1 ? 'person' : 'people'}</span>}
+      {line.data_scope_people > 0 && (
+        <span>
+          Data Scope: <ListLink table="Data Scope" testid="scope-link" filters={[['allow_table', 'in', line.data_scope_tables]]}>
+            {fmtCount(line.data_scope_people)} {line.data_scope_people === 1 ? 'person' : 'people'}
+          </ListLink>
+        </span>
+      )}
       {policy && (
         <span>
           App policy: only <Listed last="or" items={policy.roles.map((role) => <RoleLink key={role} role={role} />)} />
-          {policy.shared && `; rows marked ${policy.shared}, or their own`}
-          {policy.follows && `; ${policy.shared ? 'or ' : ''}as its ${policy.follows} is read`}
+          {policyNarrowing(policy) && `; ${policyNarrowing(policy)}`}
         </span>
       )}
     </div>
@@ -73,7 +80,8 @@ const COLUMNS: DataColumn<Line>[] = [
     key: 'who', header: 'Who reaches it', phone: 'value',
     cell: (line) => line.everyone ? 'Everyone who signs in'
       : line.readers.length ? <Listed items={line.readers.map((role) => <RoleLink key={role} role={role} />)} />
-      : <span className="text-ink-muted">No one yet</span>,
+      // no role holds a grant: System Managers still reach it, unless an app's policy keeps them out too
+      : <span className="text-ink-muted">{line.policy && !line.policy.roles.includes('System Manager') ? 'No one yet' : 'System Managers only'}</span>,
   },
   { key: 'rule', header: 'Which rows they read', phone: 'status', cell: (line) => <RuleTag line={line} /> },
   { key: 'narrowed', header: 'Also narrowed by', phone: 'value', cell: (line) => <Narrowed line={line} /> },

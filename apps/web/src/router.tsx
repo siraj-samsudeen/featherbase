@@ -886,7 +886,12 @@ const instanceHealthRoute = createRoute({
 const appsRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'apps',
-  component: () => <ManageOnly><Apps /></ManageOnly>,
+  // #1466: `app` names the app whose details are shown, so an app named on another screen links to its own details
+  validateSearch: (search: Record<string, unknown>): { app?: string } => (typeof search.app === 'string' && search.app ? { app: search.app } : {}),
+  component: function AppsRoute() {
+    const { app } = appsRoute.useSearch()
+    return <ManageOnly><Apps app={app} /></ManageOnly>
+  },
 })
 
 // #629: the glossary (everyone signed in; static segment, before $table).
