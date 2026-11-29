@@ -23,6 +23,8 @@ export interface ViewAsPerson {
 }
 export interface ViewAsState {
   may: boolean
+  /** #1466: who is really signed in, for the bar to say while they view as someone. */
+  tester?: { person: string; name: string }
   viewing?: (ViewAsPerson & { expires_at: string }) | null
   recent?: ViewAsPerson[]
   frequent?: ViewAsPerson[]
@@ -78,19 +80,67 @@ const CHANGED_KEY = 'featherbase.view-as.changed'
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (event) => { if (event.key === CHANGED_KEY) window.location.reload() })
 
-async function changeView(path: string, body: unknown, onError: (message: string) => void, viewing: ViewAsPerson | null) {
+/** #1466: where the tester was when they started viewing as someone, kept by this tab: Exit goes back there. */
+const FROM_KEY = 'featherbase.view-as.from'
+const here = () => `${window.location.pathname}${window.location.search}${window.location.hash}`
+function cameFrom(): string | null {
+  try { return window.sessionStorage.getItem(FROM_KEY) } catch { return null }
+}
+function rememberFrom(place: string | null) {
+  try {
+    if (place) window.sessionStorage.setItem(FROM_KEY, place)
+    else window.sessionStorage.removeItem(FROM_KEY)
+  } catch { /* private window: Exit stays on the page it is on */ }
+}
+
+/** `to`: where the page goes once the view has changed; otherwise it reloads where it is. */
+async function changeView(path: string, body: unknown, onError: (message: string) => void, viewing: ViewAsPerson | null, to?: string) {
   try {
     await api.post(path, body)
+    // a start remembers where the tester was (a switch keeps the first place); an exit goes back there
+    const back = viewing ? null : cameFrom()
+    if (viewing && !viewedPerson()) rememberFrom(here())
+    if (!viewing) rememberFrom(null)
     setViewedPerson(viewing && { row_id: viewing.person, full_name: viewing.name })
     try { window.localStorage.setItem(CHANGED_KEY, String(Date.now())) } catch { /* private window: this tab only */ }
-    window.location.reload()
+    const next = to ?? back
+    if (next && next !== here()) window.location.assign(next)
+    else window.location.reload()
   } catch (error) {
     onError(error instanceof ApiError ? error.message : 'Could not change the view. Try again.')
   }
 }
 
-/** Start viewing as a person from a page that names them (#1466: Check access). The page reloads as them. */
-export const startViewingAs = (person: ViewAsPerson, onError: (message: string) => void) => changeView('/api/view_as/start', { person: person.person }, onError, person)
+/** Start viewing as a person from a page that names them (#1466: Check access, the person's page). Such a page is
+ *  an administrator's, which the person may not open, so the view starts at their home; Exit comes back here. */
+export const startViewingAs = (person: ViewAsPerson, onError: (message: string) => void) => changeView('/api/view_as/start', { person: person.person }, onError, person, '/')
+
+/** Whether the signed-in person may view as `person` now; false while that is being asked, and for no person. */
+export function useMayViewAs(person: string | null | undefined): boolean {
+  const state = useViewAs()
+  const asked = useQuery({
+    queryKey: ['view-as-may', person],
+    queryFn: () => api.get<{ may: boolean }>(`/api/view_as/may?person=${encodeURIComponent(person!)}`),
+    enabled: Boolean(person && state.data?.may),
+    staleTime: 30_000,
+  })
+  return Boolean(asked.data?.may)
+}
+
+/** "View as <person>", offered on a page about that person to someone who may view as them. */
+export function ViewAsThisPerson({ person, name, detail }: { person: string; name: string; detail?: string | null }) {
+  const may = useMayViewAs(person)
+  const [error, setError] = useState<string | null>(null)
+  if (!may) return null
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <button type="button" className={buttonClasses({ variant: 'secondary' })} data-testid="view-as-this-person" onClick={() => void startViewingAs({ person, name }, setError)}>
+        View as {name}{detail && <span className="font-normal text-ink-muted"> · {detail}</span>}
+      </button>
+      {error && <span role="alert" className="text-xs text-negative" data-testid="view-as-this-person-error">{error}</span>}
+    </span>
+  )
+}
 
 /** One person: their record (a link when the tester may open it, #1227) and the button that views as them. */
 function PersonRow({ person, onPick }: { person: ViewAsPerson; onPick: (person: ViewAsPerson) => void }) {
@@ -203,7 +253,11 @@ export function NotWhileViewing({ what }: { what: string }) {
   )
 }
 
-/** The banner while viewing: who, for viewing only, Switch and Exit. */
+/** "14:32", the time on this device's clock. */
+const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+/** The bar while viewing, on every page (#1466, screen A4): who is viewed, that it is read-only, who is really
+ *  signed in, when it ends, Switch person and Exit. */
 export function ViewAsBanner() {
   const { data, error: stateError } = useViewAs()
   useReloadOnChange(data, stateError)
@@ -227,23 +281,31 @@ export function ViewAsBanner() {
   }, [endsAt])
   if (!data || !viewing) return null
   const line = identityLine(viewing)
+  const tester = data.tester
   return (
-    <div ref={wrapper} role="status" data-testid="view-as-banner" className="relative z-30 shrink-0 bg-ink px-3 py-1.5 text-surface">
+    <div ref={wrapper} role="status" data-testid="view-as-banner" className="relative z-30 shrink-0 border-b border-caution/40 bg-caution-tint px-3 py-1.5 text-ink">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Eye aria-hidden size={16} className="shrink-0" />
-        <p className="min-w-0 flex-1 text-sm">
-          Viewing as <strong data-testid="view-as-name"><RecordLink table="Person" rowId={viewing.person} name={viewing.name} canOpen={Boolean(data.person_link)} className="text-surface" /></strong>
-          {line && <span className="opacity-80"> · {line}</span>}
-          <span className="ml-2 inline-block rounded-full bg-caution px-2 py-0.5 align-middle text-xs font-semibold uppercase tracking-wide text-surface">For viewing only</span>
+        <Eye aria-hidden size={16} className="shrink-0 text-caution" />
+        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-sm">
+          <span>
+            <span className="font-medium">Viewing as </span>
+            <span data-testid="view-as-name"><RecordLink table="Person" rowId={viewing.person} name={viewing.name} canOpen={Boolean(data.person_link)} /></span>
+            {line && <span className="text-ink-muted"> · {line}</span>}
+          </span>
+          <span className="text-ink-muted" data-testid="view-as-terms">
+            <span className="font-medium text-caution">Read-only</span>
+            {tester && <> · you are <RecordLink table="Person" rowId={tester.person} name={tester.name} canOpen={Boolean(data.person_link)} /></>}
+            {' · '}ends <time dateTime={viewing.expires_at}>{clock(viewing.expires_at)}</time>
+          </span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => setSwitching((s) => !s)} aria-expanded={switching} data-testid="view-as-switch"
-            className="rounded-control border border-surface/40 px-3 py-1 text-sm font-medium hover:bg-surface/10 max-sm:min-h-11">Switch</button>
+            className={buttonClasses({ variant: 'secondary', className: 'max-sm:min-h-11' })}>Switch person</button>
           <button type="button" onClick={() => void changeView('/api/view_as/exit', {}, setError, null)} data-testid="view-as-exit"
-            className="rounded-control bg-surface px-3 py-1 text-sm font-semibold text-ink hover:opacity-90 max-sm:min-h-11">Exit</button>
+            className={buttonClasses({ variant: 'secondary', className: 'max-sm:min-h-11' })}>Exit</button>
         </div>
       </div>
-      {error && <p role="alert" className="mt-1 text-xs">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-xs text-negative">{error}</p>}
       {switching && (
         <div className={raisedClasses('absolute right-2 top-full z-40 mt-1 w-[min(26rem,calc(100vw-1rem))] p-2 text-ink')} data-testid="view-as-switch-panel">
           <ViewAsPicker state={data} autoFocus />

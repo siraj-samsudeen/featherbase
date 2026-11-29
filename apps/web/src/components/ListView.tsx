@@ -11,6 +11,7 @@ import { rowCapabilitiesQuery } from '../lib/row-capabilities'
 import { NO_COLUMN_TYPES, isArchived, isRowsReadOnly, isSystemWritten, isView, tableLabel, useMeta } from '../lib/meta'
 import { SaveAsView, ViewBanner } from './TableViews'
 import { dataColumns, isShown, listFields, listLeader, switchColumn, viewColumns, type ColumnArrangement } from '../lib/list-view-columns'
+import { ViewAsRows } from './ViewAsRows'
 import { describeView, listDefaultsWith, tableViewDefaultQuery, viewAsDefault } from '../lib/table-view-default'
 import { TableDefaultDialog } from './TableDefaultDialog'
 import { layoutSavesSettled } from '../lib/list-layout'
@@ -764,6 +765,8 @@ export function ListView({
           <span className="text-[13px] text-ink-subtle" data-testid="list-total">
             {count ?? <>{fmtCount(total)} total</>}
           </span>
+          {/* #1466: while viewing as someone, how many of the Table's rows that person reads, and why. */}
+          <ViewAsRows table={table} />
           {/* #1276: Explore's totals live on the list: the exact sum of its money
               (or other measure) column over every row the filters keep. */}
           {sumColumn && !withRetired && (

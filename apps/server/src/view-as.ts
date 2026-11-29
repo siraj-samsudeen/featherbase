@@ -303,6 +303,8 @@ export async function viewAsState(user: SessionUser) {
   const usable = async (ids: string[], cap: number) => (await viewableOnly(tester, ids.map((id) => described.get(id)!))).slice(0, cap)
   return {
     may: true as const,
+    // #1466: who is really signed in, for the bar to say while they view as someone
+    tester: { person: tester, name: await nameOf(tester) },
     viewing: row ? { ...described.get(String(row.person))!, expires_at: new Date(row.expires_at as string).toISOString() } : null,
     recent: await usable(recentIds, RECENT),
     frequent: await usable(frequentIds, FREQUENT),

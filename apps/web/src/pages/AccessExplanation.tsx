@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, getSessionUser, getSignedInUser } from '../lib/api'
+import { ViewAsThisPerson } from '../components/ViewAs'
 import { viewedPerson } from '../lib/viewing-as'
 import { ShownName } from '../lib/people'
 import { Card, EmptyState, Notice, ShieldLock, buttonClasses, fmtDate, fmtInstantIST } from '@featherbase/shop-floor'
@@ -111,7 +112,11 @@ export function AccessExplanation({ person: asked }: { person: string }) {
           </h1>
           <p className="text-sm text-ink-muted">As of today: what access exists and why, never the data itself.</p>
         </div>
-        {data && <LayoutToggle value={layout} onChange={setLayout} />}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* #1466: someone who may view as this person starts from here */}
+          {data && !self && !viewed && <ViewAsThisPerson person={person} name={data.person_name ?? 'this person'} />}
+          {data && <LayoutToggle value={layout} onChange={setLayout} />}
+        </div>
       </div>
       {refused && (
         // Not a failure, so not a red box (spec item 9): who may open it, and the way to your own.

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { RuleWord } from 'shared'
 import { Sentence, cx, fmtCount } from '@featherbase/shop-floor'
@@ -38,11 +38,19 @@ const MARK: Record<Step['state'], { sign: string; label: string; classes: string
 }
 
 const rowsWord = (n: number) => `${fmtCount(n)} ${n === 1 ? 'row' : 'rows'}`
-const record = (r: { table: string; row: string; name: string }) =>
-  r.table === 'Table' ? <TableLink table={r.row} label={r.name} />
-    : r.table === 'Installed App' ? <AppLink name={r.row} title={r.name} />
-    : <AdminRecordLink table={r.table} rowId={r.row} name={r.name} />
-const Words = ({ parts }: { parts: RuleWord[] }) => <Sentence parts={parts} renderRecord={record} />
+
+/** Which of the records a check names the viewer may open, and whether its steps lead to where they are changed.
+ *  On Check access a System Manager opens them all. A tester viewing as someone opens what that person opens. */
+export interface CheckOpens { opens: (table: string, row: string) => boolean; changes: boolean }
+export const CheckOpensContext = createContext<CheckOpens>({ opens: () => true, changes: true })
+
+function Record({ r }: { r: { table: string; row: string; name: string } }) {
+  const canOpen = useContext(CheckOpensContext).opens(r.table, r.row)
+  return r.table === 'Table' ? <TableLink table={r.row} label={r.name} canOpen={canOpen} />
+    : r.table === 'Installed App' ? <AppLink name={r.row} title={r.name} canOpen={canOpen} />
+    : <AdminRecordLink table={r.table} rowId={r.row} name={r.name} canOpen={canOpen} />
+}
+const Words = ({ parts }: { parts: RuleWord[] }) => <Sentence parts={parts} renderRecord={(r) => <Record r={r} />} />
 
 /** What a step leaves, at its right: a count, or why there is none. */
 function Left({ step }: { step: Step }) {
@@ -53,8 +61,8 @@ function Left({ step }: { step: Step }) {
 }
 
 /** Where a step is changed, beside where it comes from. */
-function Change({ step, check }: { step: Step; check: AccessCheck }): ReactNode {
-  if (step.state === 'not_reached') return null
+function Change({ step, check, offered }: { step: Step; check: AccessCheck; offered: boolean }): ReactNode {
+  if (step.state === 'not_reached' || !offered) return null
   const link = 'font-medium text-action underline-offset-2 hover:underline'
   if (step.key === 'reaches' || step.key === 'rule')
     return <Link to="/featherbase/admin/table/$table/access" params={{ table: check.table.name }} className={link} data-testid={`check-change-${step.key}`}>{step.key === 'rule' ? 'Change the rule' : 'Change the grants'}</Link>
@@ -67,7 +75,7 @@ function Change({ step, check }: { step: Step; check: AccessCheck }): ReactNode 
 
 export function StepLine({ step, check }: { step: Step; check: AccessCheck }) {
   const mark = MARK[step.state]
-  const change = Change({ step, check })
+  const change = Change({ step, check, offered: useContext(CheckOpensContext).changes })
   return (
     <li className={cx('grid grid-cols-[1.75rem_13rem_minmax(0,1fr)_auto] items-start gap-x-3 rounded-card border px-4 py-3 text-sm', step.state === 'stops' ? 'border-negative bg-negative-tint/40' : 'border-border')}
       data-testid={`check-step-${step.key}`} data-state={step.state}>
@@ -90,8 +98,9 @@ export function StepLine({ step, check }: { step: Step; check: AccessCheck }) {
 
 /** The outcome in one sentence: how many of how many rows, and whether they can change them. */
 export function Result({ check }: { check: AccessCheck }) {
-  const person = <AdminRecordLink table="Person" rowId={check.person.id} name={check.person.name} detail={check.person.detail} />
-  const table = <TableLink table={check.table.name} label={check.table.label} />
+  const { opens } = useContext(CheckOpensContext)
+  const person = <AdminRecordLink table="Person" rowId={check.person.id} name={check.person.name} detail={check.person.detail} canOpen={opens('Person', check.person.id)} />
+  const table = <TableLink table={check.table.name} label={check.table.label} canOpen={opens('Table', check.table.name)} />
   const of = check.total ? `the ${rowsWord(check.total)}` : 'the rows'
   const shared = check.shared ? ` ${rowsWord(check.shared)} shared with them ${check.shared === 1 ? 'opens' : 'open'} by ${check.shared === 1 ? 'its' : 'their'} link, outside the list.` : ''
   const change = check.can.change ? 'can change them' : 'cannot change them'

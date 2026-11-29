@@ -15,7 +15,7 @@ import { AppError, errorResponse } from './errors'
 import { addressRoutes, servesAppRoot } from './unavailable-address'
 import { unavailableHref } from 'shared'
 import { runInSession } from './session-context'
-import { VIEW_AS_ENDED, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
+import { VIEW_AS_ENDED, mayViewAsPerson, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { runViewingAs } from './view-as-context'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
 import { tableStorageIdentity } from './table-engine'
@@ -810,6 +810,22 @@ app.get('/api/view_as', async (c) => {
 app.get('/api/view_as/people', async (c) => {
   c.header('Cache-Control', 'no-store')
   return c.json(await searchViewAs(c.get('user'), c.req.query('q')))
+})
+// #1466: the tester's own questions about the person they view: how many of a Table's rows that person reads (for
+// each list to say), whether a named person may be viewed, and the check of why. Counts and reasons, never a row.
+app.get('/api/view_as/rows', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const { viewAsRows } = await import('./view-as-rows')
+  return c.json(await viewAsRows(c.get('user'), await resolveTableName(c.req.query('table') ?? '')))
+})
+app.get('/api/view_as/check', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const { viewAsCheck } = await import('./view-as-rows')
+  return c.json(await viewAsCheck(c.get('user'), await resolveTableName(c.req.query('table') ?? '')))
+})
+app.get('/api/view_as/may', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json({ may: await mayViewAsPerson(c.get('user'), c.req.query('person') ?? '') })
 })
 app.post('/api/view_as/start', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { person?: unknown } | null

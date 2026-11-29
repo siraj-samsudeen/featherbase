@@ -54,11 +54,12 @@ import { ChangeRecord } from './ChangeRecord'
 import { refreshWaitingAfterSave } from '../pages/WaitingForAccess'
 import { INSTANCE_HEALTH_QUERY_KEY } from '../pages/InstanceHealth'
 import { ArchivedBanner } from './ArchiveTable'
-import { ContentTabs, buttonClasses, menuItemClasses, MENU_GROUP_CLASSES, cardClasses, inputClasses, pillClasses, touchLinkClasses, raisedClasses } from '@featherbase/shop-floor'
+import { ContentTabs, Notice, buttonClasses, menuItemClasses, MENU_GROUP_CLASSES, cardClasses, inputClasses, pillClasses, touchLinkClasses, raisedClasses } from '@featherbase/shop-floor'
 import { RecordChips } from './RecordChips'
 import type { Row } from './form-row'
 import { FieldControl } from './FieldControl'
 import { usePageTitle } from '../lib/page-title'
+import { viewedPerson } from '../lib/viewing-as'
 
 // #545: a JSON column's box holds text while the person types. On save, text
 // typed into it becomes the value it describes; text that isn't JSON is
@@ -300,6 +301,8 @@ export function FormView({
   }
 
   const m = meta.data!
+  /** #1466: whom a tester views as, when they do: the form then offers no change, and says so. */
+  const viewed = viewedPerson()
   // #1267: a saved Person's page is laid out in two columns of its own.
   const personPage = !isNew && table === 'Person'
 
@@ -620,6 +623,12 @@ export function FormView({
   // the Form tab's field grid keeps its own line length (max-w-[50rem]).
   return (
     <div data-testid="form-view" className={`min-w-0 [overflow-wrap:anywhere] ${unsaved && !rowsReadOnly ? 'pb-20' : ''}`}>
+      {/* #1466: while viewing as someone no record offers a change: say why, rather than leave Save missing. */}
+      {viewed && (
+        <div className="mb-3" data-testid="view-as-read-only">
+          <Notice tone="caution">View as is read-only: you are seeing this as {viewed.full_name ?? 'them'}, and nothing here can be changed. Exit View as to change it as yourself.</Notice>
+        </div>
+      )}
       <nav className="mb-2 flex flex-wrap items-center gap-x-1 text-xs text-ink-muted" data-testid="breadcrumbs">
         <ModuleCrumb meta={meta.data} className={touchLinkClasses('hover:underline')} testid="breadcrumb-module" />
         <span aria-hidden="true">/</span>
