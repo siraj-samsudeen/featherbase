@@ -51,7 +51,8 @@ describe('#1466 what one Table\'s Access page reads', () => {
       limits: { data_scope_people: 0, shared_rows: 0, shared_people: 0, policy: null },
     })
     // a date is no place: its text differs between SQL and code
-    expect(read.place_columns.map((column) => column.name)).toEqual(['store_code', 'host', 'vendor', 'follows'])
+    // nor is a person: no kind of place is read from a column that links to Person
+    expect(read.place_columns.map((column) => column.name)).toEqual(['store_code', 'vendor', 'follows'])
     expect(read.place_columns[0]).toEqual({ name: 'store_code', label: 'Store code' })
   })
 
@@ -200,7 +201,7 @@ describe('#1466 a Table\'s access is saved whole or not at all', () => {
     await roles(admin)
     await admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: true }], row_rule: { kind: 'all' } })
     const refused = await expectRefused(admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: false }, { role: 'Ta Lead', can_read: true }], row_rule: { kind: 'places', columns: {} } }), 417)
-    expect(refused.fields).toEqual({ row_rule: 'Map at least one scope filter to a column' })
+    expect(refused.fields).toEqual({ row_rule: 'Choose a column for at least one kind of place' })
     expect((await grantsOf(admin, VISIT.name)).map((line) => line.role)).toEqual(['Ta Clerk'])
     expect(await storedRule(VISIT.name)).toEqual({ kind: 'all' })
   })
@@ -211,6 +212,13 @@ describe('#1466 a Table\'s access is saved whole or not at all', () => {
     // a grant narrowed to a person's own rows is not the simple grid's to clear
     await admin.post('/api/save_row', { table: 'Permission', row: { ref_table: VISIT.name, role: 'Ta Clerk', operation: 'read', scope_mode: 'creator', column_rule: 'basic' } })
     await expectRefused(admin.put(access(VISIT), { grants: [{ role: 'Ta Clerk', can_read: false }], row_rule: { kind: 'all' } }), 417, 'Edit the individual Permission Rows')
+    expect(await storedRule(VISIT.name)).toBeNull()
+  })
+
+  test('one column cannot serve two kinds of place', async ({ admin }) => {
+    await visits(admin)
+    const refused = await expectRefused(admin.put(access(VISIT), { row_rule: { kind: 'places', columns: { store: 'store_code', section: 'store_code' } } }), 417)
+    expect(refused.fields).toEqual({ row_rule: 'Store code is chosen for two kinds of place. Choose a different column for each kind.' })
     expect(await storedRule(VISIT.name)).toBeNull()
   })
 

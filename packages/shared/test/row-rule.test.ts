@@ -19,7 +19,7 @@ describe('#1459 a row rule is one of a closed set of kinds', () => {
   it('says what a rule half made is missing', () => {
     const reason = (rule: unknown) => rowRuleSchema.safeParse(rule).error?.issues[0]?.message
     expect(reason({ kind: 'through' })).toBe('Choose the column the rows are read through')
-    expect(reason({ kind: 'places', columns: {} })).toBe('Map at least one scope filter to a column')
+    expect(reason({ kind: 'places', columns: {} })).toBe('Choose a column for at least one kind of place')
   })
 
   it('says each rule in a few words', () => {

@@ -109,6 +109,6 @@ describe('a Table about places', () => {
     expect(await problems({ rowRules: { 'Shop Store': { kind: 'places', columns: { store: 'store' } } } })).toContain('not one of the app')
     expect(await problems({ rowRules: { [ANSWER]: { kind: 'places', columns: { store: 'missing' } } } })).toContain('cannot be narrowed by missing')
     expect(await problems({ rowRules: { [ANSWER]: { kind: 'places', columns: { store: 'notes' } } } })).toContain('cannot be narrowed by notes')
-    expect(await problems({ rowRules: { [ANSWER]: { kind: 'places', columns: {} } } })).toContain('Map at least one scope filter')
+    expect(await problems({ rowRules: { [ANSWER]: { kind: 'places', columns: {} } } })).toContain('Choose a column for at least one kind of place')
   })
 })
