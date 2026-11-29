@@ -8,6 +8,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { config } from './config'
 import { sql, withTransaction } from './db'
+import { permissionMatrix, setMatrixRole } from './permission-matrix'
 import { assertRowsWritable } from './system-written'
 import { assertNotView, storedTable } from './views'
 import { AppError, errorResponse } from './errors'
@@ -18,7 +19,7 @@ import { VIEW_AS_ENDED, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSess
 import { runViewingAs } from './view-as-context'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
 import { tableStorageIdentity } from './table-engine'
-import { deleteDoc, getDoc, revokeGrant, rowCapabilities, saveDoc } from './document'
+import { deleteDoc, getDoc, rowCapabilities, saveDoc } from './document'
 import { rowForCaller } from './row-readers'
 import { countDocs, getList, groupCount } from './query'
 import { hasMandatoryRowAccess, mandatoryReferencesWhere } from './mandatory-access'
@@ -1600,70 +1601,17 @@ app.post('/api/pin_chart_to_dashboard', async (c) => {
   return c.json(await pinChartToDashboard(dashboard, chart, who(c)))
 })
 
-// The existing simple matrix is a presentation of operation contributions.
-// Granular selections and scoped contributions are edited as Permission Rows;
-// this coarse editor must never replace them with broader permissions.
-const MATRIX_OPERATIONS = {
-  can_read: 'read', can_write: 'update', can_create: 'create', can_delete: 'delete',
-  can_submit: 'submit', can_cancel: 'cancel', can_amend: 'amend',
-} as const
-
 app.get('/api/permissions/:table', async (c) => {
   await assertSystemManager(who(c))
-  const table = c.req.param('table')
-  const roles = (await sql`select row_id from role order by row_id`).map((r) => r.row_id as string)
-  // The basic Rows the matrix edits; a contribution that depends on another
-  // grant is not a tick of its own.
-  const rows = await sql`select role, operation from permission where ref_table = ${table}
-    and parent_permission is null and requires_permission is null`
-  const perms = roles.map((role) => ({ role, ...Object.fromEntries(Object.entries(MATRIX_OPERATIONS)
-    .map(([flag, operation]) => [flag, rows.some((row) => row.role === role && row.operation === operation)])) }))
-  return c.json({ table, roles, perms })
+  return c.json(await permissionMatrix(c.req.param('table')))
 })
 
 app.post('/api/permissions/:table', async (c) => {
   const user = who(c)
   await assertSystemManager(user)
-  const table = c.req.param('table')
   const body = (await c.req.json().catch(() => ({}))) as { role?: string } & Record<string, unknown>
   if (!body.role) throw new AppError('ValidationError', 'Expected { role }')
-  await withTransaction(async () => {
-    // The matrix is the basic-level Rows of one role, as its one flag Row was:
-    // added operations keep that Row's creator restriction and app ownership.
-    const existing = await sql`select * from permission where ref_table = ${table} and role = ${body.role!}
-      and parent_permission is null and requires_permission is null for update`
-    const shapes = new Set(existing.map((row) => `${String(row.scope_mode)} ${String(row.owner_app ?? '')}`))
-    if (existing.some((row) => row.column_rule !== 'basic') || shapes.size > 1)
-      throw new AppError('ValidationError', 'Edit the individual Permission Rows to preserve their scopes and Column selections')
-    const [shape] = existing
-    // Clearing the last tick would forget the creator restriction or app
-    // ownership, and ticking again would grant wider than the role ever held.
-    if (shape && (shape.scope_mode !== 'all' || shape.owner_app) && !Object.keys(MATRIX_OPERATIONS).some((flag) => body[flag]))
-      throw new AppError('ValidationError', 'Edit the individual Permission Rows to preserve their scopes and app ownership')
-    for (const [flag, operation] of Object.entries(MATRIX_OPERATIONS)) {
-      const contributions = existing.filter((row) => row.operation === operation)
-      if (!body[flag]) {
-        for (const row of contributions) {
-          // A deeper grant that needs this one would be gone for good, where
-          // clearing the old flag left it to work again when ticked back.
-          const dependents = await sql`select distinct role from permission
-            where requires_permission = ${String(row.row_id)} or parent_permission = ${String(row.row_id)} order by role`
-          if (dependents.length)
-            throw new AppError('ValidationError', `Deeper access of ${dependents.map((d) => String(d.role)).join(', ')} needs this grant: edit the individual Permission Rows`)
-          await revokeGrant(String(row.row_id), user)
-        }
-      } else if (!contributions.length) {
-        const saved = await saveDoc('Permission', {
-          ref_table: table, role: body.role, operation, scope_mode: shape?.scope_mode ?? 'all', column_rule: 'basic',
-        }, user)
-        if (shape?.owner_app) {
-          await sql`update permission set owner_app = ${String(shape.owner_app)} where row_id = ${String(saved.row_id)}`
-          // On the install ledger, so uninstalling the app removes it too.
-          await sql`update installed_app set perms = coalesce(perms, '[]'::jsonb) || ${sql.json([String(saved.row_id)])} where name = ${String(shape.owner_app)}`
-        }
-      }
-    }
-  })
+  await setMatrixRole(c.req.param('table'), body.role, body, user)
   return c.json({ ok: true })
 })
 
