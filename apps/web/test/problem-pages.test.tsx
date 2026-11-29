@@ -91,12 +91,12 @@ test('a list whose rows the network drops says it could not load them, and Try a
   expect(await screen.findByText('pp-listed', {}, T)).toBeInTheDocument()
 })
 
-test('a Portal Table the viewer may not read leads to Featherbase, not the Admin home', async ({ admin, createUser }) => {
+test('outside the Admin, a Table the viewer may not read leads to Featherbase, not the Admin home', async ({ admin, createUser }) => {
   await aTable(admin)
   await admin.post('/api/table_def', { name: 'Pp Desk', columns: [{ column_name: 'code', column_type: 'Data' }] })
   await grantRole(admin, { table: 'Pp Desk', role: 'Pp Reader', can_read: true })
   const reader = await createUser({ roles: ['Pp Reader'] })
-  await renderApp('/featherbase/portal/pp-probe/NOPE', reader)
+  await renderApp('/featherbase/print/pp-probe/NOPE', reader)
   const page = await screen.findByTestId('problem-no-access', {}, T)
   expect(within(page).getByRole('link', { name: 'Go to Featherbase' })).toHaveAttribute('href', '/')
   expect(within(page).queryByRole('link', { name: 'Go to the Admin home' })).not.toBeInTheDocument()

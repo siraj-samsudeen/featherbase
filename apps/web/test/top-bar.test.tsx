@@ -1,5 +1,5 @@
 // #489 (design D3, "One top bar on every address"): one bar, drawn by the
-// platform, on the Admin screens, the Portal, the no-access page and the account pages. The address names it; the right side
+// platform, on the Admin screens, the no-access page, an address with nothing there and the account pages. The address names it; the right side
 // is "Open Admin" (app addresses, people who can use Admin), the theme toggle
 // and the Account menu. What jsdom cannot see (pixels: the bar's height and
 // frame on both addresses, sideways scroll, wrapping, and a real browser
@@ -44,10 +44,9 @@ function onAddressThatOpens(opens: string) {
 
 /** #1253: the platform's chrome. A page with a sidebar has no top bar: the
  *  switcher is at the sidebar's top and the account at its foot. A page
- *  without one (the Portal, no access, an account page on an app's address)
- *  keeps the bar. */
-/** A Featherbase page outside the Admin shell, drawn under the plain bar. */
-const PORTAL = '/featherbase/portal/person'
+ *  without one (no access, an address with nothing there) keeps the bar. */
+/** A Featherbase page outside the Admin shell, drawn under the plain bar: an address with nothing there. */
+const NO_SIDEBAR = '/featherbase/no-such-page'
 const bar = () => waitFor(() =>
   document.querySelector<HTMLElement>('[data-testid="admin-sidebar"], [data-testid="account-sidebar"]') ?? screen.getByTestId('top-bar'))
 const nameElement = async () => within(await bar()).findByTestId('top-bar-name')
@@ -237,7 +236,7 @@ test("on an app's address the account page has the bar and no Admin menus, even 
 test("Open Admin is offered on an app's address to a person who can use Admin", async ({ admin }) => {
   await installDashApp(admin)
   onAddressThatOpens('dash')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   expect(await within(await settledBar()).findByTestId('open-admin')).toHaveTextContent('Open Admin')
 })
 
@@ -270,7 +269,7 @@ test('Open Admin is not offered on the account page on the Admin address', async
 })
 
 test('Open Admin is not offered on a host the list does not name, which holds the Admin', async ({ admin }) => {
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   const bar = await settledBar()
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(within(bar).queryByTestId('open-admin')).not.toBeInTheDocument()
@@ -279,7 +278,7 @@ test('Open Admin is not offered on a host the list does not name, which holds th
 test('at phone width Open Admin is not in the Account menu on the Admin address', async ({ admin }) => {
   phoneWidth()
   onAddressThatOpens('admin')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await settledBar()
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(within(await openAccountMenu()).queryByTestId('open-admin')).not.toBeInTheDocument()
@@ -288,7 +287,7 @@ test('at phone width Open Admin is not in the Account menu on the Admin address'
 test('the right side reads Open Admin, the theme toggle, then the Account menu', async ({ admin }) => {
   await installDashApp(admin)
   onAddressThatOpens('dash')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await within(await settledBar()).findByTestId('open-admin')
   const right = within(await settledBar()).getByTestId('top-bar-right')
   const order = [...right.querySelectorAll('[data-testid="open-admin"], [data-testid="theme-toggle"], [data-testid="session-user"]')]
@@ -299,7 +298,7 @@ test('the right side reads Open Admin, the theme toggle, then the Account menu',
 // ---- 5. the Account menu --------------------------------------------------------
 
 test('the Account menu holds the name, + Add Another Account (#1255), Sign-In Methods, Connected Apps (#1207), What You Can See (#628), then Log Out', async ({ admin }) => {
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   const menu = await openAccountMenu()
   const order = [...menu.querySelectorAll('[data-testid="account-identity"], [role="menuitem"]')].map((el) => el.getAttribute('data-testid'))
   expect(order).toEqual(['account-identity', 'add-account', 'account-sign-in-methods', 'account-connected-apps', 'account-access-explanation', 'logout'])
@@ -350,7 +349,7 @@ test("for someone who may not open Person records, the name in the Account menu 
 // ---- 6. no loose Sign-In Methods or Log Out --------------------------------------
 
 test.for([
-  ['the Portal', '/featherbase/portal/person'],
+  ['an address with nothing there', NO_SIDEBAR],
   ['the Admin screens', '/featherbase/admin'],
 ] as const)('%s has no Sign-In Methods or Log Out outside the Account menu', async ([, path], { admin }) => {
   await renderApp(path, admin)
@@ -394,7 +393,7 @@ test('at phone width Open Admin and the theme toggle move into the Account menu,
   phoneWidth()
   await installDashApp(admin)
   onAddressThatOpens('dash')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   const right = within(await settledBar()).getByTestId('top-bar-right')
   expect(within(right).queryByTestId('open-admin')).toBeNull()
   expect(within(right).queryByTestId('theme-toggle')).toBeNull()
@@ -408,7 +407,7 @@ test('at phone width Open Admin and the theme toggle move into the Account menu,
 // phone menu; it reads "Device" there, and keeps the full accessible name.
 test("at phone width the menu's device choice reads Device and is named Same as device", async ({ admin }) => {
   phoneWidth()
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await settledBar()
   const menu = await openAccountMenu()
   const device = within(menu).getByTestId('theme-device')
@@ -428,7 +427,7 @@ test('at phone width a theme chosen in the Account menu sticks after the menu cl
     if (url.includes('/api/set_theme')) await held
     return real(input, init)
   })
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await settledBar()
   const menu = await openAccountMenu()
   await userEvent.click(within(menu).getByTestId('theme-dark'))
@@ -478,7 +477,7 @@ test("a slow theme save from the person before does not hide the next person's t
     if (url.includes('/api/set_theme')) await held // the write lands; its answer is slow
     return answer
   })
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await settledBar()
   await userEvent.click(screen.getByTestId('theme-dark'))
   await openAccountMenu()
@@ -509,7 +508,7 @@ test('while whoami loads the bar shows its name and nothing on the right', async
       : real(input, init))
   await installDashApp(admin)
   onAddressThatOpens('dash')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   expect(await barName()).toHaveTextContent('Dash stand-in')
   expect(within(await bar()).getByTestId('top-bar-right')).toBeEmptyDOMElement()
 })
@@ -517,7 +516,7 @@ test('while whoami loads the bar shows its name and nothing on the right', async
 // ---- 11. keyboard -------------------------------------------------------------------
 
 test('Escape closes the Account menu and returns focus to the avatar', async ({ admin }) => {
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await openAccountMenu()
   screen.getByTestId('logout').focus()
   await userEvent.keyboard('{Escape}')
@@ -536,14 +535,14 @@ test("Tab from the Admin command bar reaches its recents instead of closing them
 })
 
 test('Enter on the avatar opens the Account menu', async ({ admin }) => {
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   ;(await screen.findByTestId('session-user')).focus()
   await userEvent.keyboard('{Enter}')
   expect(await screen.findByTestId('account-menu')).toBeInTheDocument()
 })
 
 test('Space on the avatar opens the Account menu', async ({ admin }) => {
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   ;(await screen.findByTestId('session-user')).focus()
   await userEvent.keyboard(' ')
   expect(await screen.findByTestId('account-menu')).toBeInTheDocument()
@@ -581,7 +580,7 @@ test('the Admin bar stays named and its Account menu usable when the brand endpo
 test("Tab walks the bar on an app's address: Open Admin, the three theme choices, then the Account menu", async ({ admin }) => {
   await installDashApp(admin)
   onAddressThatOpens('dash')
-  await renderApp(PORTAL, admin)
+  await renderApp(NO_SIDEBAR, admin)
   await within(await settledBar()).findByTestId('open-admin')
   ;(await nameElement()).focus()
   const reached: string[] = []
