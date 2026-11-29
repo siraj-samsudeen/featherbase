@@ -295,10 +295,10 @@ function peopleOf(answer: unknown): ViewAsPerson[] {
   })
 }
 
-/** Keep only the people this tester may view, in order. */
-async function viewableOnly(tester: string, people: ViewAsPerson[]): Promise<ViewAsPerson[]> {
+/** Keep only the people this tester may view (or, `acting`, act as), in order. */
+async function viewableOnly(tester: string, people: ViewAsPerson[], acting: boolean): Promise<ViewAsPerson[]> {
   const kept: ViewAsPerson[] = []
-  for (const entry of people) if (!(await unviewable(tester, entry.person))) kept.push(entry)
+  for (const entry of people) if (!(await unviewable(tester, entry.person, acting))) kept.push(entry)
   return kept
 }
 
@@ -315,7 +315,7 @@ export async function searchViewAs(user: SessionUser, q: unknown): Promise<ViewA
     where enabled and not built_in and full_name ilike ${`%${typed.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}
     order by full_name, row_id limit ${SEARCH_LIMIT}`).map((r) => String(r.row_id)).filter((id) => !listed.has(id))
   const people = [...answer, ...(await describe(user.row_id, named))]
-  return (await viewableOnly(user.row_id, people)).slice(0, SEARCH_LIMIT)
+  return (await viewableOnly(user.row_id, people, app.acts)).slice(0, SEARCH_LIMIT)
 }
 
 /** Whether this person may view as anyone, whom they are viewing as now, and their Recent and Frequently used. */
@@ -337,7 +337,7 @@ export async function viewAsState(user: SessionUser) {
     order by count(*) desc, max(created_at) desc limit ${FREQUENT * 2}`).map((r) => String(r.person))
   const all = [...new Set([...(row ? [String(row.person)] : []), ...recentIds, ...frequentIds])]
   const described = new Map((await describe(tester, all)).map((entry) => [entry.person, entry]))
-  const usable = async (ids: string[], cap: number) => (await viewableOnly(tester, ids.map((id) => described.get(id)!))).slice(0, cap)
+  const usable = async (ids: string[], cap: number) => (await viewableOnly(tester, ids.map((id) => described.get(id)!), mode === 'act')).slice(0, cap)
   return {
     may: true as const,
     // #1469: what the one button offers this tester: acting, or only viewing.

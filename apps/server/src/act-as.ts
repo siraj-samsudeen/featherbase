@@ -27,8 +27,8 @@ type Db = typeof sql
 const STAMPS = new Set(['updated_at', 'updated_by', 'created_at', 'created_by'])
 
 /**
- * Record one row changed while acting. Called by the trigger chain on every Table (controllers/
- * act-as-mark.ts), so a row changed by an app action or another trigger in the same request is
+ * Record one row changed while acting. Called by the trigger chain on every Table (runHooks,
+ * controllers.ts), so a row changed by an app action or another trigger in the same request is
  * recorded too. `shown` keeps the columns the person may read, so the session's list never shows
  * more of a row than the tester already saw as them.
  */

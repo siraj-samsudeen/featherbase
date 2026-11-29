@@ -261,8 +261,13 @@ describe('Act as: sessions', () => {
 
   test('a System Manager is acted as by a System Manager; a built-in account by no one', async ({ admin, createUser }) => {
     const { priya, arun } = await actAsWorld(admin, createUser)
+    // The picker follows the same rule: a System Manager is offered only to a tester who is one.
+    const offered = async () => (await priya.get<{ person: string }[]>('/api/view_as/people?q=Arun')).map((p) => p.person)
+    expect(await offered()).toEqual([])
     await giveRole(priya.user!, 'System Manager')
+    expect(await offered()).toEqual([arun.user])
     expect(await answer(start(priya, arun.user))).toEqual([200, ''])
+    expect((await priya.get<{ recent: { person: string }[] }>('/api/view_as')).recent.map((p) => p.person)).toEqual([arun.user])
     expect(await answer(start(priya, 'Administrator', true))).toEqual([403, 'A built-in account cannot be viewed'])
     // Losing System Manager while acting as one ends it at the next request.
     await sql`delete from has_role where parent = ${priya.user!} and role = 'System Manager'`

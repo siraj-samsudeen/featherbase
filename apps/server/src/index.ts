@@ -761,13 +761,13 @@ app.post('/deliver/app', async (c) => {
   return c.json(await deliverApp(await c.req.json().catch(() => null)))
 })
 
-/** #1222: an app the person being viewed can't open. Nothing is asked in their name. */
-function viewingNoAccessPage(name: string): string {
+/** #1222: an app the person being viewed (#1469: or acted as) can't open. Nothing is asked in their name. */
+function viewingNoAccessPage(name: string, acting = false): string {
   const who = name.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not open to ${who}</title></head>
     <body style="font:16px system-ui;background:#f4f5f6;color:#1c2126;margin:0;padding:8vw"><main style="max-width:36rem;margin:auto;background:white;border:1px solid #ebeef0;border-radius:8px;padding:2rem">
-    <h1>${who} can't open this application</h1><p>You are viewing as ${who}, for viewing only. They have no access to it, so there is nothing of theirs to see here.</p>
-    <form method="post" action="/api/view_as/exit"><button type="submit" style="font:inherit;padding:.5rem 1rem;border-radius:6px;border:0;background:#1c2126;color:white;cursor:pointer">Exit View as</button></form></main></body></html>`
+    <h1>${who} can't open this application</h1><p>You are ${acting ? `acting as ${who}` : `viewing as ${who}, for viewing only`}. They have no access to it, so there is nothing of theirs to see here.</p>
+    <form method="post" action="/api/view_as/exit"><button type="submit" style="font:inherit;padding:.5rem 1rem;border-radius:6px;border:0;background:#1c2126;color:white;cursor:pointer">Exit ${acting ? 'Act as' : 'View as'}</button></form></main></body></html>`
 }
 
 // #1207: how an agent signs in from the agent address alone (agent-auth-routes.ts).
@@ -946,7 +946,7 @@ app.get('*', async (c, next) => {
           : c.redirect(unavailableHref(url.pathname), 302)
       if (!navigation || path.extname(asset)) throw error
       // #1222: while viewing, nothing is asked in the viewed person's name; just say they can't open it.
-      if (viewing) return c.html(viewingNoAccessPage(viewing.as.name), 403)
+      if (viewing) return c.html(viewingNoAccessPage(viewing.as.name, viewing.as.acting), 403)
       // #955: a served app this person cannot open: opening it is the request.
       const asked = user && (await requestAccess(user.row_id, name))
       if (asked && asked.state !== 'open')

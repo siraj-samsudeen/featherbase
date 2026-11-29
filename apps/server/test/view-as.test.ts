@@ -185,6 +185,20 @@ describe('View as on the platform', () => {
     expect(await sql`select count(*)::int as n from access_request`).toEqual([{ n: 0 }])
   })
 
+  // #1469: the same page while acting says so, and its button exits Act as.
+  test("opening an app the person acted as can't open says acting, and asks for nothing in their name", async ({ admin, createUser }) => {
+    expect(await discoverPackages([await viewable({ role: TESTER, people: 'people', actRole: 'Bar Actor' }, ['Bar Reader', TESTER, 'Bar Actor'])])).toEqual([])
+    await admin.post('/api/install_app', { name: 'barproof' })
+    const actor = await createUser({ email: 'actor@example.test', roles: ['Bar Actor'] })
+    const outsider = await createUser({ email: 'outsider3@example.test', fullName: 'Made-up Outsider', roles: [] })
+    expect((await status(start(actor, outsider.user)))[0]).toBe(200)
+    const page = await actor.fetch('/barproof/', { headers: { accept: 'text/html' } })
+    const html = await page.text()
+    expect([page.status, html]).toEqual([403, expect.stringContaining('You are acting as Made-up Outsider. They have no access to it')])
+    expect(html).toContain('>Exit Act as</button>')
+    expect(await sql`select count(*)::int as n from access_request`).toEqual([{ n: 0 }])
+  })
+
   test('opening an app page just after View as ends sends the tester back to the same page, as themself', async ({ admin, createUser }) => {
     const { tester, person } = await install(admin, createUser)
     expect((await status(start(tester, person.user)))[0]).toBe(200)
