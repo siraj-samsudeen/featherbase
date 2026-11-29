@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ROW_RULE_KINDS, rowRuleSchema, rowRuleSentence, rowRuleWords, ruleWordsText } from '../src/row-rule'
+import { ROW_RULE_KINDS, rowRuleSchema, policyNarrowing, rowRuleSentence, rowRuleWords, ruleWordsText } from '../src/row-rule'
 
 describe('#1459 a row rule is one of a closed set of kinds', () => {
   it('reads each kind, and nothing else', () => {
@@ -54,6 +54,28 @@ describe('#1459 a row rule is one of a closed set of kinds', () => {
       .toBe('A person reads the rows within their places on the org chart, by store (Store code) and section (section), and the rows they created. Those holding Head Office or Audit read every row. System Managers always read every row.')
     expect(say({ kind: 'through', column: 'vendor' })).toBe('A person reads the rows whose Vendor is a Vendors row they can read. System Managers always read every row.')
     expect(say({ kind: 'through', column: 'project' })).toBe('A person reads the rows whose project is a row they can read. System Managers always read every row.')
+  })
+
+  it('leaves System Manager out of the roles that read every row: the last sentence says it (#1466)', () => {
+    const say = (rule: Parameters<typeof rowRuleSentence>[0]) => ruleWordsText(rowRuleSentence(rule))
+    expect(say({ kind: 'own', whole_for: ['Store Manager', 'System Manager'] }))
+      .toBe('A person reads the rows they created. Those holding Store Manager read every row. System Managers always read every row.')
+    expect(say({ kind: 'own', whole_for: ['System Manager'] })).toBe('A person reads the rows they created. System Managers always read every row.')
+  })
+
+  it('never says every row where an app policy narrows the rows (#1466)', () => {
+    const say = (rule: Parameters<typeof rowRuleSentence>[0], policy: { shared: string | null; follows: string | null }) => ruleWordsText(rowRuleSentence(rule, { policy }))
+    expect(policyNarrowing({ shared: null, follows: null })).toBeNull()
+    expect(policyNarrowing(null)).toBeNull()
+    // a policy that only names roles narrows no rows
+    expect(say({ kind: 'all' }, { shared: null, follows: null })).toBe('Everyone who reaches this Table reads every row.')
+    expect(say({ kind: 'all' }, { shared: 'Shared', follows: null }))
+      .toBe('Everyone who reaches this Table reads the rows the app’s access policy leaves them: the rows marked Shared and the rows they created. It narrows System Managers too.')
+    expect(say({ kind: 'all' }, { shared: 'Shared', follows: 'Project' }))
+      .toBe('Everyone who reaches this Table reads the rows the app’s access policy leaves them: the rows marked Shared and the rows they created; a row with a Project is read as that row is. It narrows System Managers too.')
+    expect(say({ kind: 'own', whole_for: ['Lead'] }, { shared: null, follows: 'Project' }))
+      .toBe('A person reads the rows they created. Those holding Lead read every row. The app’s access policy narrows these further, for System Managers too: a row is read as its Project is.')
+    expect(say({ kind: 'administrators' }, { shared: 'Shared', follows: null })).toBe('Only System Managers read its rows. The app’s access policy narrows these further, for System Managers too: the rows marked Shared and the rows they created.')
   })
 
   it('says what is still to choose, for a rule half made', () => {
