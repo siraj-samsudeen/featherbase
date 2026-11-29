@@ -44,10 +44,10 @@ export const NOT_PLACED = 'Not placed in a section'
 /** Each store's org chart today, a few at a time, in store order (so the first person of a role is the same every
  *  load). A chart that can't be read is asked once more; if it still fails the whole load fails, so the page says it
  *  couldn't load rather than leave the store silently out of every category head's figures. */
-async function orgsOf(stores: string[]): Promise<Map<string, OrgChart>> {
+async function orgsOf(stores: string[], codesAt: (store: string) => string[]): Promise<Map<string, OrgChart>> {
   const got = new Map<string, OrgChart>()
   for (let i = 0; i < stores.length; i += 4)
-    await Promise.all(stores.slice(i, i + 4).map(s => orgOf(s).catch(() => orgOf(s)).then(o => { got.set(s, o) })))
+    await Promise.all(stores.slice(i, i + 4).map(s => orgOf(s, codesAt(s)).catch(() => orgOf(s, codesAt(s))).then(o => { got.set(s, o) })))
   return new Map(stores.map(s => [s, got.get(s)!]))
 }
 
@@ -68,7 +68,8 @@ export async function loadRealChain(monthOf: string | null = null): Promise<Chai
   ])
   const lines = linesFrom({ lines: rows, sales, plans, others } as CopiedRows)
   const stores = [...new Set(lines.map(l => l.store))].sort()
-  const orgs = await orgsOf(stores)
+  // each store's chart is asked about the codes its lines carry, so a subcategory in no section keeps its heads (#1465)
+  const orgs = await orgsOf(stores, s => [...new Set(lines.filter(l => l.store === s && l.code).map(l => l.code!))])
 
   // place each line on its store's org chart today: its section and floor, the store's name and region
   const names: Record<string, string> = {}
@@ -89,12 +90,13 @@ export async function loadRealChain(monthOf: string | null = null): Promise<Chai
       s.teamLeaders.forEach((tl, i) => people.push({ id: s.teamLeaderIds[i], name: tl, role: 'Team Leader', place: `${store} · ${s.name}`, places: [{ store, codes: null }] }))
     }
     org.storeManagers.forEach((sm, i) => people.push({ id: org.storeManagerIds[i], name: sm, role: 'Store Manager', place: store, places: [{ store, codes: null }] }))
-    for (const [code, sub] of Object.entries(org.subcategories)) {
-      // grouped by the head's Employee row: two heads who share a name stay two people
-      if (!sub.categoryHeadId) continue
-      headNames.set(sub.categoryHeadId, sub.categoryHead ?? sub.categoryHeadId)
-      const mine = heads.get(sub.categoryHeadId) ?? heads.set(sub.categoryHeadId, new Map()).get(sub.categoryHeadId)!
-      ;(mine.get(store) ?? mine.set(store, new Set()).get(store)!).add(code)
+    // every head at the store (category, subdivision, division and merchandising heads, #1465) with all they cover,
+    // grouped by the head's Employee row: two heads who share a name stay two people
+    for (const h of org.heads ?? []) {
+      headNames.set(h.id, h.name)
+      const mine = heads.get(h.id) ?? heads.set(h.id, new Map()).get(h.id)!
+      const at = mine.get(store) ?? mine.set(store, new Set()).get(store)!
+      h.codes.forEach(c => at.add(c))
     }
   }
   const size = (p: ChainPerson) => p.places.reduce((t, x) => t + (x.codes?.length ?? 0), 0)

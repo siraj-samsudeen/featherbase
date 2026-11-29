@@ -457,9 +457,14 @@ const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkat
  *  signed_in: the signed-in person on that org chart. */
 export const reads = {
   org_chart: (ctx: { payload: unknown; baseTables: Parameters<typeof orgChart>[0] }) => {
-    const store = String((ctx.payload as { store?: unknown } | null)?.store ?? '')
+    const payload = ctx.payload as { store?: unknown; codes?: unknown } | null
+    const store = String(payload?.store ?? '')
     if (!/^[A-Z0-9]{2,8}$/.test(store)) throw new Error('Name a store by its site code, such as ATK')
-    return orgChart(ctx.baseTables, store, todayIST())
+    // #1465: the subcategory codes the store's forecast lines carry, so one placed in no section keeps its heads
+    const codes = payload?.codes ?? []
+    if (!Array.isArray(codes) || codes.length > 5000 || !codes.every(c => typeof c === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(c)))
+      throw new Error('Name the subcategories by their codes, at most 5,000')
+    return orgChart(ctx.baseTables, store, todayIST(), codes as string[])
   },
   /** Who the signed-in person is on the org chart (#1438): their Employee rows and Chief Executive jobs, so each
    *  manager's page opens for them; an administrator also gets every Chief Executive, to view RB Review as one. */

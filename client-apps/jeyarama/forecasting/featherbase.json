@@ -1173,6 +1173,12 @@
       "fromVersion": "0.15.1",
       "toVersion": "0.15.2",
       "operations": []
+    },
+    {
+      "id": "review_filter_bar",
+      "fromVersion": "0.15.2",
+      "toVersion": "0.16.0",
+      "operations": []
     }
   ],
   "tables": [
@@ -4154,7 +4160,9 @@
       ],
       "Subcategory": [
         "subcategory",
-        "category"
+        "category",
+        "subdivision",
+        "division"
       ],
       "Job Assignment": [
         "employee",
@@ -4172,6 +4180,8 @@
       "Merchandise Assignment": [
         "employee",
         "responsibility",
+        "division",
+        "subdivision",
         "category",
         "subcategory",
         "operating_region",
