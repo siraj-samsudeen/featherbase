@@ -275,5 +275,5 @@ test("the Admin's sidebar keeps its groups once each, in their order", async ({ 
   await within(aside).findByTestId('sidebar-saved-views', {}, WAIT)
   const groups = [...aside.querySelectorAll('[data-testid="home-page-nav"], [data-testid^="sidebar-recents"], [data-testid="sidebar-saved-views"], [data-testid^="sidebar-group-"]')]
     .map((el) => el.getAttribute('data-testid')).filter((id) => id !== 'sidebar-recents-heading' && id !== 'sidebar-group-heading')
-  expect(groups).toEqual(['home-page-nav', 'sidebar-recents', 'sidebar-saved-views', 'sidebar-group-data', 'sidebar-group-sources', 'sidebar-group-access', 'sidebar-group-instance'])
+  expect(groups).toEqual(['home-page-nav', 'sidebar-recents', 'sidebar-saved-views', 'sidebar-group-data', 'sidebar-group-sources', 'sidebar-group-who-reads', 'sidebar-group-access', 'sidebar-group-instance'])
 })

@@ -16,13 +16,13 @@ And "Visit Items" and "Recent Visits" are not listed
 And the line leads to the access page of "Vendor Visits"
 ```
 
-#### Scenario: Someone who is not a System Manager is told why
+#### Scenario: Someone who is not a System Manager is sent away
 
 ```gherkin
 Given a user who opens the Admin but is not a System Manager
 When the user opens the list of access to tables
-Then the page says a System Manager is needed
-And it lists no table
+Then the user is sent to the Admin's home
+And the server refuses them the list
 ```
 
 ### Requirement: A closed table and an open one stand out
