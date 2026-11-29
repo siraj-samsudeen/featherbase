@@ -88,16 +88,17 @@ And searching "vendor v" under "All" lists "Vendor Visits" and not "Vendors"
 ```
 
 ### Requirement: The screens about access are one group
-A System Manager's sidebar SHALL hold a group "Access" leading to the list of access to tables, the people, the roles and the Access Log. Someone who is not a System Manager SHALL NOT see the group.
+A System Manager's sidebar SHALL hold a group "Access" leading to the screens about access: the list of access to tables, the people, the roles, the check of one person's access and the Access Log. Someone who is not a System Manager SHALL NOT see the group.
 
-#### Scenario: The Access group leads to its four screens
+#### Scenario: The Access group leads to its screens
 
 ```gherkin
 Given a System Manager in the Admin
 When they look at the sidebar
-Then the group "Access" offers "Tables", "People", "Roles" and "Access Log"
+Then the group "Access" offers "Tables", "People", "Roles", "Check Access" and "Access Log"
 And "Tables" opens the list of access to tables
 And "People", "Roles" and "Access Log" lead to the lists of those tables
+And "Check Access" opens the check of one person's access
 ```
 
 #### Scenario: The group is a System Manager's

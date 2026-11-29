@@ -234,15 +234,15 @@ describe('access-overview', () => {
     })
   })
 
-  scenario('The Access group leads to its four screens', async ({ admin }, step) => {
+  scenario('The Access group leads to its screens', async ({ admin }, step) => {
     let session!: Session
     let router: unknown
     await step('a System Manager in the Admin', async () => { ;({ session, router } = await renderSession('/featherbase/admin/all-tables', admin)) })
     await step('they look at the sidebar', () => screen.findByTestId('sidebar-group-who-reads', {}, LONG).then(() => {}))
-    await step('the group "Access" offers "Tables", "People", "Roles" and "Access Log"', () => {
+    await step('the group "Access" offers "Tables", "People", "Roles", "Check Access" and "Access Log"', () => {
       const group = within(screen.getByTestId('sidebar-group-who-reads'))
       expect(group.getByRole('heading')).toHaveTextContent('Access')
-      expect(group.getAllByRole('link').map((link) => link.textContent)).toEqual(['Tables', 'People', 'Roles', 'Access Log'])
+      expect(group.getAllByRole('link').map((link) => link.textContent)).toEqual(['Tables', 'People', 'Roles', 'Check Access', 'Access Log'])
     })
     await step('"Tables" opens the list of access to tables', async () => {
       await session.within(byTestId('sidebar-group-who-reads'), (group) => group.clickLink('Tables'))
@@ -254,6 +254,12 @@ describe('access-overview', () => {
       const group = within(screen.getByTestId('sidebar-group-who-reads'))
       expect(['People', 'Roles', 'Access Log'].map((name) => group.getByRole('link', { name }).getAttribute('href')))
         .toEqual([tableHref('Person'), tableHref('Role'), tableHref('Access Log')])
+    })
+    await step('"Check Access" opens the check of one person\'s access', async () => {
+      await session.within(byTestId('sidebar-group-who-reads'), (group) => group.clickLink('Check Access'))
+      await screen.findByRole('heading', { name: 'Check Access' }, LONG)
+      expect(pathOf(router)).toBe('/featherbase/admin/access/check')
+      expect(screen.getByTestId('access-check-link')).toHaveAttribute('aria-current', 'page')
     })
   })
 

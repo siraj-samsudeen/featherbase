@@ -37,7 +37,8 @@ test('#628 a System Manager sees a person\'s roles, Tables, limits and shares, e
   // #1224: the summary says it in a sentence; the tables are one click away, by area.
   expect(screen.getByTestId('access-summary')).toHaveTextContent('They can read Ax Site.')
   await userEvent.click(screen.getByTestId('access-show-all'))
-  expect(cells(rowFor(screen.getByTestId('access-reach-table'), 'Ax Site'))).toEqual(['Ax Site', '✓', '—', 'Ax Site Reader'])
+  // #1466: a System Manager is also led from each Table to the check of this person on it
+  expect(cells(rowFor(screen.getByTestId('access-reach-table'), 'Ax Site'))).toEqual(['Ax Site', '✓', '—', 'Ax Site Reader', 'Check'])
   expect(screen.getByTestId('access-limit')).toHaveTextContent(/Ax Site: North — set by Administrator, /)
   expect(screen.getByTestId('access-share')).toHaveTextContent(/Ax Site: North \(can change\) — shared by Administrator, /)
   // #1006: someone else's page still speaks of them.
@@ -207,9 +208,9 @@ test('#1224 a role card says only what that role gives; own-rows reach is per op
   const card = (await screen.findAllByTestId('access-role-card')).find((c) => within(c).getByRole('heading').textContent === 'Ax Order Reader')!
   expect(card).toHaveTextContent('They can read Ax Order in Sales.')
   // Reader reads every row; the change (own rows only) is Writer's, not Reader's.
-  expect(cells(rowFor(card, 'Ax Order'))).toEqual(['Ax Order', '✓', '—'])
+  expect(cells(rowFor(card, 'Ax Order'))).toEqual(['Ax Order', '✓', '—', 'Check'])
   const writer = (await screen.findAllByTestId('access-role-card')).find((c) => within(c).getByRole('heading').textContent === 'Ax Order Writer')!
-  expect(cells(rowFor(writer, 'Ax Order'))).toEqual(['Ax Order', '—', 'own rows only'])
+  expect(cells(rowFor(writer, 'Ax Order'))).toEqual(['Ax Order', '—', 'own rows only', 'Check'])
   localStorage.removeItem('featherbase.access-layout')
 })
 
@@ -230,7 +231,7 @@ test('#1224 a table reached only through what every account holds is explained i
   expect(within(notices).getByTestId('access-every-account-line')).toHaveTextContent('Every account can read 1 table here —')
   expect(within(notices).queryAllByTestId('access-table-row')).toEqual([])
   await userEvent.click(within(notices).getByRole('button', { name: 'Show' }))
-  expect(cells(rowFor(notices, 'Ax Notice'))).toEqual(['Ax Notice', '✓', '—'])
+  expect(cells(rowFor(notices, 'Ax Notice'))).toEqual(['Ax Notice', '✓', '—', 'Check'])
   localStorage.removeItem('featherbase.access-layout')
 })
 
@@ -243,8 +244,8 @@ test('#1224 a role card keeps its own row scope when another role reads every ro
   await renderApp(pageOf(person.user!), admin)
   const cards = await screen.findAllByTestId('access-role-card', {}, WAIT)
   const rowOf = (role: string) => cells(rowFor(cards.find((c) => within(c).getByRole('heading').textContent === role)!, 'Ax Ledger'))
-  expect(rowOf('Ax Own Reader')).toEqual(['Ax Ledger', 'own rows only', '—'])
-  expect(rowOf('Ax Full Reader')).toEqual(['Ax Ledger', '✓', '—'])
+  expect(rowOf('Ax Own Reader')).toEqual(['Ax Ledger', 'own rows only', '—', 'Check'])
+  expect(rowOf('Ax Full Reader')).toEqual(['Ax Ledger', '✓', '—', 'Check'])
   localStorage.removeItem('featherbase.access-layout')
 })
 

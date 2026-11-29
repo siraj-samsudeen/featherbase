@@ -62,6 +62,7 @@ const COVERAGE: Record<string, string> = {
   '/featherbase/admin/table/$table/access': 'requires a selected Table',
   // #1466: every Table's access on one list, in a System Manager's sidebar group "Access".
   '/featherbase/admin/access/tables': 'manager page catalogue',
+  '/featherbase/admin/access/check': 'manager page catalogue',
   '/featherbase/admin/explore': 'retired (#1276): only redirects to the filtered list',
 }
 
