@@ -345,3 +345,17 @@ test('a sidebar the app takes out and puts back draws its frame again', async ({
   document.body.append(sidebar)
   expect(shadow(sidebar).getByTestId('sidebar-collapse')).toHaveAccessibleName('Collapse sidebar')
 })
+
+test('everything in the sidebar reads in Title Case, the words the data gives included', async ({ admin }) => {
+  const { sidebar } = openAppPage(admin, {
+    sections: [{ id: 'types', title: 'ticket types', items: [
+      { label: 'Access request', address: '#access', children: [{ label: 'needs a manager', address: '#access-manager' }] },
+      { label: 'stock and pricing', address: '#stock' },
+    ] }],
+  })
+  const view = shadow(sidebar)
+  await view.findByRole('link', { name: 'Access Request' })
+  expect(view.getByRole('heading', { name: 'Ticket Types' })).toBeInTheDocument()
+  expect(view.getByRole('link', { name: 'Needs A Manager' })).toBeInTheDocument()
+  expect(view.getByRole('link', { name: 'Stock & Pricing' })).toBeInTheDocument()
+})
