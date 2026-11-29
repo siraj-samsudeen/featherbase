@@ -604,7 +604,7 @@ describe('PKG-R1/PKG-R3: trusted package lifecycle', () => {
       await admin.post('/api/install_app', { name: 'tasker' })
       await admin.post('/api/install_app', { name: 'other' })
       const member = await createUser({ email: 'runtime-shell-no-manager@example.com', roles: ['Tasker Member'] })
-      expect(await member.get('/api/app_catalog')).toEqual([{ name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist' }])
+      expect(await member.get('/api/app_catalog')).toEqual([{ name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist', sidebar: [expect.objectContaining({ id: 'tasks' })] }])
       const html = await (await member.fetch('/tasker/')).text()
       expect(html).toContain('<featherbase-bar data-app="tasker" data-title="Tasker"></featherbase-bar>')
       expect(html).not.toContain('Other tasks')
@@ -878,7 +878,7 @@ describe('An app owns its own screen', () => {
       expect(await discoverPackages([staged])).toEqual([])
       await admin.post('/api/install_app', { name: 'tasker' })
       const member = await createUser({ email: 'delivered-member@example.com', roles: ['Tasker Member'] })
-      expect(await member.get('/api/app_catalog')).toContainEqual({ name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist' })
+      expect(await member.get('/api/app_catalog')).toContainEqual({ name: 'tasker', title: 'Tasker', href: '/tasker/', summary: 'Tasks and store work, with what is due', icon: 'checklist', sidebar: [expect.objectContaining({ id: 'tasks' })] })
 
       const page = await member.fetch('/tasker/', { headers: { accept: 'text/html' } })
       await expectStatus(page, 200)
@@ -1000,6 +1000,40 @@ describe('An app declares its phone tabs', () => {
       await expectStatus(broken, 302)
       expect(broken.headers.get('location')).toBe(unavailableHref('/other/'))
     } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('#1385 slice 5: a declared sidebar row for some of the app\'s roles shows only to people who hold one', async ({ admin, createUser }) => {
+    const directory = await otherWith({
+      roles: ['Other Lead'],
+      sidebar: { version: 1, sections: [{ id: 'pages', items: [
+        { label: 'Today', address: '#today', icon: 'home' },
+        { label: 'Team Board', address: '#board', icon: 'people', roles: ['Other Lead'] },
+      ] }] },
+    })
+    try {
+      expect(await discoverPackages([directory])).toEqual([])
+      await admin.post('/api/install_app', { name: 'other' })
+      type Catalog = { name: string; sidebar?: { items: { label: string }[] }[] }[]
+      type Inventory = { pages: { label: string }[] }
+      const rows = async (as: { get: <T>(path: string) => Promise<T> }) =>
+        (await as.get<Catalog>('/api/app_catalog')).find((app) => app.name === 'other')?.sidebar?.[0]?.items.map((item) => item.label)
+      const member = await createUser({ roles: [] })
+      expect(await rows(member)).toEqual(['Today'])
+      expect((await member.get<Inventory>('/api/command_destinations')).pages.map((p) => p.label)).not.toContain('Other tasks — Team Board')
+      const lead = await createUser({ roles: ['Other Lead'] })
+      expect(await rows(lead)).toEqual(['Today', 'Team Board'])
+      expect((await lead.get<Inventory>('/api/command_destinations')).pages.map((p) => p.label)).toContain('Other tasks — Team Board')
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('#1385 slice 5: a declared sidebar row may name only the app\'s own roles', async () => {
+    const directory = await otherWith({
+      roles: ['Other Lead'],
+      sidebar: { version: 1, sections: [{ id: 'pages', items: [{ label: 'Board', address: '#board', icon: 'people', roles: ['System Manager'] }] }] },
+    })
+    try {
+      expect(JSON.stringify(await discoverPackages([directory]))).toMatch(/own roles/)
+    } finally { await rm(directory, { recursive: true, force: true }); await discoverPackages([]) }
   })
 
   test('an app that declares no tabs gets none', async ({ admin }) => {

@@ -116,7 +116,19 @@ test('the open row is marked, and each row is a link to its address with its cou
   expect(shadow(sidebar).getByRole('link', { name: /My Requests/ })).not.toHaveAttribute('aria-current')
   // Open, a folding section is a heading and its rows.
   expect(shadow(sidebar).getByRole('heading', { name: 'Types' })).toBeInTheDocument()
-  expect(shadow(sidebar).getByRole('link', { name: /Backfill/ })).toHaveTextContent('Backfill0')
+  // Slice 5: a count of nothing is noise, so a zero is not drawn.
+  expect(shadow(sidebar).getByRole('link', { name: /Backfill/ })).toHaveTextContent(/^Backfill$/)
+})
+
+test("the open row wears the app's own colour, its icon too", async ({ admin }) => {
+  const { sidebar } = openAppPage(admin)
+  await framed(sidebar)
+  const all = shadow(sidebar).getByRole('link', { name: /All Tickets/ })
+  expect(all).toHaveClass('text-action')
+  expect(all.querySelector('[data-testid="sidebar-item-icon"]')).toHaveClass('text-action')
+  const other = shadow(sidebar).getByRole('link', { name: /My Requests/ })
+  expect(other).not.toHaveClass('text-action')
+  expect(other.querySelector('[data-testid="sidebar-item-icon"]')).not.toHaveClass('text-action')
 })
 
 test('rows the app gives again are drawn again, and the open row follows', async ({ admin }) => {
@@ -178,7 +190,7 @@ test('a folding section becomes one icon whose menu lists its rows, and choosing
 
   await userEvent.click(fold)
   const menu = shadow(sidebar).getByRole('menu', { name: 'Types' })
-  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Access Request3', 'Backfill0'])
+  expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Access Request3', 'Backfill'])
   await userEvent.click(within(menu).getByRole('menuitem', { name: /Backfill/ }))
   expect(window.location.hash).toBe('#backfill')
   expect(shadow(sidebar).queryByRole('menu')).not.toBeInTheDocument()
