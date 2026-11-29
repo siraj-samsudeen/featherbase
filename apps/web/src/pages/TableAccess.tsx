@@ -1,13 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { rowRuleSentence, type RowRule, type RowRuleDraft } from 'shared'
 import {
   Button, Card, ChoiceCards, Notice, PageHeader, PickMany, Select, Sentence, TABLE_CLASSES, cellClasses, fmtCount, headCellClasses,
   labelClasses,
 } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
-import { AdminRecordLink, AppLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
+import { AdminRecordLink, AppLink, ListLink, Listed, RoleLink, TableLink } from '../components/AdminRecordLink'
 import { ModuleCrumb } from '../components/ModuleCrumb'
 import { LeaveQuestion, UnsavedBar, useLeaveGuard } from '../components/UnsavedChanges'
 
@@ -113,11 +112,6 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
       <div className="min-w-0">{children}</div>
     </div>
   )
-}
-
-/** A list of the Admin narrowed to the rows that concern this Table: where a further limit is edited. */
-function ListLink({ table, filters, testid, children }: { table: string; filters: [string, string, unknown][]; testid: string; children: ReactNode }) {
-  return <Link to="/featherbase/admin/table/$table" params={{ table }} search={{ filters: JSON.stringify(filters) }} className="font-medium text-action underline-offset-2 hover:underline" data-testid={testid}>{children}</Link>
 }
 
 /** `address` is the Table as the address names it; the server says which Table that is. `problem` draws a Table
