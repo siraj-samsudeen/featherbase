@@ -21,7 +21,7 @@ export const rowRuleSchema = z.discriminatedUnion('kind', [
     whole_for: wholeFor,
   }).strict(),
   /** The rows whose `column` (a Reference) names a row the person can read. */
-  z.object({ kind: z.literal('through'), column, whole_for: wholeFor }).strict(),
+  z.object({ kind: z.literal('through'), column: z.string({ error: 'Choose the column the rows are read through' }).pipe(column), whole_for: wholeFor }).strict(),
   /** System Managers only. */
   z.object({ kind: z.literal('administrators') }).strict(),
 ])

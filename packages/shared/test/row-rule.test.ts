@@ -15,6 +15,13 @@ describe('#1459 a row rule is one of a closed set of kinds', () => {
     ]) expect(rowRuleSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
   })
 
+  // #1466: the Access page shows the reason beside the choice, so a rule half made says what is missing.
+  it('says what a rule half made is missing', () => {
+    const reason = (rule: unknown) => rowRuleSchema.safeParse(rule).error?.issues[0]?.message
+    expect(reason({ kind: 'through' })).toBe('Choose the column the rows are read through')
+    expect(reason({ kind: 'places', columns: {} })).toBe('Map at least one scope filter to a column')
+  })
+
   it('says each rule in a few words', () => {
     expect(rowRuleWords(null)).toBe('No rule: System Managers only')
     expect(rowRuleWords(undefined)).toBe('No rule: System Managers only')
