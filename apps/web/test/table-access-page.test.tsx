@@ -83,3 +83,25 @@ test('a Table with no column that links to Person says there is none to pick', a
   await userEvent.click(await screen.findByRole('button', { name: 'Their own' }, WAIT))
   expect(screen.getByTestId('access-rule')).toHaveTextContent('This Table has no column that links to Person.')
 })
+
+test('"What this gives" under an app policy: with no one to count for it does not say System Managers reach the Table, and a policy that narrows them says so', async ({ admin, createUser }) => {
+  const { sql } = await import('server/src/db')
+  const { invalidateMeta } = await import('server/src/meta')
+  const { createUserWithRole } = await import('server/test/fixtures')
+  await makeTable(admin, { name: 'Tap Notes', row_rule: { kind: 'all' }, columns: ['body', { column_name: 'is_shared', label: 'Shared', column_type: 'Check' }] })
+  await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'Tap Member' } })
+  // an app's migration sets a policy; here it is written as that leaves it
+  await sql`update featherbase.table_def set access_policy = ${sql.json({ version: 1, roles: ['Tap Member', 'System Manager'], shared_column: 'is_shared' })} where name = 'Tap Notes'`
+  invalidateMeta('Tap Notes')
+  const first = await renderApp('/featherbase/admin/table/tap-notes/access', admin)
+  const gives = await screen.findByTestId('access-gives', {}, WAIT)
+  expect(await within(gives).findByText('No one holds both a read grant here and a role the app’s access policy lets in yet.', {}, WAIT)).toBeInTheDocument()
+  expect(gives).not.toHaveTextContent('No one but System Managers reaches this Table yet')
+  first.unmount()
+  // once someone reaches it, System Managers are left out of the list with the reason that is true here
+  const member = await createUserWithRole(admin, createUser, { role: 'Tap Member', table: 'Tap Notes', can_read: true }, { fullName: 'Made-Up Member' })
+  await renderApp('/featherbase/admin/table/tap-notes/access', admin)
+  await screen.findByTestId(`gives-${member.user}`, {}, WAIT)
+  expect(screen.getByTestId('gives-note')).toHaveTextContent('System Managers are not listed: the app’s access policy narrows their rows too (the rows marked Shared and the rows they created).')
+  expect(screen.getByTestId('gives-note')).not.toHaveTextContent('System Managers read every row')
+})
