@@ -98,8 +98,8 @@ function Listed({ items, last = 'and' }: { items: ReactNode[]; last?: string }) 
 
 function Section({ number, title, note, testid, children }: { number: number; title: string; note: string; testid: string; children: ReactNode }) {
   return (
-    <Card data-testid={testid} className="p-4" title={<>{number} · {title} <span className="ml-1 text-[13px] font-normal text-ink-subtle">{note}</span></>}>
-      <div className="mt-3 flex flex-col gap-3">{children}</div>
+    <Card data-testid={testid} title={<>{number} · {title} <span className="ml-1 text-[13px] font-normal text-ink-subtle">{note}</span></>}>
+      <div className="flex flex-col gap-3 px-4 pb-4 pt-3">{children}</div>
     </Card>
   )
 }
