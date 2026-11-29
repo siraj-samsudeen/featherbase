@@ -7,12 +7,13 @@ interface ToastItem {
   id: number
   tone: ToastTone
   message: ReactNode
+  stay: boolean
 }
-type Show = (toast: { tone?: ToastTone; message: ReactNode }) => void
+type Show = (toast: { tone?: ToastTone; message: ReactNode; stay?: boolean }) => void
 
 const ToastContext = createContext<Show | null>(null)
 
-/** A confirmation leaves after this long; a failure stays until dismissed. */
+/** A confirmation leaves after this long; a failure, and a toast asked to `stay`, stays until dismissed. */
 export const TOAST_MS = 5000
 
 const ICON = { info: Info, positive: CircleCheck, negative: CircleX }
@@ -25,14 +26,16 @@ const ICON_TONE = { info: 'text-ink-muted', positive: 'text-positive', negative:
  * The polite live region is rendered from the start and only its children
  * change, because screen readers announce changes inside a region they
  * already know about. A failure is its own alert and stays until dismissed.
+ * `stay` keeps a confirmation too: for one that holds the next step (a link the
+ * person has to follow), which five seconds would take away.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const next = useRef(0)
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), [])
-  const show = useCallback<Show>(({ tone = 'info', message }) => {
+  const show = useCallback<Show>(({ tone = 'info', message, stay = false }) => {
     const id = ++next.current
-    setToasts((all) => [...all, { id, tone, message }])
+    setToasts((all) => [...all, { id, tone, message, stay }])
   }, [])
   return (
     <ToastContext.Provider value={show}>
@@ -67,17 +70,17 @@ function ToastCard({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number)
   const [focused, setFocused] = useState(false)
   const remaining = useRef(TOAST_MS)
   const paused = hovered || focused
-  const { id, tone } = toast
+  const { id, tone, stay } = toast
 
   useEffect(() => {
-    if (tone === 'negative' || paused) return
+    if (tone === 'negative' || stay || paused) return
     const started = Date.now()
     const timer = setTimeout(() => dismiss(id), remaining.current)
     return () => {
       clearTimeout(timer)
       remaining.current = Math.max(0, remaining.current - (Date.now() - started))
     }
-  }, [id, tone, paused, dismiss])
+  }, [id, tone, stay, paused, dismiss])
 
   const Icon = ICON[tone]
   return (
