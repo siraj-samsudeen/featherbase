@@ -77,8 +77,6 @@ import { queueEmail, sendTestEmail } from './email'
 import { getSystemSettings } from './settings'
 import { MIN_PASSWORD_LENGTH, requestPasswordReset, resetPassword } from './password-reset'
 import { checkPasswordInvite, signInWithPasswordInvite } from './password-invite'
-import { renderWebPage } from './website'
-import { getWebFormConfig, submitWebForm } from './webform'
 import { logAccess } from './audit'
 import { recordAppAccessRefusal } from './app-access'
 import { eventSummary, listKeyHasFilter, whoLabels, recordEvents, routineSuggestion, validateEventBatch } from './events'
@@ -399,31 +397,6 @@ app.get('/files/:stored', (c) => serveFile(c, `/files/${c.req.param('stored')}`,
 app.get('/private/files/:stored', (c) =>
   serveFile(c, `/private/files/${c.req.param('stored')}`, true),
 )
-
-// WEB-002: public web-form config + submit (no session — anonymous forms).
-// Registered before the auth middleware. Only whitelisted fields of the
-// configured Table are accepted; server validation still runs.
-app.get('/api/web_form/:route', async (c) => {
-  return c.json(await getWebFormConfig(c.req.param('route')))
-})
-
-app.post('/api/web_form/:route', publicLimit('FORM'), async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { values?: Record<string, unknown> }
-  // The route is public, but a logged-in submitter (Bearer token or sid
-  // cookie) gets the document created in their name — that's what makes
-  // their if_owner portal show it. An invalid/absent credential is anonymous.
-  const sessionUser = await resolveToken(authCredential(c))
-    .then((u) => u.row_id)
-    .catch(() => undefined)
-  return c.json(await submitWebForm(c.req.param('route')!, body.values ?? {}, sessionUser), 201)
-})
-
-// WEB-001: public, server-rendered Web Pages. No session required; only
-// published pages render (others 404). Path may contain slashes.
-app.get('/web/:route{.+}', async (c) => {
-  const page = await renderWebPage(c.req.param('route'))
-  return c.html(page.html, page.found ? 200 : 404)
-})
 
 // A browser navigation (the address bar, a redirect) asks for a page;
 // fetch/XHR does not. A refused navigation sign-in goes back to the sign-in
@@ -1477,8 +1450,8 @@ app.post('/api/upload_file', async (c) => {
   // able to READ that thing — otherwise an upload is a write into someone
   // else's record, and (once attached) a signed-URL key to it. Checked BEFORE
   // the storage object exists, so a refused upload leaves nothing behind.
-  // Read, not write: own_rows_only portals grant create without write, and
-  // their users legitimately attach to their own rows.
+  // Read, not write: an own-rows grant may give create without write, and
+  // its holders legitimately attach to their own rows.
   const refTable = typeof body.ref_table === 'string' && body.ref_table ? body.ref_table : null
   const refName = typeof body.ref_name === 'string' && body.ref_name ? body.ref_name : null
   // A ref_table with no ref_name attaches to the TABLE rather than to any

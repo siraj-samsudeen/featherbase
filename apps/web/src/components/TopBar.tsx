@@ -30,7 +30,7 @@ import { AppSidebarSections } from './AppSidebarSections'
 
 // #489 (design D3, "One top bar on every address"): one bar, drawn by the
 // platform, on every address and every shell — the Admin screens, an app's
-// pages, the Portal, the no-access page and the account pages.
+// pages, the no-access page and the account pages.
 //
 //   left    the Featherbase mark and the name. Admin screens and installed
 //           app pages share the native application dropdown (#759).
@@ -183,11 +183,10 @@ export function TopBar({
   const name = app ? app.title : !context ? undefined : context === ADMIN && forPerson ? personalName(caps, apps, whoami?.installed_apps) : nameOf(context, brand)
   // The browser tab carries the bar's name: an app's on its pages and
   // address, "Featherbase Admin" on the Admin screens (#501 item 1), and the
-  // person's own on account/no-access pages (item 3, #552). The Portal on the
-  // Admin side keeps the tab it was opened with, and an app's own page
+  // person's own on account/no-access pages (item 3, #552). An app's own page
   // keeps the title its document gives it (#650).
   const page = useCurrentPageTitle()
-  const titlesTab = !app && (context !== ADMIN || home === ADMIN || forPerson)
+  const titlesTab = !app
   useEffect(() => {
     if (name && titlesTab) document.title = page ? `${page} · ${name}` : name
   }, [name, titlesTab, page])

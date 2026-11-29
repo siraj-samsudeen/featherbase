@@ -98,7 +98,6 @@ only a source using `MOTHERDUCK_URL` or marked as holding a read-scaling token.
 | `PREAUTH_PASSWORD_MAX` | no | no | `5` | per provider, username and source |
 | `PREAUTH_OAUTH_LOGIN_MAX` | no | no | `30` | OAuth initiations per source and window |
 | `PREAUTH_OAUTH_CALLBACK_MAX` | no | no | `30` | OAuth callbacks per source and window |
-| `PREAUTH_FORM_MAX` | no | no | `30` | public web-form POSTs per source and window |
 | `PREAUTH_SIGNUP_MAX` | no | no | `10` | sign-ups per source and window |
 | `PREAUTH_HANDOFF_MAX` | no | no | `200` | steps of the hand-off between instance addresses per source and window; each hand-off takes two, apart from the Google buckets |
 | `PREAUTH_AGENT_REGISTER_MAX` | no | no | `30` | agent registrations (connecting an agent) per source and window |

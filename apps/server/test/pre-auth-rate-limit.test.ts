@@ -108,18 +108,6 @@ describe('#245 public route admission', () => {
     await expectStatus(blocked, 429)
     expect(blocked.headers.get('set-cookie')).toBeNull()
   })
-
-  test('successful public forms still consume budget even with a supplied session', async ({ admin }) => {
-    vi.stubEnv('PREAUTH_FORM_MAX', '1')
-    await admin.post('/api/table_def', { name: 'Limited Intake', columns: [{ column_name: 'title', column_type: 'Data' }] })
-    await admin.post('/api/save_row', { table: 'Web Form', row: { row_id: 'Limited Intake Form', title: 'Intake', route: 'limited-intake', ref_table: 'Limited Intake', published: true, web_fields: ['title'] } })
-    const login = await request('/api/login', { method: 'POST', body: JSON.stringify({ usr: 'Administrator', pwd: 'admin' }) })
-    const { token } = await login.json() as { token: string }
-    const send = () => request('/api/web_form/limited-intake', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ values: { title: 'one' } }) })
-    await expectStatus(await send(), 201)
-    await expectStatus(await send(), 429)
-    expect((await sql`select count(*)::int as n from featherbase.limited_intake`)[0].n).toBe(1)
-  })
 })
 
 describe('Repeated sign-in attempts are slowed', () => {

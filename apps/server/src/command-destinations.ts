@@ -115,10 +115,6 @@ export async function commandDestinations(user: string): Promise<CommandDestinat
   if (manage) await named('Data Source', ['row_id'], (row) => {
     add(String(row.row_id), `/featherbase/admin/source/${encodeURIComponent(String(row.row_id))}`, 'Data Source')
   })
-  await named('Web Form', ['row_id', 'title', 'route', 'published'], (row) => {
-    if (row.published && typeof row.route === 'string' && row.route)
-      add(String(row.title || row.row_id), `/featherbase/form/${encodeURIComponent(row.route)}`, 'Web Form')
-  })
   return { tables, pages: [...pages.values()] }
 }
 

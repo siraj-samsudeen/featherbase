@@ -124,7 +124,6 @@ export default defineConfig({
       [LEGACY_HUMAN_ROOT_PATTERN]: api,
       '/files': api,
       '/private/files': api,
-      '/web': api,
       // The dev-preview sign-in link. In production one container answers
       // both the SPA and the API, so this path needs no help; in dev the
       // vite server would otherwise serve index.html for it and the redirect

@@ -78,7 +78,7 @@ export function securityRefusal(what: string): AppError {
 
 /** Refuse a write to a security Table unless the writer is privileged.
  *  `trusted` is the save's skipPermissions flag: a surface trusted to bypass
- *  ordinary grants (a web form) is still not trusted with access control. */
+ *  ordinary grants (a change proposal) is still not trusted with access control. */
 export async function assertSecurityWriter(
   table: string,
   user: string,

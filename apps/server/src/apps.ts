@@ -58,7 +58,7 @@ export interface AppPermission {
 export type { ColumnLevel } from './app-permission-format'
 
 // PLAT-006 (#78): fixture documents an app ships — workflows, email rules,
-// server scripts, SLAs, web forms, sample rows. Anything saveDoc can save.
+// server scripts, SLAs, sample rows. Anything saveDoc can save.
 export interface AppFixture {
   table: string
   rows: Record<string, unknown>[]
