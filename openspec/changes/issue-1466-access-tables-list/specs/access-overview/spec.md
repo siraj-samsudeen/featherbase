@@ -56,6 +56,16 @@ And "Vendors" reads "Every row" with no warning
 And the action of each is "Open"
 ```
 
+#### Scenario: A grant for a person's own rows is said, and counts as narrowed
+
+```gherkin
+Given a table "Vendor Visits" whose rule gives every row, which everyone who signs in may read for the rows they created only
+When a System Manager opens the list of access to tables
+Then "Vendor Visits" reads "Everyone who signs in" and, beneath it, "their own rows only"
+And its "Every row" is not marked as a warning
+And "Vendor Visits" is among the tables under "Narrowed"
+```
+
 ### Requirement: Further limits are named beside the rule
 The list SHALL name what else narrows a table's rows: Data Scope (a limit a System Manager puts on one person) with the number of people it limits, leading to where those limits are edited, and an app's access policy in words.
 

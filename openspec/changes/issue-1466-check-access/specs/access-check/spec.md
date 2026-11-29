@@ -59,6 +59,39 @@ Then Data Scope, the app's policy and shares each say they do not apply
 And each still shows the rows left
 ```
 
+#### Scenario: Whoever gave a role or set a rule is a link
+
+```gherkin
+Given a table "Vendor Visits" that the role "Store Staff" may read, giving every row
+And "Ravi", who holds "Store Staff"
+When a System Manager checks what "Ravi" reads of "Vendor Visits"
+Then whoever gave "Ravi" the role is a link to their record
+And whoever set the rule is a link to their record
+```
+
+#### Scenario: A grant for their own rows is not read as every row
+
+```gherkin
+Given a table "Vendor Visits" with 5 visits whose rule gives every row, which the role "Store Staff" may read for the rows they created only
+And "Ravi", who holds "Store Staff", wrote 2 of the visits
+When a System Manager checks what "Ravi" reads of "Vendor Visits"
+Then 2 rows are left after reaching the table
+And the row rule says it narrows no further than the rows the grant leaves, not that every row is read
+```
+
+### Requirement: A person is told from another of the same name
+Wherever the check and a table's access page name a person who shares their name with someone else, they SHALL say what tells that person from the other, in the words the person picker offers people by. The person picker SHALL show such a person, once chosen, as it offered them.
+
+#### Scenario: Two people of one name
+
+```gherkin
+Given a table "Vendor Visits" that the role "Store Staff" may read, giving every row
+And two people named "Kumar" who hold "Store Staff"
+When a System Manager checks what one "Kumar" reads of "Vendor Visits"
+Then the person chosen and the outcome each say which "Kumar" it is
+And the access page of "Vendor Visits" tells the two apart
+```
+
 ### Requirement: A step that stops the person is marked
 When a step leaves the person nothing to read (no grant reaches the table, the table is closed or kept to System Managers, the person cannot sign in), the check SHALL mark that step as the one that stops them, and SHALL NOT count the steps after it.
 
@@ -141,7 +174,17 @@ And "Ravi"'s own list of "Vendor Visits" holds as many rows as the check says
 ```
 
 ### Requirement: A slow count is not waited for
-A count that cannot be had within a short time SHALL be shown as not counted, and the rest of the check SHALL still be shown.
+All the counts of one check SHALL share one short length of time, about two seconds, however many they are, and so SHALL all the counts of what a rule gives on a table's access page. A count not had within it SHALL be shown as not counted, and the rest SHALL still be shown.
+
+#### Scenario: Slow counts share one short time
+
+```gherkin
+Given a table "Vendor Visits" that the role "Store Staff" may read, where every count runs for as long as it is given
+And "Ravi", who holds "Store Staff"
+When a System Manager checks what "Ravi" reads of "Vendor Visits"
+Then the check answers in about the time one count is given, though it asks for six
+And each step's rows are said to be not counted
+```
 
 #### Scenario: A count that takes too long
 
@@ -179,6 +222,25 @@ Then the page says "Ravi" reads 5 rows
 And once the System Manager chooses each person's own rows, the page says "Ravi" reads 2 rows
 And the table still gives every row
 And "Ravi" leads to the check of "Ravi" on "Vendor Visits"
+```
+
+#### Scenario: What a rule gives is counted again after a save
+
+```gherkin
+Given a table "Vendor Visits" with 5 visits that the role "Store Staff" may read, giving every row
+And "Ravi", who holds "Store Staff"
+When a System Manager takes reading from "Store Staff" on the access page of "Vendor Visits" and saves
+Then the page says no one but System Managers reaches the table
+And once the System Manager gives "Store Staff" reading again and saves, the page says "Ravi" reads 5 rows
+```
+
+#### Scenario: A policy that keeps System Managers out is not said to give them every row
+
+```gherkin
+Given a table "Member Notes" that an app's access policy keeps to the role "Notes Member", which "Ravi" holds and may read
+When a System Manager opens the access page of "Member Notes"
+Then what the rule gives lists "Ravi"
+And it says System Managers are let in only when they hold "Notes Member", not that they read every row
 ```
 
 ### Requirement: The screens about a table and a person lead to the check

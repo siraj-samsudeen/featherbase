@@ -7,7 +7,7 @@ import { afterEach, describe, expect, vi } from 'vitest'
 import { test } from './pg-test'
 import { createUserWithRole, expectRefused, grantRole, makeTable, tableRef } from './fixtures'
 import { ANSWER, NORTH_AND_SOUTH_KIDS, installed, removeScopedFolders, withPlaces } from './scoped-proof-app'
-import { CHECK_STEPS, PREVIEW_PEOPLE, checkAccess, previewAccess, type AccessCheck, type AccessPreview, type CheckStep } from '../src/access-check'
+import { CHECK_BUDGET_MS, CHECK_STEPS, PREVIEW_PEOPLE, checkAccess, counterWithin, previewAccess, type AccessCheck, type AccessPreview, type CheckStep } from '../src/access-check'
 import { sql } from '../src/db'
 import { invalidateMeta } from '../src/meta'
 import * as counts from '../src/table-counts'
@@ -84,7 +84,7 @@ describe('#1466 Check access: who may ask, and what the answer carries', () => {
 
   test('a viewer who may view as the person is told so', async ({ admin, createUser }) => {
     const { reader } = await world(admin, createUser, { kind: 'all' })
-    expect((await checkAccess(reader.user, VISIT.name, async () => true)).view_as).toBe(true)
+    expect((await checkAccess(reader.user, VISIT.name, admin.user!, async () => true)).view_as).toBe(true)
     // the administrator is no View As Tester here
     expect((await check(admin, reader)).view_as).toBe(false)
   })
@@ -146,6 +146,27 @@ describe('#1466 Check access: the answer is what the person\'s list gives, on ev
     expect(answer.reads).toBe(await listed(reader))
     expect(rows(answer)).toMatchObject({ reaches: 2, rule: 2 })
     expect(text(stepOf(answer, 'reaches').words)).toBe(`Reads through ${ROLE}, a grant for the rows they created only. Can create. Cannot change or delete.`)
+    // the rule gives every row, but of the rows the grant left: it does not read as every row of the Table
+    expect(text(stepOf(answer, 'rule').words)).toBe('No further narrowing: every row the grant leaves, which is the rows they created.')
+    // so too a rule that gives their role every row
+    await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule: { kind: 'own', columns: ['host'], whole_for: [ROLE] } })
+    const whole = await check(admin, reader)
+    expect(whole.reads).toBe(2)
+    expect(text(stepOf(whole, 'rule').words)).toBe(`No further narrowing: they hold ${ROLE}, which this rule gives every row, so every row the grant leaves: the rows they created.`)
+  })
+
+  test('their places name the rows they are, as links, where the Table\'s column links to a Table', async ({ admin, createUser }) => {
+    await installed(admin)
+    await makeTable(admin, { name: 'Ck Store', id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: ['title'] })
+    await admin.post('/api/save_row', { table: 'Ck Store', row: { row_id: 'N1', title: 'Made-up North Store' } })
+    await makeTable(admin, { name: 'Ck Shelf', id_pattern: 'prompt', row_rule: { kind: 'all' }, columns: ['title', { column_name: 'store', label: 'Store', column_type: 'Reference', reference_table: 'Ck Store' }] })
+    await admin.put(`${tableRef('Ck Shelf').defUrl}/row_rule`, { row_rule: { kind: 'places', columns: { store: 'store' } } })
+    const reader = await createUserWithRole(admin, createUser, { role: ROLE, table: 'Ck Shelf', can_read: true })
+    await withPlaces([{ label: 'North', filters: { store: ['N1'] } }, { label: 'Elsewhere', filters: { store: ['no-such-store'] } }], async () => {
+      const words = stepOf(await check(admin, reader, 'Ck Shelf'), 'rule').words
+      expect(text(words)).toBe('Their places on the org chart: North (Made-up North Store); Elsewhere. Also the rows they created.')
+      expect(words).toContainEqual({ record: { table: 'Ck Store', row: 'N1', name: 'Made-up North Store' } })
+    })
   })
 
   test('no grant stops the person at the Table', async ({ admin, createUser }) => {
@@ -190,6 +211,10 @@ describe('#1466 Check access: Data Scope, an app policy and shares', () => {
     expect(stepOf(answer, 'data_scope').state).toBe('passes')
     expect(text(stepOf(answer, 'data_scope').words)).toBe('Limited to rows whose Vendor is one of 1 row they are limited to. It applies on top of the rule, to rows that name them too.')
     expect(text(stepOf(answer, 'data_scope').source)).toMatch(/^Set by .+\.$/)
+    // whoever set the limit and whoever gave the role are records, not words
+    expect(stepOf(answer, 'data_scope').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
+    expect(stepOf(answer, 'reaches').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
+    expect(stepOf(answer, 'rule').source).toContainEqual({ record: { table: 'Person', row: 'Administrator', name: 'Administrator' } })
     // a limit on the Table's own rows
     await admin.post('/api/save_row', { table: 'Data Scope', row: { person: reader.user, allow_table: VISIT.name, for_value: 's1' } })
     const own = await check(admin, reader)
@@ -301,10 +326,61 @@ describe('#1466 Check access: Tables whose rows are not counted', () => {
     const { reader } = await world(admin, createUser, { kind: 'own' })
     const slow = vi.spyOn(counts, 'withinTime').mockResolvedValue(null)
     try {
-      const answer = await checkAccess(reader.user, VISIT.name, async () => false)
+      const answer = await checkAccess(reader.user, VISIT.name, admin.user!, async () => false)
       expect(answer).toMatchObject({ total: null, reads: null, shared: null, stopped_at: null })
       for (const key of ['reaches', 'rule', 'data_scope', 'policy', 'shared'] as const) expect(stepOf(answer, key)).toMatchObject({ rows: null, uncounted: 'slow' })
       expect(text(stepOf(answer, 'shared').words)).toBe('Shares were not counted.')
+    } finally { slow.mockRestore() }
+  })
+
+  test('all the counts of a check share one length of time: six slow counts take the time of one', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'own' })
+    // every count is slow: it runs for as long as it is given, and is then cancelled
+    const given: number[] = []
+    const slow = vi.spyOn(counts, 'withinTime').mockImplementation(async (_query, ms) => {
+      given.push(ms)
+      await new Promise((done) => setTimeout(done, ms))
+      return null
+    })
+    try {
+      const began = Date.now()
+      const answer = await checkAccess(reader.user, VISIT.name, admin.user!, async () => false)
+      const took = Date.now() - began
+      // total, after the grant, the rule, Data Scope, the whole, and shares
+      expect(given).toHaveLength(6)
+      for (const ms of given) expect(ms).toBeLessThanOrEqual(CHECK_BUDGET_MS)
+      expect(took).toBeGreaterThanOrEqual(CHECK_BUDGET_MS - 600)
+      expect(took).toBeLessThan(CHECK_BUDGET_MS + 1_000)
+      expect(answer).toMatchObject({ total: null, reads: null, stopped_at: null })
+      for (const key of ['reaches', 'rule', 'data_scope', 'policy'] as const) expect(stepOf(answer, key)).toMatchObject({ rows: null, uncounted: 'slow' })
+    } finally { slow.mockRestore() }
+  })
+
+  test('one slow count does not keep the others from being counted', async ({ admin, createUser }) => {
+    const { reader } = await world(admin, createUser, { kind: 'own', columns: ['host'] })
+    const real = counts.withinTime
+    let asked = 0
+    // the first count asked for (every row of the Table) is the slow one
+    const slow = vi.spyOn(counts, 'withinTime').mockImplementation(async (query, ms) => {
+      if (asked++ > 0) return real(query, ms)
+      await new Promise((done) => setTimeout(done, 300))
+      return null
+    })
+    try {
+      const answer = await checkAccess(reader.user, VISIT.name, admin.user!, async () => false)
+      // whichever count that was is not counted; every other is
+      const counted = [answer.total, ...(['reaches', 'rule', 'data_scope', 'policy', 'shared'] as const).map((key) => stepOf(answer, key).rows)]
+      expect(counted.filter((n) => n === null)).toHaveLength(1)
+      expect(counted.filter((n) => n !== null).every((n) => [5, 3, 0].includes(n!))).toBe(true)
+    } finally { slow.mockRestore() }
+  })
+
+  test('a count asked for after the time is spent is not run', async () => {
+    const slow = vi.spyOn(counts, 'withinTime')
+    try {
+      const count = counterWithin(0)
+      expect(await count('person', sql`true`)).toBeNull()
+      expect(slow).not.toHaveBeenCalled()
     } finally { slow.mockRestore() }
   })
 
@@ -349,7 +425,7 @@ describe('#1466 what a rule gives, before it is saved', () => {
     await expectRefused(reader.get(`${VISIT.defUrl}/access/preview`), 403, 'System Manager')
     const saved = await preview(admin)
     expect(saved).toEqual({ problem: null, total: 5, more: false, people: [
-      { id: reader.user, name: 'Ravi Made-Up', through: [ROLE], rows: 5 }, { id: other.user, name: 'Selvi Made-Up', through: [ROLE], rows: 5 }] })
+      { id: reader.user, name: 'Ravi Made-Up', detail: null, through: [ROLE], rows: 5 }, { id: other.user, name: 'Selvi Made-Up', detail: null, through: [ROLE], rows: 5 }] })
     const tried = await preview(admin, { kind: 'own', columns: ['host'] })
     expect(tried.people.map((person) => person.rows)).toEqual([3, 2])
     expect((await preview(admin, null)).people.map((person) => person.rows)).toEqual([0, 0])
@@ -360,6 +436,30 @@ describe('#1466 what a rule gives, before it is saved', () => {
     await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule: { kind: 'own', columns: ['host'] } })
     expect([await listed(reader), await listed(other)]).toEqual([3, 2])
     for (const secret of ['secret-note', 's1']) expect(JSON.stringify(tried)).not.toContain(secret)
+  })
+
+  test('two people of one name are told apart, as the person picker tells them apart', async ({ admin, createUser }) => {
+    await world(admin, createUser, { kind: 'all' })
+    const first = await createUser({ roles: [ROLE], fullName: 'Kumar', email: 'kumar.one@example.test' })
+    const second = await createUser({ roles: [ROLE], fullName: 'Kumar', email: 'kumar.two@example.test' })
+    const picked = async (id: string) => (await admin.get<{ people: { row_id: string; label: string }[] }>(`/api/people/pick?ids=${id}`)).people
+    const kumars = (await preview(admin)).people.filter((person) => person.name === 'Kumar')
+    expect(kumars.map((person) => person.id).sort()).toEqual([first.user, second.user].sort())
+    expect(new Set(kumars.map((person) => person.detail)).size).toBe(2)
+    // the same words the picker offers each by, and the check names them by
+    for (const kumar of kumars) {
+      expect(await picked(kumar.id)).toEqual([{ row_id: kumar.id, label: `Kumar · ${kumar.detail}` }])
+      expect((await check(admin, kumar.id)).person).toEqual({ id: kumar.id, name: 'Kumar', detail: kumar.detail })
+    }
+    // someone whose name is theirs alone is named by it and nothing more
+    const { reader } = { reader: (await preview(admin)).people.find((person) => person.name === 'Ravi Made-Up')! }
+    expect(await picked(reader.id)).toEqual([{ row_id: reader.id, label: 'Ravi Made-Up' }])
+    expect((await check(admin, reader.id)).person.detail).toBeNull()
+    // someone the picker never offers is not answered for
+    expect(await picked('Administrator')).toEqual([])
+    // and a person is read as the viewer: someone who may not read Person is told nothing
+    const outsider = await createUser({})
+    await expectRefused(outsider.get(`/api/people/pick?ids=${first.user}`), 403)
   })
 
   test('a rule the Table cannot take is said, not counted', async ({ admin, createUser }) => {

@@ -44,7 +44,7 @@ describe('#1466 what the list of access to Tables reads', () => {
     await admin.post('/api/table_def', { name: 'At Recent Visits', kind: 'view', view_of: VISIT.name, view_filters: [['store_code', '=', 'N1']] })
     const all = await lines(admin)
     expect(all.find((found) => found.table === VISIT.name)).toEqual({
-      table: VISIT.name, label: VISIT.name, app: null, readers: [], everyone: false, rule: null, from: 'none', rule_columns: [],
+      table: VISIT.name, label: VISIT.name, app: null, readers: [], own_readers: [], everyone: false, rule: null, from: 'none', rule_columns: [],
       everyone_reads_whole: false, narrowed: false, data_scope_people: 0, data_scope_tables: [], policy: null,
     })
     expect(all.map((found) => found.table)).not.toContain(ITEM.name)
@@ -61,7 +61,7 @@ describe('#1466 what the list of access to Tables reads', () => {
     await admin.post('/api/save_row', { table: 'Role', row: { row_id: 'At Clerk' } })
     await admin.post('/api/save_row', { table: 'Permission', row: { ref_table: VISIT.name, role: 'At Clerk', operation: 'read', scope_mode: 'creator', column_rule: 'basic' } })
     expect(await line(admin, VISIT.name)).toMatchObject({
-      readers: ['At Clerk', 'At Lead'], everyone: false, rule: { kind: 'own', columns: ['host'], whole_for: ['At Lead'] }, from: 'instance',
+      readers: ['At Clerk', 'At Lead'], own_readers: ['At Clerk'], everyone: false, rule: { kind: 'own', columns: ['host'], whole_for: ['At Lead'] }, from: 'instance',
       rule_columns: ['Host'], everyone_reads_whole: false,
     })
     await admin.put(`${VISIT.defUrl}/row_rule`, { row_rule: { kind: 'through', column: 'vendor' } })
@@ -85,6 +85,8 @@ describe('#1466 what the list of access to Tables reads', () => {
     // a grant narrowed to a person's own rows gives no one every row
     await sql`update permission set scope_mode = 'creator' where ref_table = ${VENDOR.name} and role = 'All'`
     expect(await line(admin, VENDOR.name)).toMatchObject({ everyone: true, everyone_reads_whole: false })
+    // and it is said, and counted as narrowed: everyone reaches it, each for the rows they created only
+    expect(await line(admin, VENDOR.name)).toMatchObject({ own_readers: ['All'], rule: { kind: 'all' }, narrowed: true })
   })
 
   test('an app\'s Table names its app and takes its rule; a turned-off app\'s Table has none', async ({ admin }) => {

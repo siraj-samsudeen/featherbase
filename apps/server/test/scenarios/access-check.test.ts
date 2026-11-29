@@ -10,7 +10,7 @@ import { test } from '../pg-test'
 import { scenarioFor, type Example } from '../scenario'
 import { grantRole, makeTable, tableRef } from '../fixtures'
 import { ANSWER, NORTH_AND_SOUTH_KIDS, installed, removeScopedFolders, withPlaces } from '../scoped-proof-app'
-import type { AccessCheck } from '../../src/access-check'
+import { CHECK_BUDGET_MS, type AccessCheck } from '../../src/access-check'
 import { sql } from '../../src/db'
 import { invalidateMeta } from '../../src/meta'
 import { discoverPackages } from '../../src/runtime-packages'
@@ -141,6 +141,58 @@ describe('access-check', () => {
       })
       await step('the outcome says the rows were not counted in time', () => expect(answer).toMatchObject({ reads: null, total: null, stopped_at: null }))
     } finally { slow.mockRestore() }
+  })
+
+  scenario('Slow counts share one short time', async ({ admin, createUser }, step) => {
+    let ravi!: TestClient
+    let answer!: AccessCheck
+    let took = 0
+    const given: number[] = []
+    const slow = vi.spyOn(counts, 'withinTime')
+    try {
+      await step('a table "Vendor Visits" that the role "Store Staff" may read, where every count runs for as long as it is given', async () => {
+        ravi = await visits(admin, createUser, { kind: 'own' })
+        slow.mockImplementation(async (_query, ms) => {
+          given.push(ms)
+          await new Promise((done) => setTimeout(done, ms))
+          return null
+        })
+      })
+      await step('"Ravi", who holds "Store Staff"', () => {})
+      await step('a System Manager checks what "Ravi" reads of "Vendor Visits"', async () => {
+        const began = Date.now()
+        answer = await check(admin, ravi)
+        took = Date.now() - began
+      })
+      await step('the check answers in about the time one count is given, though it asks for six', () => {
+        expect(given).toHaveLength(6)
+        expect(Math.max(...given)).toBeLessThanOrEqual(CHECK_BUDGET_MS)
+        expect(took).toBeLessThan(CHECK_BUDGET_MS + 1_500)
+      })
+      await step('each step\'s rows are said to be not counted', () => {
+        for (const found of answer.steps.slice(1)) expect(found).toMatchObject({ rows: null, uncounted: 'slow' })
+      })
+    } finally { slow.mockRestore() }
+  })
+
+  scenario('A grant for their own rows is not read as every row', async ({ admin, createUser }, step) => {
+    let ravi!: TestClient
+    let answer!: AccessCheck
+    await step('a table "Vendor Visits" with 5 visits whose rule gives every row, which the role "Store Staff" may read for the rows they created only', async () => {
+      ravi = await visits(admin, createUser, { kind: 'all' })
+      await sql`update permission set scope_mode = 'creator' where ref_table = ${VISITS.name} and role = ${ROLE} and operation = 'read'`
+    })
+    await step('"Ravi", who holds "Store Staff", wrote 2 of the visits', async () => { expect(await listed(ravi)).toBe(2) })
+    await step('a System Manager checks what "Ravi" reads of "Vendor Visits"', async () => { answer = await check(admin, ravi) })
+    await step('2 rows are left after reaching the table', () => {
+      expect(left(answer, 'reaches')).toBe(2)
+      expect(answer.reads).toBe(2)
+    })
+    await step('the row rule says it narrows no further than the rows the grant leaves, not that every row is read', () => {
+      const words = answer.steps.find((found) => found.key === 'rule')!.words.join('')
+      expect(words).toBe('No further narrowing: every row the grant leaves, which is the rows they created.')
+      expect(words).not.toContain('reads every row')
+    })
   })
 
   scenario('Offered to someone who may view as the person', async ({ admin, createUser }, step) => {

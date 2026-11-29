@@ -162,6 +162,30 @@ describe('access-overview', () => {
     })
   })
 
+  scenario('A grant for a person\'s own rows is said, and counts as narrowed', async ({ admin }, step) => {
+    await step('a table "Vendor Visits" whose rule gives every row, which everyone who signs in may read for the rows they created only', async () => {
+      await visits(admin, { kind: 'all' })
+      await grantRole(admin, { table: VISITS.name, role: 'All', can_read: true, own_rows_only: true })
+    })
+    await step('a System Manager opens the list of access to tables', async () => { await open(admin) })
+    await step('"Vendor Visits" reads "Everyone who signs in" and, beneath it, "their own rows only"', () => {
+      const who = within(lineEl(VISITS.name)).getAllByRole('cell')[1]!
+      expect(who).toHaveTextContent('Everyone who signs in')
+      expect(within(who).getByTestId('own-rows-only')).toHaveTextContent('their own rows only')
+    })
+    await step('its "Every row" is not marked as a warning', () => {
+      const tag = lineEl(VISITS.name).querySelector('[data-testid="rule-tag"] [data-chip]')!
+      expect(tag).toHaveTextContent('Every row')
+      expect(tag).toHaveAttribute('data-chip', 'grey')
+    })
+    await step('"Vendor Visits" is among the tables under "Narrowed"', async () => {
+      await pick(/^Narrowed/)
+      expect(listed(VISITS.name)).toBe(true)
+      await pick(/^Everyone reads every row/)
+      expect(listed(VISITS.name)).toBe(false)
+    })
+  })
+
   scenario('Data Scope and an access policy are named', async ({ admin, createUser }, step) => {
     let session!: Session
     await step('a table "Vendor Visits" where one person has a Data Scope', async () => {
@@ -198,10 +222,10 @@ describe('access-overview', () => {
     await step('a table "Store Notes" that gives each person their own rows', () => makeTable(admin, { name: 'Store Notes', row_rule: { kind: 'own' }, columns: ['body'] }).then(() => {}))
     await step('a System Manager opens the list of access to tables', async () => { ;({ session } = await open(admin)) })
     await step('each filter says how many tables it holds', async () => {
-      const lines = (await admin.get<{ data: { rule: { kind: string } | null; everyone_reads_whole: boolean; data_scope_people: number; policy: unknown }[] }>('/api/access/tables')).data
+      const lines = (await admin.get<{ data: { rule: { kind: string } | null; everyone_reads_whole: boolean; data_scope_people: number; policy: unknown; own_readers: string[] }[] }>('/api/access/tables')).data
       all = lines.length
-      // narrowed: by the rule itself, a Data Scope or an app policy
-      const narrowed = lines.filter((l) => l.data_scope_people > 0 || l.policy || (l.rule && l.rule.kind !== 'all' && !l.everyone_reads_whole))
+      // narrowed: by a grant for their own rows, the rule itself, a Data Scope or an app policy
+      const narrowed = lines.filter((l) => l.data_scope_people > 0 || l.policy || l.own_readers.length > 0 || (l.rule && l.rule.kind !== 'all' && !l.everyone_reads_whole))
       const counts = [all, lines.filter((l) => l.everyone_reads_whole).length, lines.filter((l) => !l.rule).length, narrowed.length]
       const chips = within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button')
       expect(chips.map((button) => button.textContent)).toEqual([`All ${counts[0]}`, `Everyone reads every row ${counts[1]}`, `Closed, no rule yet ${counts[2]}`, `Narrowed ${counts[3]}`])

@@ -7,6 +7,7 @@ import { describe } from 'vitest'
 import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
 import { tableHref } from 'shared'
 import { sql } from 'server/src/db'
+import { invalidateMeta } from 'server/src/meta'
 import { createUserWithRole, expectRefused, grantRole, makeTable, tableRef } from 'server/test/fixtures'
 import { scenarioFor } from 'server/test/scenario'
 import { test, expect, renderSession, byTestId, type Session } from '../pg-test'
@@ -140,6 +141,45 @@ describe('access-check', () => {
     })
   })
 
+  scenario('Whoever gave a role or set a rule is a link', async ({ admin, createUser }, step) => {
+    let ravi!: TestClient
+    await step('a table "Vendor Visits" that the role "Store Staff" may read, giving every row', async () => { ravi = await visits(admin, createUser, { kind: 'all' }) })
+    await step('"Ravi", who holds "Store Staff"', () => {})
+    await step('a System Manager checks what "Ravi" reads of "Vendor Visits"', async () => { await open(admin, ravi) })
+    await step('whoever gave "Ravi" the role is a link to their record', () => {
+      expect(recordLink(within(stepEl('reaches')).getByTestId('check-step-source'), 'Person', 'Administrator')).toHaveTextContent('Administrator')
+    })
+    await step('whoever set the rule is a link to their record', () => {
+      expect(recordLink(within(stepEl('rule')).getByTestId('check-step-source'), 'Person', 'Administrator')).toHaveTextContent('Administrator')
+    })
+  })
+
+  scenario('Two people of one name', async ({ admin, createUser }, step) => {
+    let first!: TestClient
+    let second!: TestClient
+    await step('a table "Vendor Visits" that the role "Store Staff" may read, giving every row', async () => { await visits(admin, createUser, { kind: 'all' }) })
+    await step('two people named "Kumar" who hold "Store Staff"', async () => {
+      first = await createUser({ roles: [ROLE], fullName: 'Kumar', email: 'kumar.one@example.test' })
+      second = await createUser({ roles: [ROLE], fullName: 'Kumar', email: 'kumar.two@example.test' })
+    })
+    await step('a System Manager checks what one "Kumar" reads of "Vendor Visits"', async () => { await open(admin, second) })
+    const detailOf = async (person: TestClient) => (await admin.get<{ people: { label: string }[] }>(`/api/people/pick?ids=${person.user}`)).people[0]!.label
+    await step('the person chosen and the outcome each say which "Kumar" it is', async () => {
+      const label = await detailOf(second)
+      expect(label).toMatch(/^Kumar · .+/)
+      expect(label).not.toBe(await detailOf(first))
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Person' })).toHaveValue(label), LONG)
+      expect(recordLink(screen.getByTestId('check-result'), 'Person', second.user!)).toHaveTextContent(label)
+    })
+    await step('the access page of "Vendor Visits" tells the two apart', async () => {
+      await renderSession(`${tableHref(VISITS.name)}/access`, admin)
+      const line = async (person: TestClient) => (await screen.findByTestId(`gives-${person.user}`, {}, LONG)).querySelector('[data-testid="record-detail"]')!.textContent
+      expect(await line(first)).toBe((await detailOf(first)).replace('Kumar · ', ''))
+      expect(await line(second)).toBe((await detailOf(second)).replace('Kumar · ', ''))
+      expect(await line(first)).not.toBe(await line(second))
+    })
+  })
+
   scenario('A step that does not apply says so', async ({ admin, createUser }, step) => {
     let ravi!: TestClient
     await step('a table "Vendor Visits" that the role "Store Staff" may read, giving every row', async () => { ravi = await visits(admin, createUser, { kind: 'all' }) })
@@ -235,6 +275,51 @@ describe('access-check', () => {
       const href = new URL(within(rowOf()).getByRole('link', { name: 'Check Ravi' }).getAttribute('href')!, 'http://made-up.invalid')
       expect(href.pathname).toBe(CHECK)
       expect(Object.fromEntries(href.searchParams)).toEqual({ person: ravi.user, table: VISITS.name })
+    })
+  })
+
+  scenario('What a rule gives is counted again after a save', async ({ admin, createUser }, step) => {
+    let ravi!: TestClient
+    let session!: Session
+    const save = () => session.clickButton('Save').within(byTestId('page-header-actions'), (header) => header.assertText('Saved'))
+    await step('a table "Vendor Visits" with 5 visits that the role "Store Staff" may read, giving every row', async () => { ravi = await visits(admin, createUser, { kind: 'all' }) })
+    await step('"Ravi", who holds "Store Staff"', () => {})
+    await step('a System Manager takes reading from "Store Staff" on the access page of "Vendor Visits" and saves', async () => {
+      ;({ session } = await renderSession(`${tableHref(VISITS.name)}/access`, admin))
+      await screen.findByTestId(`gives-${ravi.user}`, {}, LONG)
+      await session.uncheck('Store Staff: Read')
+      await save()
+    })
+    await step('the page says no one but System Managers reaches the table', async () => {
+      await session.within(byTestId('access-gives'), (gives) => gives.assertText('No one to count for'))
+      expect(screen.queryByTestId(`gives-${ravi.user}`)).not.toBeInTheDocument()
+    })
+    await step('once the System Manager gives "Store Staff" reading again and saves, the page says "Ravi" reads 5 rows', async () => {
+      await session.check('Store Staff: Read')
+      await save()
+      await waitFor(() => expect(within(screen.getByTestId(`gives-${ravi.user}`)).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['Store Staff', '5', 'every row', 'Check']), LONG)
+    })
+  })
+
+  scenario('A policy that keeps System Managers out is not said to give them every row', async ({ admin, createUser }, step) => {
+    let ravi!: TestClient
+    const NOTES = tableRef('Member Notes')
+    await step('a table "Member Notes" that an app\'s access policy keeps to the role "Notes Member", which "Ravi" holds and may read', async () => {
+      await makeTable(admin, { name: NOTES.name, row_rule: { kind: 'all' }, columns: ['body'] })
+      ravi = await createUserWithRole(admin, createUser, { role: 'Notes Member', table: NOTES.name, can_read: true }, { fullName: 'Ravi' })
+      // an app's migration sets a policy; here it is written as that leaves it
+      await sql`update featherbase.table_def set access_policy = ${sql.json({ version: 1, roles: ['Notes Member'] })} where name = ${NOTES.name}`
+      invalidateMeta(NOTES.name)
+    })
+    await step('a System Manager opens the access page of "Member Notes"', async () => { await renderSession(`${tableHref(NOTES.name)}/access`, admin) })
+    await step('what the rule gives lists "Ravi"', async () => {
+      expect(recordLink(await screen.findByTestId(`gives-${ravi.user}`, {}, LONG), 'Person', ravi.user!)).toHaveTextContent('Ravi')
+    })
+    await step('it says System Managers are let in only when they hold "Notes Member", not that they read every row', () => {
+      const note = screen.getByTestId('gives-note')
+      expect(note).toHaveTextContent('System Managers are not listed: the app’s access policy lets in only those holding Notes Member, a System Manager included.')
+      expect(note).not.toHaveTextContent('System Managers read every row')
+      expect(recordLink(note, 'Role', 'Notes Member')).toHaveTextContent('Notes Member')
     })
   })
 

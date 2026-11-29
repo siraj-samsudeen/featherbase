@@ -14,4 +14,5 @@
 ## 4. Proof
 
 - [x] 4.1 The list and the group driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
+- [x] 4.3 The verifier's second round: a grant for a person's own rows is said beneath who reaches the Table, and counts as narrowed
 - [ ] 4.2 An independent verifier checks the issue's numbered checklist against the real screens

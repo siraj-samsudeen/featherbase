@@ -17,5 +17,6 @@
 ## 4. Proof
 
 - [x] 4.1 The check and section 4 driven in a browser on a local instance with made-up data; screenshots in `docs/design/access-screens/built/`
+- [x] 4.4 The verifier's second round: all the counts of one answer share about two seconds and run side by side; a grant for their own rows is not read as every row at the rule; whoever gave, set or limited is a link, and a place names the rows it is where the Table links to them; a person who shares their name is told apart (the picker's chosen value too); section 4 is counted again after a save and its note on System Managers is true to the app's policy
 - [ ] 4.2 An independent verifier checks the issue's numbered checklist against the real screens
 - [ ] 4.3 A code review of the two new server reads
