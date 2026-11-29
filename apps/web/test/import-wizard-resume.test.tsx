@@ -76,7 +76,8 @@ test('#204: going to look at the imported rows and coming back resumes everythin
   await waitFor(() => expect(screen.getByTestId('iw-step-of')).toHaveTextContent('Table 2 of 3'))
   await name(1, TWO)
 
-  await userEvent.click(within(screen.getByTestId('iw-result-0')).getByRole('link', { name: ONE }))
+  // #1466: the result names the new Table twice, each a link to it: where its rows went, and that it is closed.
+  await userEvent.click(within(screen.getByTestId('iw-result-0')).getAllByRole('link', { name: ONE })[0]!)
   expect(await screen.findByTestId('list-view')).toBeInTheDocument()
   await openSidebarNew({ timeout: 8000 })
   await userEvent.click(await screen.findByTestId('import-data-link'))
