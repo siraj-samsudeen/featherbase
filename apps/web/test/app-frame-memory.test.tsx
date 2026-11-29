@@ -6,6 +6,8 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
 import { api, clearSession, setSession } from '../src/lib/api'
 import { mountBar } from '../src/bar/mount'
+import { rememberRows, rememberedRows, warmFrame } from '../src/lib/frame-memory'
+import { QueryClient } from '@tanstack/react-query'
 import { FeatherbaseSidebar } from '../src/bar/sidebar'
 import { setSidebarRows } from '@featherbase/shop-floor/sidebar'
 import { SIDEBAR_ROWS_GLOBAL } from 'shared'
@@ -72,4 +74,20 @@ test('signing out forgets what the frame showed', async ({ admin }) => {
   leavePage()
   clearSession()
   expect(Object.keys(sessionStorage).filter((key) => key.startsWith('featherbase:frame:'))).toEqual([])
+})
+
+test("the rows an app gave are kept per person, and a signed-out page keeps none", () => {
+  const rows = { sections: [{ id: 'views', items: [{ id: 'open', label: 'Open', icon: 'inbox' as const, address: '#view=open' }] }] }
+  rememberRows('person-a', 'tickets', rows)
+  expect(rememberedRows('person-a', 'tickets')).toEqual(rows)
+  expect(rememberedRows('person-b', 'tickets')).toBeUndefined()
+  rememberRows(undefined, 'tasker', rows)
+  expect(rememberedRows(undefined, 'tasker')).toBeUndefined()
+})
+
+test('a signed-out page warms nothing, and has nothing to stop', () => {
+  const client = new QueryClient()
+  const stop = warmFrame(client, undefined)
+  stop()
+  expect(client.getQueryData(['whoami'])).toBeUndefined()
 })
