@@ -57,11 +57,11 @@ export async function recordActingChange(ctx: HookContext, kind: 'created' | 'ch
 /**
  * A platform record changed outside the save path while acting (a Change Proposal made, decided
  * or withdrawn): recorded like any other change, so the session lists it and the record says who
- * really did it. A no-op when nobody is acting. Undo leaves such a record alone (unrestorable).
+ * really did it. Undo leaves such a record alone (unrestorable).
  */
 export async function recordActingRow(table: string, rowId: string, kind: 'created' | 'changed', before: Row | null, after: Row, shown: string[], title: string | null = null): Promise<void> {
-  const as = actingAs()
-  if (!as) return
+  // Called only while a tester is acting (change-proposals.ts).
+  const as = actingAs()!
   const plain = (row: Row | null) => (row == null ? null : sql.json(JSON.parse(JSON.stringify(row)) as never)) as never
   await sql`insert into act_as_change ${sql({ session: as.session, tester: as.tester, person: as.person, ref_table: table, ref_name: rowId, kind,
     before: plain(before), after: plain(after), shown: sql.json(shown as never) as never, title })}`
