@@ -23,7 +23,7 @@ import { HealthBanner, INSTANCE_HEALTH_PATH, SETUP_PERSON_LABEL, SETUP_PERSON_PA
 import { GLOSSARY_PATH } from '../lib/glossary'
 import { useSetupOffer } from './FirstRunSetup'
 import { StatusPill, touchRowClasses, useMediaQuery } from '@featherbase/shop-floor'
-import { BookOpen, Cable, CalendarClock, Plus, Search, Upload, Compass, Eye, History, Key, Link2, ListChecks, LogIn, Table, UserRoundSearch, type LucideIcon } from '@featherbase/shop-floor'
+import { BookOpen, Cable, CalendarClock, Plus, Search, Upload, Compass, Eye, History, Key, Link2, ListChecks, Lock, LogIn, ShieldLock, Table, UserRound, UserRoundSearch, type LucideIcon } from '@featherbase/shop-floor'
 import { fmtCount } from '@featherbase/shop-floor'
 import { ADMIN_HOME_SHORTCUT_DEF, NEW_ROW_SHORTCUT_DEF, noteShortcutUse, useShortcut } from '../lib/shortcuts'
 
@@ -297,6 +297,19 @@ export function AdminShell({ fillHeight, account = false }: { fillHeight: boolea
           />
           {/* #772: each data source and the databases it reads; System Managers only. */}
           {canManage && <DataSourcesSidebar />}
+          {/* #1466: the screens about who reads what, a System Manager's: every Table's access, then the lists of
+              the people, the roles and the Access Log. */}
+          <SidebarGroup
+            heading="Access"
+            tone="violet"
+            testid="sidebar-group-who-reads"
+            items={canManage ? [
+              { to: '/featherbase/admin/access/tables', label: 'Tables', icon: ShieldLock, testid: 'access-tables-link' },
+              { to: '/featherbase/admin/table/$table', params: { table: 'person' }, label: 'People', icon: UserRound, testid: 'access-people-link' },
+              { to: '/featherbase/admin/table/$table', params: { table: 'role' }, label: 'Roles', icon: Lock, testid: 'access-roles-link' },
+              { to: '/featherbase/admin/table/$table', params: { table: 'access-log' }, label: 'Access Log', icon: History, testid: 'access-log-link' },
+            ] : []}
+          />
           <SidebarGroup
             heading="People and access"
             tone="rose"
@@ -367,6 +380,8 @@ export const PAGE_PANEL = 'min-w-0 flex-1 overflow-auto bg-surface p-4 sm:px-7 s
 
 interface SidebarItem {
   to: string
+  /** For a link to a Table's list: the Table as its address names it. */
+  params?: { table: string }
   search?: Record<string, undefined>
   label: string
   icon: LucideIcon
@@ -394,10 +409,11 @@ export function SidebarGroup({ heading, testid, items, first = false, tone = 'sl
       {rail ? (!first && <RailRule heading={sidebarWords(heading)} />) : (
       <h2 className={SIDEBAR_HEADING} data-testid="sidebar-group-heading">{sidebarWords(heading)}</h2>
       )}
-      {items.map(({ to, search, label, icon: Icon, testid: id, badge }) => (
+      {items.map(({ to, params, search, label, icon: Icon, testid: id, badge }) => (
         <Link
           key={id}
           to={to}
+          params={params as never}
           search={search as never}
           data-testid={id}
           // TanStack adds activeProps to className rather than replacing it, so

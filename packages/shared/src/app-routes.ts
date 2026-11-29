@@ -79,6 +79,8 @@ export const ADMIN_PAGES: readonly { slug: string; title: string; manage?: true;
   { slug: 'import', title: 'Import Data', manage: true, unrecorded: true },
   { slug: 'setup', title: 'Welcome', manage: true, unrecorded: true },
   { slug: 'setup/person', title: 'Set up administrators', administrator: true, unrecorded: true },
+  // #1466: every Table's access on one list.
+  { slug: 'access/tables', title: 'Access to Tables', manage: true, unrecorded: true },
 ]
 
 // Keep the recent-actions catalogue's existing membership unchanged.
@@ -93,7 +95,7 @@ export function adminPageNeedsManage(slug: string): boolean {
  *  (home, builders, browsers) — never logged as a Table's list. */
 // `explore` only redirects to a filtered list since Explore retired (#1276).
 export const ADMIN_UNRECORDED_ROOTS = [
-  'new-table', 'import', 'jobs', 'setup', 'all-tables', 'naming', 'permissions', 'home', 'source', 'map', 'explore',
+  'new-table', 'import', 'jobs', 'setup', 'all-tables', 'naming', 'permissions', 'home', 'source', 'map', 'explore', 'access',
 ] as const
 
 /** Admin first segments whose second segment names the page (`/dashboard/Sales`). */

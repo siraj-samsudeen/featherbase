@@ -54,6 +54,7 @@ import { LinkMotherDuckAccounts } from './pages/LinkMotherDuckAccounts'
 import { InstanceHealth } from './pages/InstanceHealth'
 import { Apps } from './pages/Apps'
 import { TableAccessPage } from './pages/TableAccess'
+import { AccessTablesPage } from './pages/AccessTables'
 import { GlossaryPage } from './pages/Glossary'
 import { FirstRunSetup, WelcomeSetup } from './pages/FirstRunSetup'
 import { KanbanView } from './components/KanbanView'
@@ -1069,6 +1070,15 @@ function ActionPreviewPage() {
   )
 }
 
+// #1466: every Table's access on one list (static segments). Only a System Manager opens it.
+const accessTablesRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'access/tables',
+  component: () => (
+    <ManageOnly><AccessTablesPage /></ManageOnly>
+  ),
+})
+
 // #1466: one Table's access on one page: its grants, its row rule and the further limits on its rows (static
 // first segment). It took the place of the permission grid (SET-003).
 const accessRoute = createRoute({
@@ -1220,5 +1230,5 @@ export const routeTree = rootRoute.addChildren([
   portalDocRoute,
   accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, accessExplanationRoute]),
   printRoute,
-  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, accessRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
+  adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, accessTablesRoute, accessRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
 ])
