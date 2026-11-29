@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { PrincipalLink } from '../lib/people'
 import { useChangeFormat } from '../lib/change-format'
-import { Notice, RecordLink, buttonClasses, cardClasses, fmtInstant } from '@featherbase/shop-floor'
+import { Notice, RecordLink, buttonClasses, cardClasses, fmtCount, fmtInstant } from '@featherbase/shop-floor'
 
 /** Who really made a change that reads as someone else's. Names come with it where the server sends them. */
 export interface ActingMark {
@@ -118,7 +118,7 @@ function UndoResult({ result }: { result: Undone }) {
   return (
     <Notice tone={result.skipped.length ? 'caution' : 'positive'}>
       <span data-testid="act-undo-result">
-        {result.restored === 1 ? '1 row was put back.' : `${result.restored} rows were put back.`}
+        {result.restored === 1 ? '1 row was put back.' : `${fmtCount(result.restored)} rows were put back.`}
         {result.skipped.length > 0 && ` ${result.skipped.length} ${result.skipped.length === 1 ? 'was' : 'were'} left as ${result.skipped.length === 1 ? 'it is' : 'they are'}, shown below with the reason.`}
       </span>
     </Notice>
