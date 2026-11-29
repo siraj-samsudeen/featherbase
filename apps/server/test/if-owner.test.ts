@@ -2,6 +2,7 @@ import { describe, expect } from 'vitest'
 import { test, patchDoc } from './pg-test'
 import { createUserWithRole, expectApiError, expectRefused, expectStatus, grantRole, makeTable, type TableRef } from './fixtures'
 import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import { deleteStored } from '../src/storage'
 
 const DT = 'Own Note'
 const ROLE = 'Own Role'
@@ -74,6 +75,25 @@ describe('PERM-007: own_rows_only permissions', () => {
     expect(
       (await alice.fetch(dt.rowUrl(String(spare.row_id)), { method: 'DELETE' })).status,
     ).toBe(200)
+  })
+
+  test("a private file on a row opens for the row's owner and is refused to another own-rows reader", async ({ admin, createUser }) => {
+    const { dt, alice, bob } = await setup(admin, createUser)
+    const mine = await alice.post<Record<string, unknown>>(dt.url, { t: 'alice doc' })
+    const form = new FormData()
+    form.append('file', new File(['receipt'], 'receipt.txt', { type: 'text/plain' }))
+    form.append('ref_table', DT)
+    form.append('ref_name', String(mine.row_id))
+    form.append('is_private', '1')
+    const up = await admin.fetch('/api/upload_file', { method: 'POST', body: form })
+    await expectStatus(up, 201)
+    const file = (await up.json()) as { file_url: string }
+    try {
+      await expectStatus(await alice.fetch(file.file_url), 200)
+      await expectStatus(await bob.fetch(file.file_url), 403)
+    } finally {
+      await deleteStored(file.file_url).catch(() => {})
+    }
   })
 
   test('an unconditional grant overrides own_rows_only rows', async ({ admin, createUser }) => {
