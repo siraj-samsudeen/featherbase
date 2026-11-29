@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ownerOf, type SignedIn } from './chainPage'
-import { storeOf } from '../storeManager/sections'
+import { ownerOf, reachedLines, reviewLines, type SignedIn } from './chainPage'
 import type { Chain, ChainPerson } from './chainData'
 import type { Line } from './model'
 
@@ -43,7 +42,8 @@ describe('whose manager page opens (#1438)', () => {
 
   it('opens an administrator who holds the job on their own page when the address names no one', () => {
     expect(person(ownerOf('category-review', chain, me(['E4'], [], true), null))?.id).toBe('E4')
-    expect(person(ownerOf('category-review', chain, me([], [], true), null))?.id).toBe('E3')
+    // #1465: one naming no one sees every category head's merchandise, not the biggest head's
+    expect(ownerOf('category-review', chain, me([], [], true), null)).toEqual({ person: null })
   })
 
   it("never shows a real Chief Executive the made-up chain under their own name", () => {
@@ -76,16 +76,31 @@ describe('whose manager page opens (#1438)', () => {
   })
 })
 
-describe("the store a Store Manager's page reviews (#1438)", () => {
-  const omar = people[0]
-  it("keeps a Store Manager to their own stores: ?store= of someone else's store is ignored", () => {
-    expect(storeOf(chain, omar, false, 'HLT')).toBe('LKS')
-    expect(storeOf(chain, omar, false, 'Lakeside')).toBe('LKS')
+describe('what a review page starts from (#1465)', () => {
+  const rows = (ls: Line[]) => ls.map(l => l.rowId)
+  it("gives a Store Manager every store they manage, and only those: the filter bar chooses among them", () => {
+    expect(rows(reviewLines(chain, people[0], false))).toEqual(['LKS-S1', 'LKS-S2'])
+    const both = ownerOf('store-review', chain, me(['E1', 'E2']), null)
+    expect(rows(reviewLines(chain, person(both), false))).toEqual(['LKS-S1', 'LKS-S2', 'HLT-S2'])
   })
-  it('lets an administrator open any store by code or name, and opens the biggest store when nothing is named', () => {
-    expect(storeOf(chain, null, true, 'Hilltop')).toBe('HLT')
-    expect(storeOf(chain, null, true, null)).toBe('LKS')
-    // viewing as a Store Manager keeps to their stores, as they would see it
-    expect(storeOf(chain, omar, true, 'HLT')).toBe('LKS')
+  it("gives a category head their merchandise at each store", () => {
+    expect(rows(reviewLines(chain, people[2], false))).toEqual(['LKS-S1'])
+  })
+  it('gives an administrator naming no one every line, and nobody else nothing', () => {
+    expect(rows(reviewLines(chain, null, true))).toHaveLength(3)
+    expect(reviewLines(chain, null, false)).toEqual([])
+  })
+})
+
+describe("what Day Review's and Needs Your Attention's bar offers (#1465)", () => {
+  const tl: ChainPerson = { id: 'E5', name: 'Asha', role: 'Team Leader', place: 'LKS · Girls', places: [{ store: 'LKS', codes: null }] }
+  const withSections = { ...chain, people: [...people, tl], lines: chain.lines.map((l, i) => ({ ...l, section: i === 0 ? 'Girls' : 'Saree' })) } as Chain
+  it("gives a Team Leader their own section only, a Store Manager their store, an administrator everything", () => {
+    expect(reachedLines(withSections, me(['E5'])).map(l => l.rowId)).toEqual(['LKS-S1'])
+    expect(reachedLines(withSections, me(['E1'])).map(l => l.rowId)).toEqual(['LKS-S1', 'LKS-S2'])
+    expect(reachedLines(withSections, me([], [], true))).toHaveLength(3)
+  })
+  it('gives a Chief Executive every store, on a real Run', () => {
+    expect(reachedLines(withSections, me(['E9'], [{ id: 'E9', name: 'Kumar', job: 'Director' }]))).toHaveLength(3)
   })
 })

@@ -127,6 +127,9 @@ export function madeUpChain(): Chain & { rows: CopiedRows } {
     // a category head's merchandise: these subcategory codes at these stores (as a Merchandise Assignment gives them)
     { id: 'made-up-bina', name: 'Bina', role: 'Category Head', place: 'Women, Girls', places: kerala.map(store => ({ store, codes: MERCH.filter(([, sub]) => sub === 'Women' || sub === 'Girls').flatMap(([, , , subs]) => subs.map(([n]) => CODE.get(n)!)) })) },
     { id: 'made-up-kumar', name: 'Kumar', role: 'Chief Executive', place: 'Head Office', places: STORES.map(s => ({ store: s.code, codes: null })) },
+    // #1465: a Store Manager of two stores, and a division head (every Fashion subcategory at every store)
+    { id: 'made-up-arun', name: 'Arun', role: 'Store Manager', place: 'Hillview, Riverbend', places: [{ store: 'HLV', codes: null }, { store: 'RVB', codes: null }] },
+    { id: 'made-up-devi', name: 'Devi', role: 'Category Head', place: 'Fashion', places: STORES.map(st => ({ store: st.code, codes: MERCH.filter(([div]) => div === 'Fashion').flatMap(([, , , subs]) => subs.map(([n]) => CODE.get(n)!)) })) },
   ]
   cache = { real: false, rows: copied, lines, sections, people, proposals: proposalsFor(lines, sections), cutOff: CUT_OFF, horizon: HORIZON }
   return cache

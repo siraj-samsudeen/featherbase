@@ -3,8 +3,8 @@
 // Subdivision › Category › Subcategory, or Store › Section): the breadcrumb, the totals, the card for where you stand
 // (how Feather Forecast got it, the checks, the other models and the plan, what drives the gaps), then the next level
 // as a table: click a row to go in, ⓘ opens its card in the side pane without going in. Above one category, figures
-// show value only (pieces of different things do not add up, RB 28-Nov). The Region toggle in the page header
-// (Kerala first; Tamil Nadu; Both) narrows the whole page: the title and store count, the search, Forecast and
+// show value only (pieces of different things do not add up, RB 28-Nov). The shared filter bar (#1465; Kerala first
+// when the address chooses nothing) narrows the whole page: the title and store count, the search, Forecast and
 // Approvals. RB sees proposals but does not decide them.
 import { useEffect, useMemo, useState } from 'react'
 import { DrillPane, SplitWithPane, resolvePanePlace } from '@featherbase/shop-floor'
@@ -16,6 +16,8 @@ import { ReviewFrame, useView } from '../shared/ReviewFrame'
 import { ReviewTree } from '../shared/ReviewTree'
 import { MANAGER_VIEW, ReviewToolbar, ToolbarChoice } from '../shared/ReviewToolbar'
 import { useScope } from '../shared/ScopeSearch'
+import { useFilters } from '../shared/FilterBar'
+import { chosenIn, chosenWords, withChoice } from '../shared/filters'
 import { KINDS } from '../shared/scope'
 import { useChainReview } from '../shared/useChainReview'
 import { nodeWaiting } from '../shared/Proposals'
@@ -41,15 +43,18 @@ type Pane = { kind: 'node'; key: string; title: string; level: string; lines: Li
 export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFor }: ChainPageProps) {
   const everyLine = useMemo(() => foldSmall(chain.lines, SMALL_UNDER), [chain.lines])
   const byRow = useMemo(() => new Map(everyLine.map(l => [l.rowId, l])), [everyLine])
-  // Kerala first; a link to a Tamil Nadu subcategory opens on Tamil Nadu
-  // Kerala first when the Run has it; otherwise its one region, or Both when it names none
-  const [region, setRegion] = useState<Region>(() => {
+  // #1465: the shared filter bar narrows the whole page. Kerala first, as agreed, when the address chooses nothing:
+  // a link to a subcategory opens on its own region
+  useState(() => {
+    if (Object.keys(chosenIn(window.location.search)).length) return
     const has = new Set(everyLine.map(l => l.region).filter(Boolean))
-    if (openLine && byRow.get(openLine)?.region === 'Tamil Nadu') return 'Tamil Nadu'
-    return has.has('Kerala') ? 'Kerala' : has.size === 1 ? [...has][0] as Region : 'Both'
+    const first = (openLine && byRow.get(openLine)?.region) || (has.has('Kerala') ? 'Kerala' : '')
+    if (has.size > 1 && first) history.replaceState(null, '', `?${withChoice(window.location.search, 'region', first)}`)
   })
-  /** Everything the page shows: the lines of the region picked. */
-  const all = useMemo(() => (region === 'Both' ? everyLine : everyLine.filter(l => l.region === region)), [everyLine, region])
+  const filters = useFilters(everyLine, undefined, () => go([]))
+  const region: Region = (filters.chosen.region as Region | undefined) ?? (new Set(filters.lines.map(l => l.region)).size === 1 ? filters.lines[0].region as Region : 'Both')
+  /** Everything the page shows: the lines the bar leaves. */
+  const all = filters.lines
   // the Chief Executive from the org chart (ownerOf): the page never opens without one
   const header = chainHeader(chain, person?.name ?? '', 'Chief Executive')
   const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Chief Executive' })
@@ -85,7 +90,6 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   })
   const lines = scope.lines
   const regionName = region === 'Both' ? 'Both regions' : region
-  const pickRegion = (r: Region) => { setRegion(r); go([]) }
   const insideStore = (v: InsideStore) => { setBy(v); go(crumb.slice(0, 1)) }
   const storeName = (code: string) => everyLine.find(l => l.store === code)?.storeName
   /** Open a subcategory wherever it sits: the breadcrumb goes to its category and its card opens in the pane. */
@@ -97,15 +101,14 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   }
   /** Open a store (the By store table): the region turns to the store's when it is not shown. */
   const goStore = (store: string) => {
-    const r = everyLine.find(l => l.store === store)?.region as Region | undefined
-    if (!r) return
-    if (region !== 'Both' && r !== region) setRegion(r)
+    if (!all.some(l => l.store === store)) return
     setScreen('forecast'); go([store])
   }
   const onHelp = (topic: HelpTopic) => { setScreen('help'); setHelp({ at: topic, from: null }) }
 
   const progress = storeProgress(lines, review.waitingIn, !chain.real), progressAll = storeProgress(all, review.waitingIn, !chain.real)
-  const regionQuestions = questions.filter(q => region === 'Both' || q.line.region === region)
+  const onPage = useMemo(() => new Set(all.map(l => l.rowId)), [all])
+  const regionQuestions = questions.filter(q => onPage.has(q.line.rowId))
   const openQuestions = regionQuestions.filter(q => !q.answer).length
   const pendingN = progressAll.reduce((t, x) => t + x.waiting, 0) + openQuestions
 
@@ -155,12 +158,6 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
           onKid={k => (k.isNode ? go([...c, pane.key, k.key]) : isFolded(k.item as Line) ? undefined : setPane({ kind: 'line', l: k.item as Line }))} />}
     </DrillPane>)
 
-  // only the regions the Run has (a local instance may load Kerala alone); Both when there are two
-  const present = [...new Set(everyLine.map(l => l.region))].filter(Boolean).sort() as Region[]
-  const regionOptions = [...present.map(r => ({ value: r, label: r as string })), ...(present.length > 1 ? [{ value: 'Both' as Region, label: 'Both' }] : [])]
-  const regionToggle = <div className="fr-toolbar" data-testid="rb-region" style={{ margin: 0 }}>
-    <ToolbarChoice label="Region" hover="Kerala first; switch to Tamil Nadu or both regions" value={region} onChange={pickRegion}
-      options={regionOptions} /></div>
 
   const pending = <PendingTab madeUp={!chain.real} progress={progress} proposals={review.proposals.filter(p => { const l = byRow.get(p.line); return l && lines.includes(l) })}
     lineOf={id => byRow.get(id)} questions={regionQuestions} hrefFor={hrefFor} onStore={goStore} onLine={reveal}
@@ -168,11 +165,11 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   const helpTab = <HelpTab header={header} lines={lines} storeStep={storeStepOf(lines)} at={help.at} from={help.from} onBack={reveal} managers
     intro={<><h3>Forecast, {header.month.name}</h3><p>You see every store in Kerala and Tamil Nadu, at any level: region, store, division and category or Team Leader section, down to the subcategory. The page opens with where the gap to AOP is and what is still waiting up the chain. Subcategories under {inr(SMALL_UNDER)} are folded into one "Smaller subcategories" row per category.</p></>} />
 
-  const regions = [...new Set(everyLine.map(l => l.region))]
+  const regions = [...new Set(all.map(l => l.region))].filter(Boolean)
   return (
-    <ReviewFrame testId="rb-review" problem={review.problem} title={`${region === 'Both' ? regions.join(' and ') : region} · ${header.month.label}`} actions={regionToggle}
-      status={`${header.person} · ${header.role} · ${new Set(all.map(l => l.store)).size} stores · sales to ${header.cutOff} · before tax`}
-      all={all} scope={scope} view={screen} links={pagesFor?.({ region: region === 'Both' ? 'Kerala' : region })}
+    <ReviewFrame testId="rb-review" problem={review.problem} title={`${chosenWords(filters) || regions.join(' and ') || 'Every store'} · ${header.month.label}`} filters={filters}
+      status={`${header.person} · ${header.role} · ${count(new Set(all.map(l => l.store)).size)} ${new Set(all.map(l => l.store)).size === 1 ? 'store' : 'stores'} · sales to ${header.cutOff} · before tax`}
+      all={all} scope={scope} view={screen} links={regions.length === 1 ? pagesFor?.({ region: regions[0] }) : undefined}
       onView={v => { setScreen(v); setPane(null); if (v !== 'help') setHelp({ at: null, from: null }) }}
       views={[
         { id: 'forecast', label: 'Forecast', content: screen === 'forecast' && <SplitWithPane place={place} pane={paneView}><div data-testid="rb-forecast">{forecast}</div></SplitWithPane> },
