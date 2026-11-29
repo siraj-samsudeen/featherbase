@@ -71,3 +71,73 @@ describe('who is signed in, on the org chart (#1438)', () => {
     expect(await signedIn({ ...base, available: async () => false }, 'psn_a', ['System Manager'], '2026-11-28')).toEqual({ admin: true, orgChart: false, employees: [], chiefs: [], decides: true, person: { employees: [], jobs: [] }, names: [], changes: true })
   })
 })
+
+// #1467: the signed-in person's jobs, as the one rule reads them (shared/can.ts). Made-up Lakeside (LKS): Girls and
+// Boys are on the first floor, Sarees on the ground floor; the Kids department holds Girls and Boys.
+describe("the signed-in person's jobs today (#1467)", () => {
+  const T: Record<string, Row[]> = {
+    Employee: [['E1', 'Devi', 'p_staff'], ['E2', 'Asha', 'p_tl'], ['E3', 'Farid', 'p_fm'], ['E4', 'Deepa', 'p_dm'], ['E5', 'Selvi', 'p_sm'], ['E6', 'Bina', 'p_head'], ['E7', 'Kumar', 'p_rb'], ['E8', 'Nila', 'p_loose']]
+      .map(([row_id, name, person]) => ({ row_id, name, person, status: 'Current' })),
+    Section: [
+      { row_id: 'LKS-Girls', name: 'Girls', site: 'LKS', floor: 'LKS-1F', status: 'Active' }, { row_id: 'LKS-Boys', name: 'Boys', site: 'LKS', floor: 'LKS-1F', status: 'Active' },
+      { row_id: 'LKS-Sarees', name: 'Sarees', site: 'LKS', floor: 'LKS-GF', status: 'Active' }, { row_id: 'LKS-Old', name: 'Old', site: 'LKS', floor: 'LKS-1F', status: 'Closed' },
+      // another store's section on the same floor id never counts: the store on the job decides
+      { row_id: 'HLV-Girls', name: 'Girls', site: 'HLV', floor: 'LKS-1F', status: 'Active' },
+    ],
+    'Job Assignment': [
+      { employee: 'E1', job: 'Staff', site: 'LKS', section: 'LKS-Girls', starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E2', job: 'Team Leader', site: 'LKS', section: 'LKS-Girls', starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E3', job: 'Floor Manager', site: 'LKS', floor: 'LKS-1F', section: null, starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E4', job: 'Department Manager', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E5', job: 'Store Manager', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E7', job: 'Managing Director', site: 'HO', section: null, starts_on: '2026-01-01', ends_on: null },
+      // section staff with no section, and a Team Leader of a closed section, cover nothing
+      { employee: 'E8', job: 'Staff', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E8', job: 'Team Leader', site: 'LKS', section: 'LKS-Old', starts_on: '2026-01-01', ends_on: null },
+    ],
+    Department: [{ row_id: 'D-Kids', store: 'LKS', manager: 'E4', starts_on: '2026-01-01', ends_on: null }, { row_id: 'D-Gone', store: 'LKS', manager: 'E4', starts_on: '2026-01-01', ends_on: '2026-10-31' }],
+    'Department Section': [
+      { store: 'LKS', department: 'D-Kids', section: 'LKS-Girls', starts_on: '2026-01-01', ends_on: null }, { store: 'LKS', department: 'D-Kids', section: 'LKS-Boys', starts_on: '2026-01-01', ends_on: null },
+      { store: 'LKS', department: 'D-Kids', section: 'LKS-Sarees', starts_on: '2026-01-01', ends_on: '2026-11-01' }, { store: 'LKS', department: 'D-Gone', section: 'LKS-Sarees', starts_on: '2026-01-01', ends_on: null },
+    ],
+    'Merchandise Assignment': [
+      { employee: 'E6', responsibility: 'Category head', operating_region: 'Kerala', starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E6', responsibility: 'Subdivision head', operating_region: 'Tamil Nadu', starts_on: '2026-01-01', ends_on: null },
+      { employee: 'E6', responsibility: 'Division head', operating_region: 'Kerala', starts_on: '2026-01-01', ends_on: '2026-11-28' },
+      { employee: 'E6', responsibility: 'Buyer', operating_region: 'Kerala', starts_on: '2026-01-01', ends_on: null },
+    ],
+  }
+  let busy = 0
+  const org = { list: async (table: string, args: { filters?: [string, string, unknown][] }) => {
+    if (busy++) throw new Error('Base Table helpers must be awaited one at a time')
+    await new Promise(r => setTimeout(r, 0)); busy--
+    return (T[table] ?? []).filter(r => (args.filters ?? []).every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v)))
+  } }
+  const jobs = async (user: string, base: Parameters<typeof signedIn>[0] = org) => (await signedIn(base, user, [], '2026-11-28')).person.jobs
+
+  it('gives everyone under the Store Manager the sections their job covers, at their own store', async () => {
+    expect(await jobs('p_staff')).toEqual([{ role: 'Staff', store: 'LKS', sections: ['LKS-Girls'], area: 'LKS · Girls' }])
+    expect(await jobs('p_tl')).toEqual([{ role: 'Team Leader', store: 'LKS', sections: ['LKS-Girls'], area: 'LKS · Girls' }])
+    // a Floor Manager: the open sections of their floor at their store
+    expect(await jobs('p_fm')).toEqual([{ role: 'Floor Manager', store: 'LKS', sections: ['LKS-Girls', 'LKS-Boys'], area: 'LKS · Girls, Boys' }])
+    // a Department Manager: the sections linked today to the departments they manage today
+    expect(await jobs('p_dm')).toEqual([{ role: 'Department Manager', store: 'LKS', sections: ['LKS-Girls', 'LKS-Boys'], area: 'LKS · Girls, Boys' }])
+    expect(await jobs('p_loose')).toEqual([])
+  })
+  it('gives a Store Manager the store, a head their levels, and a Chief Executive job every store', async () => {
+    expect(await jobs('p_sm')).toEqual([{ role: 'Store Manager', store: 'LKS', area: 'LKS' }])
+    expect(await jobs('p_head')).toEqual([{ role: 'Category Head', area: 'Kerala' }, { role: 'Subdivision Head', area: 'Tamil Nadu' }])
+    expect(await jobs('p_rb')).toEqual([{ role: 'Chief Executive', area: 'every store' }])
+  })
+  it('says who sees Changes and who decides: the people whose changes are final, and Store Managers', async () => {
+    const flags = async (user: string) => (({ changes, decides }) => ({ changes, decides }))(await signedIn(org, user, [], '2026-11-28'))
+    expect(await flags('p_tl')).toEqual({ changes: false, decides: false })
+    expect(await flags('p_dm')).toEqual({ changes: false, decides: false })
+    expect(await flags('p_sm')).toEqual({ changes: true, decides: true })
+    expect(await flags('p_head')).toEqual({ changes: true, decides: false })
+    expect(await flags('p_rb')).toEqual({ changes: true, decides: false })
+  })
+  it('gives a Department Manager no section where the instance has no departments to read', async () => {
+    expect(await jobs('p_dm', { ...org, available: async (table: string) => !table.startsWith('Department') })).toEqual([])
+  })
+})
