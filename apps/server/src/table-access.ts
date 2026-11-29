@@ -3,10 +3,12 @@
 // kinds of place the instance knows, and the further limits on its rows as counts and words. Never a row.
 import { ROW_RULE_KINDS, type RowRule } from 'shared'
 import { rowRuleProblem } from './app-row-rules'
-import { sql } from './db'
+import { sql, withTransaction } from './db'
+import { AppError } from './errors'
 import { getMeta, type TableMeta } from './meta'
 import { tableScope } from './permissions'
-import { declaredRule } from './row-rule'
+import { setMatrixRole } from './permission-matrix'
+import { declaredRule, setRowRule } from './row-rule'
 
 interface NamedColumn { name: string; label: string }
 
@@ -112,4 +114,16 @@ export async function tableAccess(name: string): Promise<TableAccess> {
     place_kinds: await placeKinds(),
     limits: await limitsOf(meta),
   }
+}
+
+/** The page's Save: the grants of the roles it changed and, when `row_rule` is sent, the Table's rule (null takes it
+ *  away), in one transaction. A refused rule or grant saves nothing. */
+export async function saveTableAccess(name: string, input: { grants?: unknown; row_rule?: unknown }, user: string): Promise<void> {
+  const grants = (input.grants ?? []) as ({ role?: unknown } & Record<string, unknown>)[]
+  if (!Array.isArray(grants) || grants.some((grant) => typeof grant?.role !== 'string' || !grant.role))
+    throw new AppError('ValidationError', 'Expected { grants: [{ role, … }], row_rule }')
+  await withTransaction(async () => {
+    for (const grant of grants) await setMatrixRole(name, grant.role as string, grant, user)
+    if (Object.hasOwn(input, 'row_rule')) await setRowRule(name, input.row_rule, user)
+  })
 }
