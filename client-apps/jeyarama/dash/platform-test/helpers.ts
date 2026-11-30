@@ -237,12 +237,9 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
   manifest.permissions = manifest.permissions.filter(p => p.role !== TEAM_MANAGER)
 }
 
-/** #1483's reads, which the latest step brings: the page's word that a Dive never said it was ready. */
-export const DIVE_EVENT_READS = ['dive_timed_out', 'dive_retry_opened', 'dive_retry_failed']
-/** #1483's 0.13.53 taken out of a manifest: no Dive event reads. */
-export function revertDiveRetry(manifest: { migrations: { id: string }[]; reads: { operations: Record<string, unknown> } }) {
+/** #1483's 0.13.53 taken out of a manifest. Its three reads stay declared: the older manifest is served by this build's handlers. */
+export function revertDiveRetry(manifest: { migrations: { id: string }[] }) {
   expect(manifest.migrations.pop()).toMatchObject({ id: 'dive_retry', fromVersion: '0.13.52', operations: [] })
-  for (const read of DIVE_EVENT_READS) delete manifest.reads.operations[read]
 }
 
 /** #1469's role, which an earlier step brings: Act As Tester, with View As Tester's one grant. */
