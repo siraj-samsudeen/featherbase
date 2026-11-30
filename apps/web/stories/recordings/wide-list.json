@@ -1129,19 +1129,6 @@
         ]
        },
        {
-        "label": "Website",
-        "links": [
-         {
-          "label": "Web Page",
-          "link_to": "Web Page"
-         },
-         {
-          "label": "Web Form",
-          "link_to": "Web Form"
-         }
-        ]
-       },
-       {
         "label": "Platform",
         "links": [
          {

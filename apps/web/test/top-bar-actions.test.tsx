@@ -51,7 +51,7 @@ test("Open Admin on an app's address hands the person over to the Admin's addres
   })
   vi.spyOn(console, 'error').mockImplementation(() => {}) // jsdom cannot follow a cross-address navigation
   await installDashApp(admin)
-  await renderApp('/featherbase/portal/person', admin)
+  await renderApp('/featherbase/no-such-page', admin)
   await userEvent.click(await within(await screen.findByTestId('top-bar')).findByTestId('open-admin', {}, { timeout: 8000 }))
   await waitFor(() => expect(answers).toHaveLength(1))
   expect(answers[0].handoff).toMatch(/^http:\/\/elsewhere\.example\.test\//)
@@ -76,7 +76,7 @@ test("choosing Featherbase in the switcher on an app's address hands the person 
   })
   vi.spyOn(console, 'error').mockImplementation(() => {}) // jsdom cannot follow a cross-address navigation
   await installDashApp(admin)
-  await renderApp('/featherbase/portal/person', admin)
+  await renderApp('/featherbase/no-such-page', admin)
   await chooseApp(screen, 'Featherbase', { timeout: 8000 })
   await waitFor(() => expect(answers).toHaveLength(1))
   expect(answers[0].handoff).toMatch(/^http:\/\/elsewhere\.example\.test\//)

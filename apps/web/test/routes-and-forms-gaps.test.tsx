@@ -1,8 +1,8 @@
 // Paths the merged web coverage report (ADR 0012) showed red in the router and
 // two forms: /featherbase sending a visitor on, the Admin home for someone who
 // sees no Home Page, a new row opened with prefilled values (and an address
-// whose prefill is not an object), a yes/no on a public web form, and a yes/no
-// in a native related rows list. Real server throughout.
+// whose prefill is not an object), and a yes/no in a native related rows list.
+// Real server throughout.
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { sql } from 'server/src/db'
@@ -34,8 +34,6 @@ test('the root and /featherbase send someone who lands in an app there by a full
 })
 
 for (const path of [
-  '/featherbase/portal/orders',
-  '/featherbase/portal/orders/one',
   '/featherbase/print/orders/one',
   '/featherbase/account/sign-in-methods',
 ]) {
@@ -80,31 +78,6 @@ test('a new row opened with prefilled values starts with them; a prefill that is
   await renderApp(`/featherbase/admin/table/rfg-visit/new?prefill=${prefill(['ATK'])}`, admin)
   await waitFor(() => expect(field('store')).toBeInTheDocument(), { timeout: 8000 })
   expect(field('store')).toHaveValue('')
-})
-
-test('a public web form takes a yes/no', async ({ admin }) => {
-  await admin.post('/api/table_def', {
-    name: 'Rfg Signup',
-    columns: [
-      { column_name: 'full_name', label: 'Full name', column_type: 'Data', reqd: true },
-      { column_name: 'newsletter', label: 'Newsletter', column_type: 'Check' },
-    ],
-  })
-  await admin.post('/api/save_row', {
-    table: 'Web Form',
-    row: { row_id: 'rfg-signup', title: 'Sign up', route: 'rfg-signup', ref_table: 'Rfg Signup', published: true, success_message: 'Done.', web_fields: ['full_name', 'newsletter'] },
-  })
-  await renderApp('/featherbase/form/rfg-signup', anonymous)
-  await userEvent.type(await screen.findByLabelText(/Full name/), 'Ada')
-  const box = screen.getByLabelText('Newsletter')
-  await userEvent.click(box)
-  expect(box).toBeChecked()
-  await userEvent.click(box)
-  await userEvent.click(box)
-  await userEvent.click(screen.getByTestId('web-form-submit'))
-  expect(await screen.findByTestId('web-form-success')).toHaveTextContent('Done.')
-  const [row] = await sql`select full_name, newsletter from featherbase.rfg_signup`
-  expect(row).toMatchObject({ full_name: 'Ada', newsletter: true })
 })
 
 test('a yes/no in a related group\'s rows reads ✓ or ✗', async ({ admin }) => {

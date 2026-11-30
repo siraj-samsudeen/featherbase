@@ -153,10 +153,8 @@ function emailedLinkOrigin(
 }
 
 // The Featherbase pages an app's address still serves: signing in, resetting a
-// password, the OAuth hand-back, the person's own account pages (#489), the
-// public web forms (#501: a form link is shared with anyone, whatever address
-// it was copied from), and the shared top bar's script (#650). The Portal, for
-// signed-in web-form users, is an Admin-address page and is not here.
+// password, the OAuth hand-back, the person's own account pages (#489), and
+// the shared top bar's script (#650).
 const SERVED_EVERYWHERE = [
   '/featherbase/login',
   '/featherbase/reset-password',
@@ -165,7 +163,6 @@ const SERVED_EVERYWHERE = [
   '/featherbase/oauth-callback',
   // #1207: an agent connecting by this address signs in and allows it here.
   '/featherbase/connect',
-  '/featherbase/form',
   ACCOUNT_ROOT,
   BAR_SCRIPT,
   // #1328: where an address nothing answers is sent; sending it back to the app's root would loop (Codex).

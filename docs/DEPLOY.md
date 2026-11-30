@@ -98,7 +98,6 @@ only a source using `MOTHERDUCK_URL` or marked as holding a read-scaling token.
 | `PREAUTH_PASSWORD_MAX` | no | no | `5` | per provider, username and source |
 | `PREAUTH_OAUTH_LOGIN_MAX` | no | no | `30` | OAuth initiations per source and window |
 | `PREAUTH_OAUTH_CALLBACK_MAX` | no | no | `30` | OAuth callbacks per source and window |
-| `PREAUTH_FORM_MAX` | no | no | `30` | public web-form POSTs per source and window |
 | `PREAUTH_SIGNUP_MAX` | no | no | `10` | sign-ups per source and window |
 | `PREAUTH_HANDOFF_MAX` | no | no | `200` | steps of the hand-off between instance addresses per source and window; each hand-off takes two, apart from the Google buckets |
 | `PREAUTH_AGENT_REGISTER_MAX` | no | no | `30` | agent registrations (connecting an agent) per source and window |
@@ -684,7 +683,7 @@ credential.
 
 ## Behind a proxy
 
-Public routes (sign-in, OAuth, public web forms, the address hand-off) are
+Public routes (sign-in, OAuth, the address hand-off) are
 rate-limited by source with counters in Postgres shared by every instance, so
 deploy all instances with the same configuration and database. By default the
 socket peer is the source and forwarded headers are ignored. Behind a proxy,
@@ -904,3 +903,12 @@ Back up first. **After the upgrade commits, restoring the old code alone is not
 recovery:** restore the exact target artifact and activate it. There is no
 down migration. A lost response is safe to retry with the same version and
 `planId`. Never use a reset or demo seed as an application migration.
+
+An upgrade grants only on the app's own Tables or a Table it adds (#1169); a
+permission on a platform Table, such as `Comment`, is refused as "Permission or
+package identity changes are unsupported". Such a grant is made by hand, once
+per instance, in Admin (*Permissions*). Forecasting (from 0.17.1, #1467) needs
+one: role **Forecasting Member** on **Comment**, *Read* and *Create*, so a
+change's maker can answer a question about it. CI upgrades every Jeyarama app
+from its version on `release/jeyarama-dash-prod` to the branch's, so a manifest
+that would be refused fails there first.

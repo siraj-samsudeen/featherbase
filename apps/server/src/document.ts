@@ -918,11 +918,9 @@ export function validateRowForUpdate(meta: TableMeta, values: RowValues): void {
 }
 
 interface SaveOptions {
-  // WEB-002/003: the web-form surface is server-controlled (whitelisted columns
-  // on one configured Table), so it may insert on behalf of a session user
-  // who holds no create Permission — the row still gets that user as
-  // created_by, which is what makes own_rows_only portals work. Never expose
-  // this to callers that pass through arbitrary client input.
+  // A server-controlled writer (a change proposal being applied) saves on
+  // behalf of a user who holds no grant for it. Never expose this to callers
+  // that pass through arbitrary client input.
   skipPermissions?: boolean
   // Only the upload route supplies the exact path returned by storage.
   // Never derive this option from a client row or request body.

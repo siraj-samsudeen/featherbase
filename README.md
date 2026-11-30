@@ -279,8 +279,7 @@ There is no public marketplace or automatic download of unreviewed code.
 
 ### Explicit opt-in: Feather Tickets
 
-Tickets is a separate product app in `example-apps/tickets`, not the Helpdesk
-sample. Build it with `npm ci --prefix example-apps/tickets` followed by
+Tickets is a separate product app in `example-apps/tickets`. Build it with `npm ci --prefix example-apps/tickets` followed by
 `npm run build --prefix example-apps/tickets`. Add that folder's absolute path
 to the JSON array `FEATHERBASE_APP_PATHS` in your untracked `.env.local`, restart
 the server, then choose Tickets in app administration (or run
