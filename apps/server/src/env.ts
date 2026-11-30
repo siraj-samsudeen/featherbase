@@ -131,7 +131,6 @@ export const VARIABLES = [
   { name: 'PREAUTH_PASSWORD_MAX', secret: false, required: 'optional', default: '`5`', purpose: 'per provider, username and source' },
   { name: 'PREAUTH_OAUTH_LOGIN_MAX', secret: false, required: 'optional', default: '`30`', purpose: 'OAuth initiations per source and window' },
   { name: 'PREAUTH_OAUTH_CALLBACK_MAX', secret: false, required: 'optional', default: '`30`', purpose: 'OAuth callbacks per source and window' },
-  { name: 'PREAUTH_FORM_MAX', secret: false, required: 'optional', default: '`30`', purpose: 'public web-form POSTs per source and window' },
   { name: 'PREAUTH_SIGNUP_MAX', secret: false, required: 'optional', default: '`10`', purpose: 'sign-ups per source and window' },
   { name: 'PREAUTH_HANDOFF_MAX', secret: false, required: 'optional', default: '`200`', purpose: 'steps of the hand-off between instance addresses per source and window; each hand-off takes two, apart from the Google buckets' },
   { name: 'PREAUTH_AGENT_REGISTER_MAX', secret: false, required: 'optional', default: '`30`', purpose: 'agent registrations (connecting an agent) per source and window' },

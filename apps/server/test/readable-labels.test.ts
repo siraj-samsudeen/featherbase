@@ -9,7 +9,6 @@ import { sql } from '../src/db'
 import { invalidateMeta } from '../src/meta'
 import { reapplyCustomFields } from '../src/custom-fields'
 import { renderPrintHtml } from '../src/print'
-import { getWebFormConfig } from '../src/webform'
 import { discoverPackages } from '../src/runtime-packages'
 import { loadInstalledApps } from '../src/apps'
 import { applyMigrations, migrationSchema } from '../src/runtime-migrations'
@@ -115,12 +114,6 @@ test('Choice presentation preserves legacy translations', () => {
   const translations: Record<string, string> = { raw_value: 'Legacy translation', 'Readable value': 'New translation' }
   expect(choiceLabel('raw_value', labels, text => translations[text] ?? text)).toBe('Legacy translation')
   expect(choiceLabel('raw_value', labels, text => text === 'Readable value' ? 'New translation' : text)).toBe('New translation')
-})
-
-test('public form metadata carries authored Choice labels', async ({ admin }) => {
-  const table = await makeTable(admin, { name: 'Readable Public', columns: [{ column_name: 'policy', column_type: 'Choice', choices: 'raw_value', choice_labels: labels }] })
-  await admin.post('/api/save_row', { table: 'Web Form', row: { row_id: 'readable-public', title: 'Readable', route: 'readable-public', ref_table: table.name, web_fields: ['policy'], published: true } })
-  expect((await getWebFormConfig('readable-public')).columns[0]).toMatchObject({ choice_labels: labels })
 })
 
 test('server print uses authored scalar Choice labels', async ({ admin }) => {

@@ -237,7 +237,8 @@ describe('table-addresses', () => {
   scenario('Shared destinations retain the selected work', async ({ admin, createUser }, step) => {
     const user = userEvent.setup()
     await step('the user manages a Table named Route Probe with a row called Stock review', () => routeProbe(admin, createUser))
-    await step('the user follows filtered, new-row, print, portal and map destinations for Route Probe', async () => {
+    // #1470: matches the scenario with and without the portal, until the change is archived.
+    await step(/^the user follows filtered, new-row, print(, portal)? and map destinations for Route Probe$/, async () => {
       await visit(ROOT + '?filters=' + enc(JSON.stringify(FILTERS)), admin)
       await onScreen().within(byTestId('list-rows'), (el) => el.assertText('Stock review'))
       expect(search('filters')).toEqual(FILTERS)
@@ -273,19 +274,6 @@ describe('table-addresses', () => {
       await user.click(screen.getByTestId('form-print'))
       await reads('print-format-body', 'Canonical review: Stock review')
       await onScreen().within(byTestId('print-docname'), (el) => el.assertText('Stock review'))
-
-      await visit('/featherbase/portal/route-probe', admin)
-      await reads('portal-title', 'My Route Probe')
-      // Exactly one row links to it: the DSL reads text, not counts.
-      const portalLink = await waitFor(() => {
-        const links = screen.getAllByTestId('portal-row').flatMap((r) => within(r).queryAllByRole('link', { name: 'Stock review' }))
-        expect(links).toHaveLength(1)
-        return links[0]!
-      }, WAIT)
-      expect(portalLink).toHaveAttribute('href', '/featherbase/portal/route-probe/Stock%20review')
-      await user.click(portalLink)
-      await onScreen().within(byTestId('portal-doc'), (el) => el.assertText('Stock review'))
-      await reads('portal-field-subject', 'Stock review')
 
       // #910: the map is the row page's Map tab, at the row's own address.
       await visit(STOCK, admin)

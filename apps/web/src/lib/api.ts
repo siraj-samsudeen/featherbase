@@ -103,7 +103,7 @@ export async function send(path: string, init: RequestInit = {}): Promise<Respon
   let versions: string[] = []
   const endpoint = path.split('?')[0]
   if (token && endpoint !== '/api/runtime_app_versions' &&
-      !PUBLIC_API_PATHS.has(endpoint) && !endpoint.startsWith('/api/web_form/')) {
+      !PUBLIC_API_PATHS.has(endpoint)) {
     if (runtimeSnapshot?.token !== token) {
       runtimeSnapshot = { token, versions: request<string[]>('/api/runtime_app_versions') }
     }

@@ -148,11 +148,6 @@ _Avoid_: Select, enum, dropdown
 The back-office UI where operators work with Rows and build Tables.
 _Avoid_: Desk, backend, dashboard
 
-**Portal**:
-The customer-facing counterpart to the Admin, where a logged-in user sees only
-their own Rows.
-_Avoid_: front-end, customer site
-
 **Home Page**:
 A curated module landing page, and the Admin sidebar's unit of navigation.
 _Avoid_: Workspace, dashboard, module page
@@ -160,11 +155,6 @@ _Avoid_: Workspace, dashboard, module page
 **Command Bar**:
 The Admin's global search and command palette.
 _Avoid_: Awesomebar, omnibox, quick search
-
-**Web Form**:
-A public, optionally anonymous form over a whitelisted subset of one Table's
-Columns.
-_Avoid_: public form, survey
 
 **Glossary**:
 The words an instance's Apps use and what they mean, readable by everyone

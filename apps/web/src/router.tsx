@@ -14,8 +14,6 @@ import { UNAVAILABLE_PATH, parseFilters, tableHref, tableSlug, type ListLayout }
 import { LoginPage } from './pages/Login'
 import { ResetPasswordPage } from './pages/ResetPassword'
 import { SetPasswordPage } from './pages/SetPassword'
-import { WebFormPage } from './pages/WebForm'
-import { PortalListPage, PortalRowPage } from './pages/Portal'
 import { OAuthCallbackPage } from './pages/OAuthCallback'
 import { AdminLayout } from './pages/AdminLayout'
 import { GoingToApp, ManageOnly } from './pages/RestrictedShell'
@@ -167,7 +165,7 @@ function TableAddressError({ error, reset }: { error: unknown; reset: () => void
       </div>
     )
   // #1327: a deleted Table, a refusal or a failure, said on the shared page. Outside the Admin (the
-  // Portal) the way forward is Featherbase, not the Admin home.
+  // print page) the way forward is Featherbase, not the Admin home.
   const home = inAdmin ? undefined : <a href="/" className={buttonClasses()}>Go to Featherbase</a>
   if (error instanceof ApiError && error.status === 404)
     return <ProblemPage kind="not-found" title="This Table isn’t here" body={error.message} action={home ?? <AdminHomeLink />} />
@@ -214,13 +212,6 @@ const agentConnectRoute = createRoute({
   component: AgentConnectPage,
 })
 
-// WEB-002: public web form (no session required).
-const webFormRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/featherbase/form/$route',
-  component: WebFormPage,
-})
-
 // PLAT-006: OAuth callback landing (public) — redeems the one-time handoff
 // code from the query for a session (#150: never the token itself) and enters
 // the Admin.
@@ -237,31 +228,6 @@ const oauthCallbackRoute = createRoute({
 function OAuthCallbackRouteComponent() {
   const { code, next } = oauthCallbackRoute.useSearch()
   return <OAuthCallbackPage code={code} next={next} />
-}
-
-// WEB-003: customer portal — a logged-in website user sees only their own
-// rows (own_rows_only-scoped by the API). Lives outside the Admin shell.
-const portalListRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/featherbase/portal/$table',
-  ...tableAddress,
-  component: tablePage(PortalListRouteComponent),
-})
-function PortalListRouteComponent() {
-  const { table } = useTableAddress()
-  return <PortalListPage key={table} table={table} />
-}
-
-const portalDocRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/featherbase/portal/$table/$name',
-  ...rowAddress,
-  component: tablePage(PortalDocRouteComponent),
-})
-function PortalDocRouteComponent() {
-  const { table } = useTableAddress()
-  const { name } = portalDocRoute.useParams()
-  return <PortalRowPage key={`${table}/${name}`} table={table} name={name} />
 }
 
 // SET-002: public password-reset page (target of the emailed link).
@@ -1211,10 +1177,7 @@ export const routeTree = rootRoute.addChildren([
   agentConnectRoute,
   resetPasswordRoute,
   setPasswordRoute,
-  webFormRoute,
   oauthCallbackRoute,
-  portalListRoute,
-  portalDocRoute,
   accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, accessExplanationRoute]),
   printRoute,
   adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, permissionsRoute, namingRoute, actionPreviewRoute, dashboardRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),

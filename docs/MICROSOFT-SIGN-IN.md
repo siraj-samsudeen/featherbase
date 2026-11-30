@@ -5,11 +5,13 @@ Microsoft sign-in lets people sign in with a Microsoft work or school account
 gets in is Featherbase's rule (the `microsoft-sign-in` change):
 
 - an account already linked to a person, by its permanent tenant + object ID;
-- a person a System Manager marked **Expects Microsoft sign-in**, whose own
-  address Microsoft confirms (its organisation has verified the domain) and
-  whose domain is on the method's allowed list. Their first sign-in links the
-  account for good;
-- otherwise the method's rule for unknown people (refuse, in production).
+- a person a System Manager set up for Microsoft sign-in (section 3), whose
+  own address Microsoft confirms (its organisation has verified the domain)
+  and whose domain is on the method's allowed list. Their first sign-in links
+  the account for good;
+- otherwise the method's rule for unknown people: refuse, or create a new
+  person when the address is on the allowed list and Microsoft confirms it
+  (`create_if_email_domain_allowed`; production refuses `create`).
 
 The client id and tenant are instance settings. The client secret is only the
 `MICROSOFT_CLIENT_SECRET` deployment variable: it is never committed, and it is
@@ -105,14 +107,21 @@ preflight refuses a deploy where the method is on with a client id and
 ## 3. Let a person in
 
 1. Admin → Person → the person (their **Email** must be their Microsoft
-   work address) → tick **Expects Microsoft sign-in** → Save. Only a System
-   Manager can.
+   work address). Under **Sign-In**, the **Microsoft** line → **Set Up** →
+   **Set Up** in the dialog. The line then reads "Expected as <address>"
+   until their first sign-in. Only a System Manager can. The line appears
+   only once the instance has a Microsoft sign-in method (section 2).
+
+   With `new_person` set to `create_if_email_domain_allowed`, people on the
+   allowed domains need no setting up: their first sign-in makes their
+   account. A person who already exists with that address must still be set
+   up here, or the sign-in is refused because the address is in use.
 2. The person opens the sign-in page and chooses **Sign in with Microsoft**.
    The first sign-in links their Microsoft account; afterwards it opens their
    account whatever its address becomes.
 
 A refused sign-in is explained on the sign-in page. "This Microsoft account
-isn't set up" means one of: the person isn't marked, their address differs,
+isn't set up" means one of: the person isn't set up, their address differs,
 the domain isn't on the allowed list, or Microsoft didn't confirm the domain
 (step 5).
 

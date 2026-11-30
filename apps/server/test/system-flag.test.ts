@@ -11,13 +11,6 @@ import { sql } from '../src/db'
 const COLUMNS = [{ column_name: 'title', column_type: 'Data' }]
 
 describe('system flag: the migrations own it', () => {
-  test('the opt-in Helpdesk demo is never flagged as a platform table', async () => {
-    // Whether or not a dev database has installed the sample app, HD Ticket
-    // must not sit in the System group.
-    const rows = await sql`select 1 from table_def where name = 'HD Ticket' and system = true`
-    expect(rows).toHaveLength(0)
-  })
-
   test('a fresh migrated database has zero system = false tables', async ({ skip }) => {
     const rows = await sql`select name from table_def where system = false`
     const names = rows.map((r) => String(r.row_id))

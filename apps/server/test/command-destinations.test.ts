@@ -50,7 +50,7 @@ describe('#737 command destinations', () => {
     expect(new Set(pages.map((p) => p.href)).size).toBe(pages.length)
   })
 
-  test('named destinations include only openable reports and published forms', async ({ admin }) => {
+  test('named destinations include only openable reports', async ({ admin }) => {
     for (const [name, type, script] of [
       ['Inventory / people', 'Script Report', 'Person Report'],
       ['Inventory missing script', 'Script Report', 'No inventory script'],
@@ -60,25 +60,13 @@ describe('#737 command destinations', () => {
         row_id: name, ref_table: 'Person', report_type: type, report_script: script,
       } })
     }
-    for (const [name, title, route, published] of [
-      ['Inventory public', 'Inventory intake', 'inventory/intake', true],
-      ['Inventory draft', 'Inventory draft', 'inventory-draft', false],
-      ['Inventory untitled', 'Temporary title', 'inventory-untitled', true],
-    ] as const) {
-      await admin.post('/api/save_row', { table: 'Web Form', row: {
-        row_id: name, title, route, published, ref_table: 'Person', web_fields: ['full_name'],
-      } })
-    }
     // Existing metadata may lack display labels; canonical identities remain
     // discoverable rather than producing an empty result label.
-    await sql`update web_form set title = '' where row_id = 'Inventory untitled'`
     await sql`insert into home_page (row_id, label) values ('inventory-unlabelled', '')`
     const { pages } = await admin.get<Inventory>(PATH)
     expect(pages).toContainEqual({ label: 'Inventory / people', href: '/featherbase/admin/script-report/Inventory%20%2F%20people', kind: 'Report' })
-    expect(pages).toContainEqual({ label: 'Inventory intake', href: '/featherbase/form/inventory%2Fintake', kind: 'Web Form' })
-    expect(pages).toContainEqual({ label: 'Inventory untitled', href: '/featherbase/form/inventory-untitled', kind: 'Web Form' })
     expect(pages).toContainEqual({ label: 'inventory-unlabelled', href: '/featherbase/admin/home/inventory-unlabelled', kind: 'Home Page' })
-    for (const label of ['Inventory missing script', 'Inventory builder', 'Inventory draft'])
+    for (const label of ['Inventory missing script', 'Inventory builder'])
       expect(pages.map((page) => page.label)).not.toContain(label)
   })
 

@@ -4,7 +4,7 @@
 // creation — a doc_events hook copies them in — so editing a template
 // changes tomorrow's runs and never rewrites what was ticked yesterday.
 //
-// Like helpdesk, this is a genuine AppManifest: REGISTERED at boot but not
+// This is a genuine AppManifest: REGISTERED at boot but not
 // installed; `POST /api/install_app { name: 'checklists' }` brings it up and
 // uninstall removes exactly what install created. The manifest carries
 // structure plus one fixture template (a retail section-opening checklist);

@@ -193,3 +193,31 @@ test('reloading with nothing unsaved asks nothing', async ({ admin }) => {
   await note()
   expect(unloadCancelled()).toBe(false)
 })
+
+// A password filler (a browser extension) pastes the site's saved login into a
+// field that only looks like a sign-in box, Person's Username, as the form
+// loads. It is a script's paste into a field nobody is in, so it is not an edit.
+function scriptPaste(field: HTMLInputElement, text: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+  field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }))
+}
+
+test('a filler pasting into a field nobody is in is not an edit', async ({ admin }) => {
+  await seed(admin)
+  await renderApp(rowHref(TABLE, 'D-1'), admin)
+  const field = await note() as HTMLInputElement
+  scriptPaste(field, 'Administrator')
+  expect(bar()).not.toBeInTheDocument()
+  expect(screen.getByTestId('form-status')).toHaveTextContent('Saved')
+  await waitFor(() => expect(field).toHaveValue('old'))
+})
+
+test('a paste into the field the person is in is an edit', async ({ admin }) => {
+  await seed(admin)
+  await renderApp(rowHref(TABLE, 'D-1'), admin)
+  const field = await note() as HTMLInputElement
+  field.focus()
+  scriptPaste(field, 'pasted')
+  expect(bar()).toBeInTheDocument()
+  expect(field).toHaveValue('pasted')
+})

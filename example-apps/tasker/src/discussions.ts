@@ -22,6 +22,12 @@ export function useDiscussions() {
     order_by: 'created_at asc', limit_page_length: 200,
   }), refetchInterval: 15000 })
 }
+/** #1475: a label is plain text, so a long message would repeat in full
+ *  under itself; its first line is enough to say which one is answered. */
+export function replyLabel(body: string) {
+  const first = body.split('\n').map(line => line.trim()).find(Boolean) ?? ''
+  return `Reply to ${first.length > 60 ? `${first.slice(0, 60).trimEnd()}…` : first}`
+}
 export function repliesTo(root: Message, all: Message[]) {
   return all.filter(message => message.parent_message === root.row_id).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.row_id.localeCompare(b.row_id))
 }

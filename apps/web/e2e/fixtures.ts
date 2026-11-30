@@ -19,9 +19,8 @@
 //       with `loginAs()` or `signIn(session)` below. Correct when the login
 //       surface IS the subject (smoke, admin, account-menu, i18n-login,
 //       oauth, palette, user-management), when the identity that matters is
-//       NOT Administrator (portal, realtime), or when the page under test
-//       must be reached with no session at all (web-page, web-form). Also
-//       DSL-backed, for the same reason `test` is.
+//       NOT Administrator (realtime). Also DSL-backed, for the same reason
+//       `test` is.
 //
 // The request-side setup every spec does (`POST /api/login` for a bearer
 // token) collapses to the `adminAuth()` / `adminToken()` helpers here. They
@@ -129,8 +128,7 @@ export async function ensureRuntimeApp(
  * suite has: specs used to carry ~70 subtly different copies of it, half
  * waiting on `waitForURL` and half asserting `toHaveURL`.
  *
- * `landing` exists because not every account lands in `/admin` — a website
- * user lands in `/portal`.
+ * `landing` exists because not every account lands in `/admin`.
  */
 export async function loginAs(
   page: Page,

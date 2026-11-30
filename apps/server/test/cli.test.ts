@@ -512,7 +512,7 @@ describe('#401: cli settings:set', () => {
 describe('#703: cli install-app', () => {
   test('install-app requires exactly one app and leaves the installed registry unchanged on bad arguments', async () => {
     const before = await sql`select name, package_version from installed_app order by name`
-    for (const args of [[], ['checklists', 'helpdesk']]) {
+    for (const args of [[], ['checklists', 'tasker']]) {
       const result = await runMain(main, ['install-app', ...args])
       expect(result).toMatchObject({ code: 1, stdout: '', stderr: 'error: usage: cli install-app <name>\n' })
       expect(await sql`select name, package_version from installed_app order by name`).toEqual(before)
