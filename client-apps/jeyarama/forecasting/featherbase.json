@@ -2591,12 +2591,6 @@
       "can_create": true
     },
     {
-      "table": "Comment",
-      "role": "Forecasting Member",
-      "can_read": true,
-      "can_create": true
-    },
-    {
       "table": "forecasting.day_explanation",
       "role": "Forecasting Member",
       "can_read": true,
