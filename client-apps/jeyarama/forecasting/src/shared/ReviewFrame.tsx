@@ -7,6 +7,7 @@ import { Notice, PageHeader } from '@featherbase/shop-floor'
 import type { Line } from './model'
 import { ScopeSearch, type ScopeState } from './ScopeSearch'
 import type { Kind } from './scope'
+import { FilterBar, type FilterState } from './FilterBar'
 
 export interface View { id: string; label: string; content: ReactNode }
 /** A tab that opens another page: the store's or the region's Days and Needs Your Attention, before Help. */
@@ -54,8 +55,10 @@ function ViewTabs({ views, value, onChange, links = [] }: { views: View[]; value
   </>
 }
 
-export function ReviewFrame({ title, status, actions, all, scope, kinds, views, view, onView, testId, problem = null, links }: {
+export function ReviewFrame({ title, status, actions, all, scope, kinds, views, view, onView, testId, problem = null, links, filters }: {
   title: string; status: string; actions?: ReactNode
+  /** The page's filter bar (#1465): drawn under the header, only the dropdowns with a choice. */
+  filters?: FilterState
   /** Why the last save failed (the server's words), so a decision is never shown as made when it was not (#1442). */
   problem?: string | null
   /** Every line the page may show, for the search box; `scope` is the page's useScope. */
@@ -70,6 +73,7 @@ export function ReviewFrame({ title, status, actions, all, scope, kinds, views, 
     <div className="fr flex flex-col" data-testid={testId}>
       <PageHeader title={title} status={status} actions={actions} />
       {problem && <Notice tone="caution" className="mb-3">{problem}</Notice>}
+      {filters && <FilterBar state={filters} />}
       <ScopeSearch all={all} state={scope} kinds={kinds} />
       <ViewTabs views={views} value={view} onChange={onView} links={links} />
     </div>

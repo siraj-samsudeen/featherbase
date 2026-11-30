@@ -24,6 +24,18 @@ describe('section progress', () => {
   })
 })
 
+describe('a manager of several stores (#1465)', () => {
+  it("keeps each store's section apart, named with its store, each with that store's Team Leader", () => {
+    const two = lines.filter(l => l.store === 'LKS' || l.store === 'HLV')
+    const secs = sectionsOf(two, sections.filter(s => s.store === 'LKS' || s.store === 'HLV'))
+    const sarees = secs.filter(s => s.section === 'Sarees')
+    expect(sarees.map(s => s.name)).toEqual(['LKS · Sarees', 'HLV · Sarees'])
+    expect(new Set(secs.map(s => s.key)).size).toBe(secs.length)
+    for (const s of sarees) expect(s.teamLeader).toBe(sections.find(x => x.store === s.store && x.section === 'Sarees')?.teamLeader)
+    expect(secs.reduce((t, s) => t + s.lines.length, 0)).toBe(two.length)
+  })
+})
+
 describe('the Section Board', () => {
   const secs = sectionsOf(lks, info)
   it('orders sections furthest behind AOP first, by change on last year, or biggest first', () => {

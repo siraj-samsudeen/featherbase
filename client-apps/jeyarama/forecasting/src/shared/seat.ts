@@ -25,3 +25,19 @@ export const actorOf = (me: Pick<SignedIn, 'admin' | 'person'> | null | undefine
  *  the section's Team Leader, a Team Leader of that section. */
 export const sectionActor = (me: Pick<SignedIn, 'admin' | 'person'> | null | undefined, store: string, section: { id: string; teamLeaderIds: string[] } | undefined): Person | null =>
   !me ? null : !me.admin ? me.person : section ? { employees: section.teamLeaderIds, jobs: [{ role: 'Team Leader', store, sections: [section.id] }] } : null
+
+/** Category Review for an administrator who names no head (#1465): each line as its own head would see it, or, on a
+ *  line nobody heads today, as a category head would (as Store Manager Review shows a store with no Store Manager). */
+export function asItsHead(l: Pick<Line, 'store' | 'sectionId' | 'headId' | 'headRole'>): { actor: Person; at: LineAt } {
+  const at = lineAt(l), head = at.head ?? 'no head on the chart', role = at.headRole ?? 'Category Head'
+  return { actor: { employees: [head], jobs: [{ role }] }, at: { ...at, head, headRole: role } }
+}
+
+/** Whose buttons Store Manager Review draws on a line of `store` (#1467), decided for each line's own store, since the
+ *  filter bar can show several (#1465). The signed-in person's own; for an administrator, the person viewed as, else
+ *  (naming no one) the store's Store Manager on the chart, else a Store Manager of it (a store with none). */
+export function storeSeat(me: Pick<SignedIn, 'admin' | 'person'> | null | undefined, viewed: ChainPerson | null, people: ChainPerson[], store: string): Person | null {
+  if (viewed || !me?.admin) return actorOf(me, viewed)
+  const manager = people.find(p => p.role === 'Store Manager' && p.places.some(x => x.store === store))
+  return manager ? personOf(manager) : { employees: [], jobs: [{ role: 'Store Manager', store }] }
+}

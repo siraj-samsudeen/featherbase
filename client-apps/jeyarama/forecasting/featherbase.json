@@ -1980,6 +1980,12 @@
           }
         }
       ]
+    },
+    {
+      "id": "review_filter_bar",
+      "fromVersion": "0.17.0",
+      "toVersion": "0.17.1",
+      "operations": []
     }
   ],
   "tables": [
@@ -2582,12 +2588,6 @@
       "role": "Forecasting Member",
       "can_read": true,
       "can_write": true,
-      "can_create": true
-    },
-    {
-      "table": "Comment",
-      "role": "Forecasting Member",
-      "can_read": true,
       "can_create": true
     },
     {
