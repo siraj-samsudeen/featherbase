@@ -38,7 +38,7 @@ export function CannotShow({ error, what, id, named, back, home, onRetry }: {
   id?: string
   named?: string
   back?: ReactNode
-  /** The way home where it isn't the Admin home (the Portal's). */
+  /** The way home where it isn't the Admin home (the print page's). */
   home?: ReactNode
   onRetry: () => void
 }) {

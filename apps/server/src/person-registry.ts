@@ -190,8 +190,6 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   user_event: { kind: code, ref_key: text, label: text, sub_label: text, path: text },
   user_settings: { user: id, table_name: code, settings: text },
   version: { ref_table: code, ref_name: on('ref_table'), data: text },
-  web_form: { '*': code, title: text, success_message: text },
-  web_page: { '*': code, title: text, content: text },
   webhook: { '*': code },
   workflow: { '*': code },
   import_source: { ref_table: code, ref_name: on('ref_table'), values: text, run_id: code },

@@ -32,14 +32,17 @@ test('PKG-R4: app routes and reserved platform prefixes are disjoint', () => {
     expect(app.test(`/${root}/nested`)).toBe(false)
     expect(app.test(`/${root}?query=reserved`)).toBe(false)
   }
-  for (const root of ['admin', 'login', 'form', 'portal', 'print', 'oauth-callback', 'reset-password']) {
+  for (const root of ['admin', 'login', 'print', 'oauth-callback', 'reset-password']) {
     expect(legacyHuman.test(`/${root}`)).toBe(true)
     expect(legacyHuman.test(`/${root}/nested`)).toBe(true)
     expect(legacyHuman.test(`/${root}?query=preserved`)).toBe(true)
   }
-  for (const path of ['/administrator', '/login-extra', '/formidable'])
+  // #1470: web forms, the portal and web pages are gone; their roots are ordinary names again.
+  for (const path of ['/administrator', '/login-extra', '/form', '/form/feedback', '/portal', '/portal/person'])
     expect(legacyHuman.test(path)).toBe(false)
-  for (const name of ['tasker', 'other', 'helpdesk', 'apiary']) {
+  for (const root of ['form', 'portal', 'web'])
+    expect(RESERVED_APP_ROOTS).not.toContain(root)
+  for (const name of ['tasker', 'other', 'portal', 'apiary']) {
     expect(appHref(name)).toBe(`/${name}/`)
     expect(app.test(appHref(name))).toBe(true)
     expect(app.test(`/${name}?query=preserved`)).toBe(true)

@@ -159,19 +159,9 @@ describe('on an address that opens an app', () => {
     expect((await get(api, `${DASH}/featherbase/set-password?key=k`)).status).not.toBe(302)
   })
 
-  // #501 item 4: a public web form link opens on an app's address too.
-  test('a public web form is served', async ({ api }) => {
-    for (const path of ['/featherbase/form/Feedback', '/featherbase/form/Feedback/new?x=1'])
-      expect([path, (await get(api, `${DASH}${path}`)).status]).not.toEqual([path, 302])
-  })
-
-  test('the Portal redirects to the app root', async ({ api }) => {
-    for (const path of ['/featherbase/portal', '/featherbase/portal/Person'])
-      expect([path, (await get(api, `${DASH}${path}`)).headers.get('location')]).toEqual([path, ROOT])
-  })
-
-  test('a path that only starts like the form pages redirects to the app root', async ({ api }) => {
-    for (const path of ['/featherbase/formx', '/featherbase/forms/Feedback', '/featherbase/form-builder'])
+  // #1470: web forms and the portal are gone, so their old addresses are like any other Featherbase page here.
+  test('the old web form and portal addresses redirect to the app root', async ({ api }) => {
+    for (const path of ['/featherbase/form/Feedback', '/featherbase/portal', '/featherbase/portal/Person'])
       expect([path, (await get(api, `${DASH}${path}`)).headers.get('location')]).toEqual([path, ROOT])
   })
 

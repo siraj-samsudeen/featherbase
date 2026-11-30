@@ -9,7 +9,7 @@
 // because a rendered app outlives the code that awaits it (#426). A request
 // the UI started — a query, a debounced recents flush — can still be running
 // when the test body ends. Its remaining queries then ran AFTER the rollback,
-// on the real pool: writes COMMITTED (a helpdesk trail later showed up in
+// on the real pool: writes COMMITTED (one test's trail later showed up in
 // another file's sidebar), and the per-process meta cache was refilled with
 // Tables the rollback had just removed (`relation … does not exist` in the
 // NEXT test's seed). So the bridge tracks every request it dispatches, the

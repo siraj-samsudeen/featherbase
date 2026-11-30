@@ -529,19 +529,6 @@
         ]
        },
        {
-        "label": "Website",
-        "links": [
-         {
-          "label": "Web Page",
-          "link_to": "Web Page"
-         },
-         {
-          "label": "Web Form",
-          "link_to": "Web Form"
-         }
-        ]
-       },
-       {
         "label": "Platform",
         "links": [
          {
@@ -839,19 +826,6 @@
          {
           "label": "Letter Head",
           "link_to": "Letter Head"
-         }
-        ]
-       },
-       {
-        "label": "Website",
-        "links": [
-         {
-          "label": "Web Page",
-          "link_to": "Web Page"
-         },
-         {
-          "label": "Web Form",
-          "link_to": "Web Form"
          }
         ]
        },

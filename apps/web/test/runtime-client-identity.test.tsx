@@ -34,7 +34,6 @@ test('public credential exchanges and logout do not bootstrap with an expired sa
   expect(await api.post('/api/reset_password_request', { usr: 'unknown-account@example.com' })).toEqual({ ok: true })
   expect(await api.post('/api/reset_password', { key, new_password: 'new-local-proof-password' })).toEqual({ ok: true })
   expect(await api.post('/api/logout')).toEqual({ ok: true })
-  await expect(api.get('/api/web_form/missing-public-form')).rejects.toMatchObject({ status: 404 })
   expect(requests.mock.calls.some(([path]) => path === '/api/runtime_app_versions')).toBe(false)
 })
 

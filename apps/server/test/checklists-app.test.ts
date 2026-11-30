@@ -3,7 +3,7 @@
 // test — a run SNAPSHOTS its template's items at creation (later template
 // edits never rewrite it), ticks stamp/clear done_at and derive progress,
 // and moving to Submitted is gated on must-do items (a note is an accepted
-// excuse). Registered at boot like helpdesk; installed per test and rolled
+// excuse). Registered at boot; installed per test and rolled
 // back by the sandbox.
 
 import { describe, expect } from 'vitest'

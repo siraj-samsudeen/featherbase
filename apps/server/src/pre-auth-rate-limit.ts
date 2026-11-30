@@ -10,7 +10,7 @@ import { sql, type Sql } from './db'
 // #1207: agents register once per connect, and each connection renews its
 // short key about hourly, so an office of agents behind one address stays far
 // below AGENT_TOKEN.
-const DEFAULTS = { LOGIN: 60, PASSWORD: 5, OAUTH_LOGIN: 30, OAUTH_CALLBACK: 30, FORM: 30, SIGNUP: 10, HANDOFF: 200, AGENT_REGISTER: 30, AGENT_TOKEN: 300 } as const
+const DEFAULTS = { LOGIN: 60, PASSWORD: 5, OAUTH_LOGIN: 30, OAUTH_CALLBACK: 30, SIGNUP: 10, HANDOFF: 200, AGENT_REGISTER: 30, AGENT_TOKEN: 300 } as const
 type Kind = keyof typeof DEFAULTS
 
 function positiveInteger(env: Record<string, string | undefined>, name: string, fallback: number) {

@@ -71,6 +71,6 @@ it('#245 trusts only explicitly configured proxy hops and validates configuratio
   expect(sourceAddress(undefined, '198.51.100.9', trusted)).toBe('unknown')
   for (const value of ['0', '-1', 'NaN', 'Infinity', '1.5', '', '2147483648'])
     expect(() => preAuthPolicy({ PREAUTH_WINDOW_MS: value })).toThrow('PREAUTH_WINDOW_MS')
-  expect(() => preAuthPolicy({ PREAUTH_FORM_MAX: 'bad' })).toThrow('PREAUTH_FORM_MAX')
+  expect(() => preAuthPolicy({ PREAUTH_SIGNUP_MAX: 'bad' })).toThrow('PREAUTH_SIGNUP_MAX')
   expect(() => preAuthPolicy({ TRUSTED_PROXY_IPS: '0.0.0.0/0' })).toThrow('TRUSTED_PROXY_IPS')
 })

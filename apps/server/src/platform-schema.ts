@@ -24,7 +24,7 @@ const PLATFORM_RELATIONS = new Set([
   'identifier_system', 'person_identifier', 'person_identifier_fingerprint',
   'person_match', 'person_match_member', 'person_merge',
   'org_chart_role_rule',
-  'web_form', 'web_page', 'webhook', 'workflow', 'workflow_action',
+  'webhook', 'workflow', 'workflow_action',
   'workflow_document_state', 'workflow_transition',
 ])
 
