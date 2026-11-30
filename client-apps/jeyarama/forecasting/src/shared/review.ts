@@ -66,21 +66,6 @@ export interface Header { store: string; section: string; person: string; role: 
   /** The day the price bands' stock was counted (YYYY-MM-DD); none when the Run has no bands. */
   stockAsOf?: string | null }
 
-/** TL-30's reasons, in the agreed order, with their change_reason codes; the data model's day-only and month-only
- *  reasons show only for that kind of change. */
-export const REASONS: { code: string; label: string; only?: 'month' | 'day' }[] = [
-  { code: 'stock_arriving', label: 'Stock arriving' },
-  { code: 'stock_short', label: 'Stock out or short' },
-  { code: 'range_dropped', label: 'Range dropped' },
-  { code: 'display_space', label: 'Display space' },
-  { code: 'customers_asking', label: 'Customers asking' },
-  { code: 'price_changed', label: 'Price changed' },
-  { code: 'last_month_one_off', label: 'Last month was a one-off', only: 'month' },
-  { code: 'event_or_festival', label: 'Event or festival', only: 'day' },
-  { code: 'may_not_happen', label: 'May not happen', only: 'day' },
-  { code: 'store_hours', label: 'Store shut or short hours', only: 'day' },
-  { code: 'other', label: 'Other' },
-]
 
 /** "just now", "5 min ago", "2 h ago", else the date (DD-Mon-YYYY). */
 export function when(iso: string, now = Date.now()): string {
