@@ -2,7 +2,7 @@
 // button is drawn only when it says yes) and by the server (which refuses by it):
 //   - anyone under a store's Store Manager (section staff, Team Leader, Floor Manager, Department Manager) changes
 //     the lines of their own sections; the change waits for that store's Store Manager;
-//   - a Store Manager changes their own store's lines; a category, subdivision or division head the subcategories
+//   - a Store Manager changes their own store's lines; a category, subdivision, division or merchandising head the subcategories
 //     that are theirs today; RB (a Chief Executive job) every line. Their changes are final at once;
 //   - only the line's store's Store Manager approves a waiting change or sends it back;
 //   - whoever may change a line may ask about it;
@@ -15,7 +15,7 @@ export const ACTIONS: Action[] = ['change', 'approve', 'send_back', 'ask', 'expl
 /** The jobs under a store's Store Manager: each covers some of the store's sections. */
 export const STORE_TEAM_ROLES = ['Staff', 'Team Leader', 'Floor Manager', 'Department Manager'] as const
 /** The merchandise heads: whose a subcategory is comes from the line (its most specific Merchandise Assignment). */
-export const HEAD_ROLES = ['Category Head', 'Subdivision Head', 'Division Head'] as const
+export const HEAD_ROLES = ['Category Head', 'Subdivision Head', 'Division Head', 'Merchandising Head'] as const
 export type StoreTeamRole = typeof STORE_TEAM_ROLES[number]
 export type HeadRole = typeof HEAD_ROLES[number]
 export type Role = StoreTeamRole | 'Store Manager' | HeadRole | 'Chief Executive'

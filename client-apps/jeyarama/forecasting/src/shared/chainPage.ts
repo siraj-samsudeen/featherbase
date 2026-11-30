@@ -1,6 +1,6 @@
 // What the app hands each manager's page (Store Manager, category head, RB), and the header every one of them
 // starts from: the newest real official Run in the app's tables, or the made-up chain when none is loaded (chainData.ts).
-import type { Chain, ChainPerson } from './chainData'
+import { linesOf, type Chain, type ChainPerson } from './chainData'
 import { day, monthOfRun, type Line } from './model'
 import type { Header } from './review'
 // the signed-in person, as the server's signed_in read finds them on the org chart
@@ -60,10 +60,29 @@ function merged(rows: ChainPerson[]): ChainPerson | null {
   return { ...rows[0], place: [...new Set(rows.map(r => r.place))].join(', '), places }
 }
 
+/** The lines a manager's page starts from (#1465): the person's places, or every line for an administrator viewing as
+ *  no one. The filter bar then chooses among them; nothing is picked for the person ("the first store"). */
+export const reviewLines = (chain: Chain, person: ChainPerson | null, admin: boolean) =>
+  person ? linesOf(person, chain.lines) : admin ? chain.lines : []
+
+/** Every line the signed-in person reaches on the org chart (#1465), for Day Review's and Needs Your Attention's
+ *  filter bar: everything for an administrator or a Chief Executive, else the stores they manage, the merchandise they
+ *  head and the sections they lead. */
+export function reachedLines(chain: Chain, me: SignedIn): Chain['lines'] {
+  if (me.admin || (chain.real && me.chiefs.some(c => me.employees.includes(c.id)))) return chain.lines
+  const held = chain.people.filter(p => me.employees.includes(p.id))
+  const ids = new Set<string>()
+  for (const p of held) {
+    // a Team Leader's place is their store; their own section is in the place's words ("LKS · Girls")
+    const section = p.role === 'Team Leader' ? p.place.split(' · ').slice(1).join(' · ') : null
+    for (const l of linesOf(p, chain.lines)) if (!section || l.section === section) ids.add(l.rowId)
+  }
+  return chain.lines.filter(l => ids.has(l.rowId))
+}
+
 /** Whose page this is (#1438). A signed-in person gets their own: matched by Employee row, never by name, and never
  *  the one the address names. Only an administrator views as someone, by their Employee row (?as=<id>); without one
- *  the page opens as it chooses (the Store Manager of the store shown, the biggest category head, the first Chief
- *  Executive). */
+ *  Store Manager and Category Review open on every line (person null), RB Review on the first Chief Executive. */
 export function ownerOf(view: ChainView, chain: Chain, me: SignedIn, as: string | null): Owner {
   // RB Review's people are the Chief Executive jobs the server found (the made-up chain carries its own)
   // (a real one only on a real Run: a real Chief Executive is never shown the made-up chain under their name)
@@ -78,7 +97,8 @@ export function ownerOf(view: ChainView, chain: Chain, me: SignedIn, as: string 
     // an administrator who holds the job opens on their own, else the page's first
     const own = merged(holders.filter(p => me.employees.includes(p.id)))
     if (own) return { person: own }
-    if (view === 'store-review') return { person: null }
+    // #1465: an administrator naming no one sees every line, and chooses with the filter bar
+    if (view !== 'rb-review') return { person: null }
     return holders.length ? { person: holders[0] } : { missing: MISSING[view] }
   }
   if (!me.orgChart) return { missing: NO_ORG_CHART }

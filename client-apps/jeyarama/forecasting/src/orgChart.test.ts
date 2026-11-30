@@ -19,19 +19,28 @@ const TABLES: Record<string, Row[]> = {
     // S3's row has not started yet
     { store: 'LKS', subcategory: 'S3', section: 'LKS-1F-Girls', starts_on: '2026-12-01', ends_on: null },
   ],
-  Subcategory: [{ row_id: 'S1', category: 'Girls Bottom' }, { row_id: 'S2', category: 'Girls Bottom' }],
+  Subcategory: [{ row_id: 'S1', category: 'Girls Bottom', subdivision: 'Girls', division: 'Fashion' }, { row_id: 'S2', category: 'Girls Bottom', subdivision: 'Girls', division: 'Fashion' },
+    // S9 is sold at the store but placed in no section; K1 is another division's
+    { row_id: 'S9', category: 'Girls Bottom', subdivision: 'Girls', division: 'Fashion' }, { row_id: 'K1', category: 'Cookware', subdivision: 'Kitchen', division: 'Home' }],
   'Job Assignment': [
     { employee: 'E1', job: 'Team Leader', site: 'LKS', section: 'LKS-1F-Girls', starts_on: '2026-01-01', ends_on: null },
     { employee: 'E2', job: 'Team Leader', site: 'LKS', section: 'LKS-1F-Girls', starts_on: '2026-01-01', ends_on: '2026-11-27' },
     { employee: 'E3', job: 'Store Manager', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: '2026-11-28' },
   ],
-  Employee: [{ row_id: 'E1', name: 'Asha' }, { row_id: 'E2', name: 'Bina' }, { row_id: 'E3', name: 'Omar' }, { row_id: 'E4', name: 'Kavya' }, { row_id: 'E5', name: 'Ravi' }, { row_id: 'E6', name: 'Lena' }],
+  Employee: [{ row_id: 'E1', name: 'Asha' }, { row_id: 'E2', name: 'Bina' }, { row_id: 'E3', name: 'Omar' }, { row_id: 'E4', name: 'Kavya' }, { row_id: 'E5', name: 'Ravi' }, { row_id: 'E6', name: 'Lena' },
+    { row_id: 'E7', name: 'Devi' }, { row_id: 'E8', name: 'Hari' }, { row_id: 'E9', name: 'Mala' }, { row_id: 'E10', name: 'Sunil' }],
   'Merchandise Assignment': [
     { employee: 'E4', responsibility: 'Buyer', category: 'Girls Bottom', subcategory: 'S1', operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
     { employee: 'E5', responsibility: 'Category head', category: 'Girls Bottom', subcategory: null, operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
     { employee: 'E6', responsibility: 'Category head', category: 'Girls Bottom', subcategory: 'S2', operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
     // ended today: its Ends On is the first day it no longer applies
     { employee: 'E6', responsibility: 'Buyer', category: 'Girls Bottom', subcategory: 'S2', operating_region: 'North', starts_on: '2026-11-10', ends_on: '2026-11-28' },
+    // #1465: heads above a category, and one with no region (every region)
+    { employee: 'E7', responsibility: 'Division head', division: 'Fashion', operating_region: 'North', starts_on: '2026-11-01', ends_on: null },
+    { employee: 'E8', responsibility: 'Subdivision head', division: 'Home', subdivision: 'Kitchen', operating_region: null, starts_on: '2026-11-01', ends_on: null },
+    { employee: 'E9', responsibility: 'Merchandising head', operating_region: 'North', starts_on: '2026-11-01', ends_on: null },
+    // another region's division head reaches nothing here
+    { employee: 'E10', responsibility: 'Division head', division: 'Fashion', operating_region: 'South', starts_on: '2026-11-01', ends_on: null },
   ],
 }
 // like the platform's helper, it refuses a read while another is still running (reads are awaited one at a time)
@@ -85,5 +94,46 @@ describe('the live org chart (#1419)', () => {
       expect(org.subcategories.S1.section).toBe('LKS-1F-Girls')
       expect(org.subcategories.OLD0).toBeUndefined()
     } finally { TABLES['Section Subcategory'] = saved }
+  })
+})
+
+describe('heads above a category, and subcategories with no section (#1465)', () => {
+  const headOf = (org: Awaited<ReturnType<typeof orgChart>>, id: string) => org.heads.find(h => h.id === id)
+  it("keeps a subcategory the store sells but places in no section, with its category's head", async () => {
+    const org = await orgChart(base, 'LKS', '2026-11-28', ['S1', 'S9', 'K1'])
+    expect(org.subcategories.S9).toMatchObject({ section: null, categoryHead: 'Ravi', categoryHeadId: 'E5' })
+    expect(headOf(org, 'E5')?.codes).toEqual(['S1', 'S2', 'S9'])
+  })
+
+  it('reads division, subdivision and merchandising heads; each covers everything under their row', async () => {
+    const org = await orgChart(base, 'LKS', '2026-11-28', ['S1', 'S9', 'K1'])
+    expect(headOf(org, 'E7')).toMatchObject({ name: 'Devi', responsibility: 'Division head', codes: ['S1', 'S2', 'S9'] })
+    expect(headOf(org, 'E8')).toMatchObject({ name: 'Hari', responsibility: 'Subdivision head', codes: ['K1'] })
+    expect(headOf(org, 'E9')?.codes).toEqual(['K1', 'S1', 'S2', 'S9'])
+    expect(headOf(org, 'E10')).toBeUndefined()
+  })
+
+  it("names the most specific head on each subcategory: a category's head over its division's, a division's over nobody", async () => {
+    const org = await orgChart(base, 'LKS', '2026-11-28', ['S1', 'K1'])
+    expect(org.subcategories.S1.categoryHeadId).toBe('E5')
+    expect(org.subcategories.K1).toMatchObject({ section: null, categoryHead: 'Hari', categoryHeadId: 'E8' })
+  })
+
+  it('never names a buyer as a head', async () => {
+    const org = await orgChart(base, 'LKS', '2026-11-28', ['S1'])
+    expect(headOf(org, 'E4')).toBeUndefined()
+  })
+})
+
+describe('the org_chart read (#1465)', async () => {
+  const { reads } = await import('./server')
+  // a reader whose places hold Lakeside's plant, and the Run's one line there (#1461 checks the store is theirs)
+  const ctx = (codes: unknown) => ({ payload: { store: 'LKS', codes }, baseTables: base, authorization: { places: [{ filters: { store: ['9001'] } }] },
+    documents: { list: async () => [{ store_code: '9001' }] }, reject(message: string): never { throw new Error(message) } })
+  it('takes the codes the store sells, and refuses anything else', async () => {
+    const org = await reads.org_chart(ctx(['S9']))
+    expect(org.subcategories.S9).toBeDefined()
+    await expect(reads.org_chart(ctx(["S1' or 1=1"]))).rejects.toThrow('Name the subcategories by their codes')
+    await expect(reads.org_chart(ctx('S1'))).rejects.toThrow('Name the subcategories by their codes')
   })
 })

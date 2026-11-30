@@ -904,3 +904,12 @@ Back up first. **After the upgrade commits, restoring the old code alone is not
 recovery:** restore the exact target artifact and activate it. There is no
 down migration. A lost response is safe to retry with the same version and
 `planId`. Never use a reset or demo seed as an application migration.
+
+An upgrade grants only on the app's own Tables or a Table it adds (#1169); a
+permission on a platform Table, such as `Comment`, is refused as "Permission or
+package identity changes are unsupported". Such a grant is made by hand, once
+per instance, in Admin (*Permissions*). Forecasting (from 0.17.1, #1467) needs
+one: role **Forecasting Member** on **Comment**, *Read* and *Create*, so a
+change's maker can answer a question about it. CI upgrades every Jeyarama app
+from its version on `release/jeyarama-dash-prod` to the branch's, so a manifest
+that would be refused fails there first.

@@ -855,17 +855,26 @@ function installedRecord(row: Record<string, unknown>) {
     manifest: declared, app: { runtime_manifest: declared as unknown } }
 }
 
-async function upgradePlan(name: string, version: string, preview = true) {
-  const [row] = await sql`select * from installed_app where name = ${name} and runtime_package`
-  if (!row) refuse('Upgrade requires an installed runtime application')
-  const target = await verifyArtifact(artifacts.get(`${name}@${version}`))
-  assertKnownAccent(target)
-  const prior = installedRecord(row)
-  if (row.activation_pending) throw new AppError('ConflictError', 'Activate the committed upgrade before previewing another version')
-  if (compareVersions(version, prior.version) <= 0) refuse('Target must be newer than installed version; downgrades are unsupported')
+/** #1169: a grant an upgrade may make on its own: to a role the version declares (never All, Guest or a platform role)
+ *  on one of the app's own Tables, never a platform Table (such as Comment) or another app's. Any other grant is made
+ *  by hand on each instance; an upgrade declaring one is refused. */
+export const upgradeMayGrant = (name: string, manifest: { roles?: string[] }, permission: { role: string; table: string }) =>
+  (manifest.roles ?? []).includes(permission.role) && !PLATFORM_ROLES.includes(permission.role) && permission.table.startsWith(`${name}.`)
+
+/** An app's featherbase.json, parsed as an instance reads it (no files checked, no platform version required). */
+export const parseManifest = (value: unknown) => manifestSchema.parse(value)
+
+/** One side of an upgrade, as its declaration alone says it: the version, the parsed manifest and the npm name. */
+export interface DeclaredVersion { version: string; manifest: z.infer<typeof manifestSchema>; packageName: string }
+
+/** #1465: what an upgrade checks on the two declarations alone, with no database: the version moves forward, the
+ *  installed migration ledger is the start of the target's, the pending steps replay the installed Tables into the
+ *  target's, no dataset is widened, and every grant is one an upgrade may apply. Refuses as the upgrade would; CI runs
+ *  it from each Jeyarama app's released version to the branch's (runtime-upgrade-chain.test.ts). */
+export function checkUpgradeDeclarations(name: string, prior: DeclaredVersion, target: DeclaredVersion, installedLedger: { id: string; checksum: string }[]) {
+  if (compareVersions(target.version, prior.version) <= 0) refuse('Target must be newer than installed version; downgrades are unsupported')
   const history = target.manifest.migrations
   const ledger = migrationLedger(history)
-  const installedLedger = row.migration_ledger as { id: string; checksum: string }[]
   if (canonical(installedLedger) !== canonical(ledger.slice(0, installedLedger.length)))
     refuse('Migration checksum history changed or was omitted')
   const pending = history.slice(installedLedger.length)
@@ -900,6 +909,29 @@ async function upgradePlan(name: string, version: string, preview = true) {
       return canonical(scope) === canonical(priorScope)
     })
   }
+  // #1169 (owner, 14-Nov-2026): an upgrade applies the access its version
+  // declares, new or wider, so a fix reaches production without the owner
+  // present. Only to a role the version itself declares (never All or Guest,
+  // never a platform role, never another app's or the instance's own), and
+  // only on the app's own Tables, never a platform or another app's Table. Each
+  // grant is in the preview, and the activity log names it once applied.
+  const ownRole = (permission: typeof target.manifest.permissions[number]) => upgradeMayGrant(name, target.manifest, permission)
+  if (!target.manifest.permissions.every((p) => added.has(p.table) || held.has(canonical(p)) || narrowsAudience(p) || ownRole(p)) || prior.packageName !== target.packageName)
+    refuse('Permission or package identity changes are unsupported')
+  return { ledger, pending, operations, added, priorGrants, held, narrowsAudience, ownRole }
+}
+
+async function upgradePlan(name: string, version: string, preview = true) {
+  const [row] = await sql`select * from installed_app where name = ${name} and runtime_package`
+  if (!row) refuse('Upgrade requires an installed runtime application')
+  const target = await verifyArtifact(artifacts.get(`${name}@${version}`))
+  assertKnownAccent(target)
+  const prior = installedRecord(row)
+  if (row.activation_pending) throw new AppError('ConflictError', 'Activate the committed upgrade before previewing another version')
+  const declared = (pkg: { version: string; manifest: z.infer<typeof manifestSchema>; app: { runtime_manifest?: unknown } }): DeclaredVersion =>
+    ({ version: pkg.version, manifest: pkg.manifest, packageName: (pkg.app.runtime_manifest as { packageName: string }).packageName })
+  const { ledger, pending, operations, added, priorGrants, held, narrowsAudience, ownRole } =
+    checkUpgradeDeclarations(name, declared(prior), declared(target), row.migration_ledger as { id: string; checksum: string }[])
   // #1192: a role this version declares and the installed one did not is
   // created by the upgrade, with its declared grants (#1169: writes too, on
   // any of the app's Tables). Only a role the instance does not have yet: it
@@ -911,18 +943,6 @@ async function upgradePlan(name: string, version: string, preview = true) {
   const taken = newRoles.length ? await sql`select row_id from role where row_id in ${sql(newRoles)} order by row_id` : []
   if (taken.length)
     refuse(`The role ${taken.map(row => String(row.row_id)).join(', ')} already exists on this instance; this version declares it as new. Rename or remove that role, then upgrade`)
-  // #1169 (owner, 14-Nov-2026): an upgrade applies the access its version
-  // declares, new or wider, so a fix reaches production without the owner
-  // present. Only to a role the version itself declares (never All or Guest,
-  // never a platform role, never another app's or the instance's own), and
-  // only on the app's own Tables, never a platform or another app's Table. Each
-  // grant is in the preview, and the activity log names it once applied.
-  const ownRole = (permission: typeof target.manifest.permissions[number]) =>
-    (target.manifest.roles ?? []).includes(permission.role) && !PLATFORM_ROLES.includes(permission.role) &&
-    permission.table.startsWith(`${name}.`)
-  if (!target.manifest.permissions.every((p) => added.has(p.table) || held.has(canonical(p)) || narrowsAudience(p) || ownRole(p)) || prior.app.runtime_manifest == null ||
-      (prior.app.runtime_manifest as { packageName: string }).packageName !== (target.app.runtime_manifest as { packageName: string }).packageName)
-    refuse('Permission or package identity changes are unsupported')
   const kept = new Set(target.manifest.permissions.map(canonical))
   const withdrawn = priorGrants.filter(g => !g.now || !kept.has(canonical(g.now))).map(g => g.prior)
   const granted = target.manifest.permissions.filter(p => added.has(p.table) || (!held.has(canonical(p)) && (narrowsAudience(p) || ownRole(p))))

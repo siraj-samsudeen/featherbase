@@ -4,6 +4,7 @@
 // the local instance and a copied Run all go through the same code.
 import { fmtCount, fmtINR } from '@featherbase/shop-floor/format'
 import { bandsOf, type Band, type BandRows } from './bands'
+import type { HeadRole } from './can'
 
 export type BasisCode = 'B1' | 'B2' | 'B3' | 'B4' | 'B5' | 'B6'
 export const BASIS_CODES: BasisCode[] = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6']
@@ -22,7 +23,7 @@ export interface Line {
   division: string; subdivision: string
   /** Where the rule finds it (shared/can.ts, #1467): its Section's row and the Employee row of the head whose
    *  subcategory it is today, from the org chart; absent or null where the org chart gives none. */
-  sectionId?: string | null; headId?: string | null; headRole?: 'Category Head' | 'Subdivision Head' | 'Division Head'
+  sectionId?: string | null; headId?: string | null; headRole?: HeadRole
   /** How many subcategories the row stands for: 1, or more for "Smaller subcategories" (foldSmall). */
   n: number
   /** Where it sits in the merchandise hierarchy: "Fashion › Girls › Girls Bottom". */

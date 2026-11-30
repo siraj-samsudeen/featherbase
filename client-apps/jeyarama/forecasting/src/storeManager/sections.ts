@@ -4,7 +4,6 @@ import { hash, type SectionInfo } from '../shared/madeUpChain'
 import { combine, type Group, type Line } from '../shared/model'
 import { SORTERS, type SortKey } from '../shared/MeasureTable'
 import { pathTo, type Level } from '../shared/levels'
-import type { Chain, ChainPerson } from '../shared/chainData'
 
 /** How many of a section's n subcategories its Team Leader has answered; null when the section has no Team Leader.
  *  On the made-up chain a steady sample (the prototype's `answered`); on a real Run what the app holds, none yet,
@@ -17,18 +16,28 @@ export function answeredIn(section: string, n: number, teamLeader: string | unde
 }
 
 export interface SectionSummary {
-  name: string; teamLeader: string | undefined; lines: Line[]; item: Group
+  /** The store and section it is; `key` tells two stores' sections of one name apart. */
+  key: string; store: string; section: string
+  /** What the page calls it: the section's name, with its store's code when the page shows more than one store. */
+  name: string
+  teamLeader: string | undefined; lines: Line[]; item: Group
   /** Subcategories answered (null: no Team Leader). */
   answered: number | null
 }
 
-/** The sections the lines fall in, each summed, with its Team Leader and progress. */
+/** A section's key: its store and its name. */
+export const sectionKey = (l: Pick<Line, 'store' | 'section'>) => `${l.store}|${l.section}`
+
+/** The sections the lines fall in, each summed, with its Team Leader and progress; one per store and section, named
+ *  with its store when the lines cover more than one (#1465). */
 export function sectionsOf(lines: Line[], info: SectionInfo[], madeUp = true): SectionSummary[] {
-  const names = [...new Set(lines.map(l => l.section))]
-  return names.map(name => {
-    const mine = lines.filter(l => l.section === name)
-    const teamLeader = info.find(s => s.section === name)?.teamLeader
-    return { name, teamLeader, lines: mine, item: combine(mine, -1, name), answered: answeredIn(name, mine.length, teamLeader, madeUp) }
+  const keys = [...new Set(lines.map(sectionKey))]
+  const many = new Set(lines.map(l => l.store)).size > 1
+  return keys.map(key => {
+    const mine = lines.filter(l => sectionKey(l) === key), { store, section } = mine[0]
+    const teamLeader = info.find(s => s.store === store && s.section === section)?.teamLeader || undefined
+    return { key, store, section, name: many ? `${store} · ${section}` : section, teamLeader, lines: mine, item: combine(mine, -1, section),
+      answered: answeredIn(section, mine.length, teamLeader, madeUp) }
   })
 }
 
@@ -58,19 +67,4 @@ export function focusOpen(lines: Line[], levels: Level[], scoped: boolean, few =
   }
   if (scoped && lines.length <= few) for (const l of lines) pathTo(l, levels).forEach(id => open.add(id))
   return open
-}
-
-/** The store the page reviews (#1438): ?store= (its code or name) when it is one of the Store Manager's stores, or for an
- *  administrator any store; else the Store Manager's own; else (an administrator naming nobody) the store with the
- *  most subcategories. */
-export function storeOf(chain: Chain, person: ChainPerson | null, admin: boolean, asked: string | null): string {
-  const found = asked ? chain.lines.find(l => l.store === asked || l.storeName === asked) : undefined
-  // an administrator viewing as a Store Manager keeps to that manager's stores, as they would
-  if (found && ((admin && !person) || person?.places.some(x => x.store === found.store))) return found.store
-  const own = person?.places.find(x => chain.lines.some(l => l.store === x.store))
-  if (own) return own.store
-  if (!admin) return person?.places[0]?.store ?? ''
-  const n = new Map<string, number>()
-  for (const l of chain.lines) n.set(l.store, (n.get(l.store) ?? 0) + 1)
-  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 }

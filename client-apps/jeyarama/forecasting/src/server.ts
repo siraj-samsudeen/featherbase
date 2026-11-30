@@ -56,7 +56,8 @@ async function lineOf(ctx: Context): Promise<Row> {
  *  A line merged from several codes is in no section and is nobody's. */
 async function whereIs(ctx: Context, line: Row, row: Row): Promise<{ at: LineAt; sectionName: string | null }> {
   const store = String(line.store_short_code)
-  const org = await orgChart(ctx.baseTables!, store, todayIST())
+  // the line's own code too (#1465), so a subcategory placed in no section keeps its head, as the pages show it
+  const org = await orgChart(ctx.baseTables!, store, todayIST(), line.subcategory_code ? [String(line.subcategory_code)] : [])
   const sub = row.subcategory_name && line.subcategory_code ? org.subcategories[String(line.subcategory_code)] : undefined
   const section = row.subcategory_name ? org.sections.find(s => s.id === sub?.section) : org.sections.find(s => s.name === row.section_name)
   return { at: { store, section: section?.id ?? null, head: sub?.categoryHeadId ?? null, ...(sub?.headRole ? { headRole: sub.headRole } : {}) }, sectionName: section?.name ?? null }
@@ -288,8 +289,13 @@ const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkat
 export const reads = {
   org_chart: async (ctx: { payload: unknown; baseTables: Parameters<typeof orgChart>[0]; authorization: { places?: Parameters<typeof plantsIn>[0] }
     documents: { list(table: string, args: { fields: string[]; filters?: Filter[]; limit_page_length?: number }): Promise<Row[]> }; reject(message: string): never }) => {
-    const store = String((ctx.payload as { store?: unknown } | null)?.store ?? '')
+    const payload = ctx.payload as { store?: unknown; codes?: unknown } | null
+    const store = String(payload?.store ?? '')
     if (!/^[A-Z0-9]{2,8}$/.test(store)) ctx.reject('Name a store by its site code, such as ATK')
+    // #1465: the subcategory codes the store's forecast lines carry, so one placed in no section keeps its heads
+    const codes = payload?.codes ?? []
+    if (!Array.isArray(codes) || codes.length > 5000 || !codes.every(c => typeof c === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(c)))
+      ctx.reject('Name the subcategories by their codes, at most 5,000')
     // #1461: a store's sections, Team Leaders and people only to someone whose places include it. The store is named by
     // its site code and a place by its plant codes, so the Run's own lines, which carry both, join them: a line of this
     // store at one of the reader's plants (the copies are narrowed to the same places again by the platform).
@@ -297,7 +303,7 @@ export const reads = {
     const [line] = plants.length ? await ctx.documents.list('forecasting.forecast_line_month', { fields: ['store_code'], limit_page_length: 1,
       filters: [['store_short_code', '=', store], ['store_code', 'in', plants]] }) : []
     if (!line) ctx.reject(`${store} is not one of your stores`)
-    return orgChart(ctx.baseTables, store, todayIST())
+    return orgChart(ctx.baseTables, store, todayIST(), codes as string[])
   },
   /** Who the signed-in person is on the org chart (#1438): their Employee rows and Chief Executive jobs, so each
    *  manager's page opens for them; an administrator also gets every Chief Executive, to view RB Review as one. */
