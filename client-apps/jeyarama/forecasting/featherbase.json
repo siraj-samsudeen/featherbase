@@ -1980,6 +1980,12 @@
           }
         }
       ]
+    },
+    {
+      "id": "review_filter_bar",
+      "fromVersion": "0.17.0",
+      "toVersion": "0.17.1",
+      "operations": []
     }
   ],
   "tables": [

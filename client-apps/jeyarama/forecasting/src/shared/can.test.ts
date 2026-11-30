@@ -1,7 +1,7 @@
 // #1467: every role × action of the one rule the pages and the server share. Made-up people: at Lakeside (LKS) Devi
 // is section staff and Asha the Team Leader of Girls Bottoms, Farid the Floor Manager of its floor, Deepa the
 // Department Manager of its department, Selvi the Store Manager; Sam manages Hillview (HLV). Bina heads the Girls
-// Bottom category, Sunil the Girls subdivision, Dev the Fashion division; Kumar is RB.
+// Bottom category, Sunil the Girls subdivision, Dev the Fashion division, Mira all merchandise; Kumar is RB.
 import { describe, expect, it } from 'vitest'
 import { ACTIONS, ROLES, can, changeGoes, decidesSomewhere, roleFor, rolesOn, seesChanges, waitsForApproval, type Action, type LineAt, type Person, type Role } from './can'
 
@@ -17,10 +17,12 @@ const PEOPLE: Record<Role, Person> = {
   'Category Head': { employees: ['E-bina'], jobs: [{ role: 'Category Head' }] },
   'Subdivision Head': { employees: ['E-sunil'], jobs: [{ role: 'Subdivision Head' }] },
   'Division Head': { employees: ['E-dev'], jobs: [{ role: 'Division Head' }] },
+  'Merchandising Head': { employees: ['E-mira'], jobs: [{ role: 'Merchandising Head' }] },
   'Chief Executive': { employees: ['E-kumar'], jobs: [{ role: 'Chief Executive' }] },
 }
 /** The same line as each head's own: the line names whose subcategory it is. */
-const own = (role: Role): LineAt => role === 'Subdivision Head' ? { ...line, head: 'E-sunil', headRole: role } : role === 'Division Head' ? { ...line, head: 'E-dev', headRole: role } : line
+const own = (role: Role): LineAt => role === 'Subdivision Head' ? { ...line, head: 'E-sunil', headRole: role } : role === 'Division Head' ? { ...line, head: 'E-dev', headRole: role }
+  : role === 'Merchandising Head' ? { ...line, head: 'E-mira', headRole: role } : line
 
 // the table as built: on a line of their own area, who may do what
 const Y = true, N = false
@@ -33,6 +35,7 @@ const TABLE: Record<Role, Record<Action, boolean>> = {
   'Category Head': { change: Y, approve: N, send_back: N, ask: Y, explain_day: N },
   'Subdivision Head': { change: Y, approve: N, send_back: N, ask: Y, explain_day: N },
   'Division Head': { change: Y, approve: N, send_back: N, ask: Y, explain_day: N },
+  'Merchandising Head': { change: Y, approve: N, send_back: N, ask: Y, explain_day: N },
   'Chief Executive': { change: Y, approve: N, send_back: N, ask: Y, explain_day: N },
 }
 
@@ -101,7 +104,7 @@ describe('can(person, action, line): every role × action (#1467)', () => {
     for (const action of ACTIONS) { expect(can({ employees: ['E-x'], jobs: [] }, action, line)).toBe(false); expect(can(null, action, line)).toBe(false) }
   })
   it('shows Changes to the people whose changes are final, and Approvals to Store Managers', () => {
-    expect(ROLES.filter(r => seesChanges(PEOPLE[r]))).toEqual(['Store Manager', 'Category Head', 'Subdivision Head', 'Division Head', 'Chief Executive'])
+    expect(ROLES.filter(r => seesChanges(PEOPLE[r]))).toEqual(['Store Manager', 'Category Head', 'Subdivision Head', 'Division Head', 'Merchandising Head', 'Chief Executive'])
     expect(ROLES.filter(r => decidesSomewhere(PEOPLE[r]))).toEqual(['Store Manager'])
   })
 })

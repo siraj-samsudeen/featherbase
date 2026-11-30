@@ -10,7 +10,10 @@ import { SectionPage } from './teamLeader/SectionPage'
 import { StoreManagerReview } from './storeManager/StoreManagerReview'
 import { CategoryHeadReview } from './categoryHead/CategoryHeadReview'
 import { RbReview } from './rb/RbReview'
-import { ownerOf, type ChainPageProps, type SignedIn } from './shared/chainPage'
+import { ownerOf, reachedLines, type ChainPageProps, type SignedIn } from './shared/chainPage'
+import { FilterBar } from './shared/FilterBar'
+import { chosenIn } from './shared/filters'
+import { reachAfter, reachBar, type ReachAt } from './shared/reachBar'
 import { loadRealChain, type Chain } from './shared/chainData'
 import { madeUpChain } from './shared/madeUpChain'
 import { RecordPagesProvider } from '@featherbase/shop-floor'
@@ -41,7 +44,7 @@ export const address = (view: View, extra: Record<string, string> = {}) => {
   const q = new URLSearchParams(window.location.search)
   q.set('view', view)
   q.delete('month')
-  for (const k of ['store', 'section', 'tab', 'dview', 'day', 'rows', 'line', 'tl', 'reach', 'region', 'at']) q.delete(k)
+  for (const k of ['store', 'section', 'division', 'subdivision', 'category', 'subcategory', 'tab', 'dview', 'day', 'rows', 'line', 'tl', 'reach', 'region', 'at']) q.delete(k)
   for (const [k, v] of Object.entries(extra)) q.set(k, v)
   return `?${q}`
 }
@@ -144,7 +147,8 @@ function ChainPage({ view }: { view: ChainView }) {
   if ('missing' in owner) return <Card><EmptyState title={owner.missing.title} body={owner.missing.body} /></Card>
   const props: ChainPageProps = {
     chain, person: owner.person, admin: me.admin, me,
-    hrefFor: l => address(view, { line: l.rowId, ...(month ? { month } : {}) }),
+    // a subcategory's link keeps the filter bar's values, so it reopens the same view (#1465)
+    hrefFor: l => address(view, { ...chosenIn(window.location.search), line: l.rowId, ...(month ? { month } : {}) }),
     openLine: line,
     // the Store Manager's and RB's Day Review and Needs Your Attention, as tabs beside the review's own (#4935)
     pagesFor: view === 'category-review' ? undefined : at => {
@@ -164,6 +168,29 @@ function ChainPage({ view }: { view: ChainView }) {
   )
 }
 
+/** Day Review's and Needs Your Attention's filter bar (#1465): Region, Store and Section over the signed-in person's
+ *  places, each choice opening that region's, store's or section's page. Drawn only where they have a choice. */
+function ReachFilters({ view }: { view: 'days' | 'attention' }) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  useEffect(() => { loadChain().then(setLoaded, () => {}) }, [])
+  if (!loaded || loaded.chain === 'none' || !loaded.me) return null
+  const { chain, me } = loaded
+  const lines = reachedLines(chain, me)
+  const r = reachInAddress(), s = sectionInAddress()
+  const at: ReachAt | null = r ? (r.kind === 'store' ? { kind: 'store', store: r.store } : { kind: 'region', region: r.region })
+    : s.store && s.section ? { kind: 'section', store: s.store, section: s.section } : null
+  const bar = reachBar(lines, at)
+  const choose = (key: 'region' | 'store' | 'section' | string, value: string | null) => {
+    const next = reachAfter(lines, at, key as 'region' | 'store' | 'section', value)
+    if (!next) return
+    const tl = next.kind === 'section' ? chain.sections.find(x => x.store === next.store && x.section === next.section)?.teamLeader.split(', ')[0] : undefined
+    const to = next.kind === 'region' ? address(view, { reach: 'region', region: next.region }) : next.kind === 'store' ? address(view, { reach: 'store', store: next.store })
+      : address(view, { store: next.store, section: next.section, ...(tl ? { tl } : {}) })
+    history.pushState(null, '', to); window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+  return <FilterBar state={{ ...bar, choose }} />
+}
+
 export function ForecastingApp() {
   const moves = useInAppNavigation()
   const params = new URLSearchParams(window.location.search)
@@ -179,6 +206,7 @@ export function ForecastingApp() {
     <div className="fc-shell">
       <Sidebar current={view} />
       <main key={moves} className="fc-page" data-testid={`page-${view}`}>
+        {(view === 'days' || view === 'attention') && <ReachFilters view={view} />}
         {CHAIN_PAGES[view as ChainView] ? <ChainPage view={view as ChainView} />
           : view === 'changes' ? <ChangesPage as={params.get('as')} lineHref={(page, store, line) => address(page, { line, ...(page === 'store-review' ? { store } : {}) })} />
           : view === 'unassigned' ? <UnassignedPage store={params.get('store') ?? ''} href={line => address('unassigned', { line, ...(params.get('store') ? { store: params.get('store')! } : {}) })} />

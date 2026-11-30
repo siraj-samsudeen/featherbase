@@ -19,16 +19,17 @@ import { ChangeForm } from '../shared/ChangeForm'
 import { Questions } from '../shared/Questions'
 import { LinePanel } from '../shared/LinePanel'
 import { HelpTab } from '../shared/Help'
-import { chainHeader, type ChainPageProps } from '../shared/chainPage'
-import { linesOf } from '../shared/chainData'
+import { chainHeader, reviewLines, type ChainPageProps } from '../shared/chainPage'
+import { useFilters } from '../shared/FilterBar'
+import { chosenWords } from '../shared/filters'
 import type { SortKey } from '../shared/MeasureTable'
 import { behindCounts, cellLines, commonPath, storesBySize, type Metric, type RankBy } from './heads'
 import { StoreMap, type CellPick } from './StoreMap'
 import { Furthest, type Side } from './Furthest'
 import '../shared/forecasting.css'
 import './categoryHead.css'
-import { can } from '../shared/can'
-import { actorOf, lineAt } from '../shared/seat'
+import { can, type Action } from '../shared/can'
+import { actorOf, asItsHead, lineAt } from '../shared/seat'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
 const SCREENS = ['categories', 'approvals', 'map', 'furthest', 'help']
@@ -44,17 +45,22 @@ const PIVOT_OPTIONS: { value: Pivot; label: string }[] = [
 ]
 const LEGEND_HINT = 'Click a row to open it; click a subcategory for how Feather Forecast built it.'
 
-export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, person, me }: ChainPageProps) {
+export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, person, admin, me }: ChainPageProps) {
   // the category head (the signed-in one, or the one an administrator views as) and their merchandise: the subcategory
   // codes at the stores their assignment names
+  // #1465: an administrator naming no one sees every head's merchandise; the filter bar narrows either
   const head = person
-  const all = useMemo(() => (head ? linesOf(head, chain.lines) : []), [head, chain.lines])
+  const mineAll = useMemo(() => reviewLines(chain, head, admin), [chain, head, admin])
+  const filters = useFilters(mineAll)
+  const all = filters.lines
   const REGION = [...new Set(all.map(l => l.region))].filter(Boolean).join(' and ')
   const SUBDIVISIONS = [...new Set(all.map(l => l.subdivision))]
   const byId = useMemo(() => new Map(all.map(l => [l.rowId, l])), [all])
-  const header = chainHeader(chain, head?.name ?? 'Category Head', 'Category Head')
-  // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the head's
+  const header = chainHeader(chain, head?.name ?? 'Every category head', 'Category Head')
+  // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the head's;
+  // an administrator naming no head sees each line as its own head would (#1465)
   const actor = actorOf(me, head)
+  const may = (action: Action, l: Line) => (!head && me?.admin ? (s => can(s.actor, action, s.at))(asItsHead(l)) : can(actor, action, lineAt(l)))
   const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Category Head' })
   const mine = review.proposals.filter(p => byId.has(p.line))
   const waiting = mine.filter(p => p.state === 'waiting')
@@ -108,10 +114,10 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     return <>
       {p && <><h4>Proposed Change</h4><ProposalCard p={p} line={l} actions={null} hrefFor={hrefFor} title={false} /></>}
       {/* a head's own change is final at once (#1467); the form is drawn only where the rule says they may change */}
-      {p?.state !== 'waiting' && can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
+      {p?.state !== 'waiting' && may('change', l) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
         modes={['month_value', 'month_percent', 'days']} aop title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail=""
         onPropose={x => void review.actions.propose(l, x)} />}
-      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? text => void review.actions.ask(l, text) : undefined} />
+      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? text => void review.actions.ask(l, text) : undefined} />
     </>
   }
   const onHelp = (topic: HelpTopic, from: string) => { setTab('help'); setHelp({ at: topic, from: byId.has(from) ? from : null }) }
@@ -221,9 +227,9 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     { id: 'help', label: 'Help', content: helpTab },
   ]
   return (
-    <ReviewFrame testId="category-head-review" problem={review.problem} title={`${SUBDIVISIONS.join(', ')} · ${REGION} · ${header.month.label}`}
+    <ReviewFrame testId="category-head-review" problem={review.problem} title={`${chosenWords(filters) || `${(SUBDIVISIONS.length > 3 ? `${SUBDIVISIONS.length} subdivisions` : SUBDIVISIONS.join(', ')) || 'No merchandise'} · ${REGION || 'every region'}`} · ${header.month.label}`}
       status={`${header.person} · ${header.role} · ${categories} categories at ${storeCount} stores · sales to ${header.cutOff} · before tax`}
-      all={all} scope={scope} views={views} view={screen}
+      all={all} scope={scope} views={views} view={screen} filters={filters}
       onView={v => { setScreen(v); setOpen(null); setRankOpen(null); if (v !== 'help') setHelp({ at: null, from: null }) }} />
   )
 }

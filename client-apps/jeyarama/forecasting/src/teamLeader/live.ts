@@ -41,9 +41,11 @@ export async function officialRuns(): Promise<(RunRow & { model?: string })[]> {
 
 /** One store's org chart today, from the server (the client never reads the org Tables); asked once per store. */
 const orgs = new Map<string, Promise<OrgChart>>()
-export function orgOf(store: string): Promise<OrgChart> {
-  if (!orgs.has(store)) orgs.set(store, readOp<OrgChart>('org_chart', { store }).catch(error => { orgs.delete(store); throw error }))
-  return orgs.get(store)!
+/** `codes`: the subcategory codes the store's forecast lines carry (#1465), so each gets its heads, placed or not. */
+export function orgOf(store: string, codes: string[] = []): Promise<OrgChart> {
+  const key = codes.length ? `${store}|${[...codes].sort().join(',')}` : store
+  if (!orgs.has(key)) orgs.set(key, readOp<OrgChart>('org_chart', codes.length ? { store, codes } : { store }).catch(error => { orgs.delete(key); throw error }))
+  return orgs.get(key)!
 }
 /** A subcategory's section today, by its code: the Section's row id, or null when the org chart places it nowhere. */
 const sectionOf = (org: OrgChart, code: string | null) => (code ? org.subcategories[code]?.section ?? null : null)

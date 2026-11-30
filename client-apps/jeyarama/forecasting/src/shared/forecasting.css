@@ -335,3 +335,7 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-att-grpbtn { border: 0; background: none; padding: 0 4px 0 0; cursor: pointer; color: inherit; }
 .fr-att-caret { display: inline-block; width: 12px; }
 .fr-att-more { padding: 6px 12px 10px; font-size: 13px; }
+
+/* the review pages' filter bar (#1465): one row of dropdowns under the page header, only those with a choice */
+.fr-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin: 4px 0 12px; }
+.fr-filter { flex: 1 1 9rem; max-width: 13rem; min-width: 8rem; }
