@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8">
+<title>Platform View As design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="../../../../packages/shop-floor/look-kit/featherbase-look.css">
+<style>
+/* VOICE work: a design review for one reader
+   IDEA a design memo with the real picker drawn in Featherbase's own look kit
+   PICTURE the picker before and after, side by side
+   COLOUR the look kit's own (white panel on grey, one blue action)
+   TYPE the look kit's font
+   LAYOUT ask on top, picker mockups in two columns, decisions as cards below; one column on a phone */
+:root{color-scheme:light dark}
+body{background:var(--color-canvas,#f3f4f6);overflow-x:clip}
+.wrap{padding-block:28px 56px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
+.ask{font-size:16px;line-height:1.55;max-width:70ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.picker{background:var(--color-surface,#fff);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.08);padding:12px;display:grid;gap:6px}
+.picker h3{font-size:14px;font-weight:600;margin:0 0 4px}
+.sec{font-size:12px;color:var(--color-ink-subtle);padding:8px 8px 2px}
+.prow{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px}
+.prow:hover{background:var(--color-action-tint,#eef2ff)}
+.prow .fb-record-link{flex:1}
+.cap{font-size:13px;color:var(--color-ink-muted);margin:6px 2px 0}
+.new{color:var(--color-action);font-weight:600}
+.dec{display:grid;gap:12px}
+.dec .fb-card-body p{margin:0 0 8px;font-size:15px;line-height:1.55}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--color-action-tint,#eef2ff);color:var(--color-action)}
+pre.mermaid{background:var(--color-surface,#fff);border-radius:12px;padding:12px;overflow-x:auto}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;vertical-align:top}
+tr:nth-child(even) td{background:var(--color-subtle)}
+</style>
+<div class="wrap fb-stack fb-stack--loose">
+  <header class="fb-stack fb-stack--tight">
+    <h1 class="fb-title">Platform View As and Act As</h1>
+    <p class="ask">Design for <a class="fb-link" href="https://github.com/siraj-samsudeen/featherbase/issues/1476">#1476</a>, before building. Any instance gets two platform roles, <b>View As Tester</b> and <b>Act As Tester</b>, given by a System Manager on a person's record, and the picker finds people on its own. Four decisions need your yes; I'll ask them one at a time in the thread. Everything after "is this person a tester?" (the guards, read-only viewing, marks and Undo, the Access Log, the 60-minute end) is unchanged. Names and emails here are made up.</p>
+  </header>
+
+  <section class="fb-stack fb-stack--tight">
+    <h2 class="fb-section-title">The Picker, Before And After</h2>
+    <div class="cols">
+      <div>
+        <div class="picker">
+          <h3>View As Someone</h3>
+          <div class="fb-search"><input class="fb-input" type="search" placeholder="Name, code, or job and store" value="lake"></div>
+          <div class="sec">Results</div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Meena Iyer</span><span class="fb-record-detail">KL-1234 · Team Leader · Lakeside</span></span><button class="fb-button">View as</button></div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Arjun Lakshman</span><span class="fb-record-detail">Not on the staff list</span></span><button class="fb-button">View as</button></div>
+        </div>
+        <p class="cap"><b>Today, Dash only.</b> Without Dash installed there is no picker at all. A person Dash doesn't know shows "Not on the staff list".</p>
+      </div>
+      <div>
+        <div class="picker">
+          <h3>View As Someone</h3>
+          <div class="fb-search"><input class="fb-input" type="search" placeholder="Name, email or role" value="support"></div>
+          <div class="sec">Results</div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Meena Iyer</span><span class="fb-record-detail">meena.iyer@example.com · Tickets Support · +1 more</span></span><button class="fb-button">View as</button></div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Ravi Kumar</span><span class="fb-record-detail">ravi.kumar@example.com · Tickets Support</span></span><button class="fb-button">View as</button></div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Ravi Kumar</span><span class="fb-record-detail">r.kumar@example.com · Tickets Support · Tasker Member</span></span><button class="fb-button">View as</button></div>
+          <div class="sec">Recent</div>
+          <div class="prow"><span class="fb-record-link fb-record-link--two-lines fb-record-link--text"><span class="fb-record-name">Lakshmi Nair</span><span class="fb-record-detail">lakshmi.nair@example.com · Tasker Member</span></span><button class="fb-button">View as</button></div>
+        </div>
+        <p class="cap"><b>After, an instance with only Tasker and Tickets.</b> <span class="new">New:</span> the hint, and the line under each name (email · roles). On Dash, Dash's own line still wins for its staff, and its staff search still adds matches by code, job and store.</p>
+      </div>
+    </div>
+    <p class="cap">Only the hint and the person line change. The bar button, the window (Ctrl+Shift+K), Recent, Frequently Used, the banner, Switch and Exit stay as they are. The top bar itself is not drawn (not in the kit).</p>
+    <div class="fb-notice fb-notice--caution" role="status"><div>Settings → Roles for everyone who signs in: <b>View As Tester cannot be given to everyone who signs in</b> (the same refusal System Manager gets today).</div></div>
+  </section>
+
+  <section class="fb-stack fb-stack--tight">
+    <h2 class="fb-section-title">Where It Plugs In</h2>
+<pre class="mermaid">
+flowchart LR
+  SM[System Manager] -- gives on the Person --> R[(View As Tester<br/>Act As Tester)]
+  R --> T{Is this person a tester?}
+  T -- holds Act As --> ACT[Act As session]
+  T -- holds View As --> VIEW[View As session]
+  P[Built-in search: name, email, role] --> PICK[Picker]
+  A[An app's own search, e.g. Dash] -. adds .-> PICK
+  PICK --> T
+  ACT --> LOG[(Access Log, marks, Undo)]
+  VIEW --> LOG
+</pre>
+    <p class="cap">Before: "is this person a tester?" asked each switched-on app for its <code>viewAs</code> declaration. After: it asks only whether the person holds a platform role. No app needs to be installed.</p>
+  </section>
+
+  <section class="fb-stack fb-stack--tight">
+    <h2 class="fb-section-title">Four Decisions</h2>
+    <div class="dec">
+      <div class="fb-card"><header class="fb-card-header"><h3 class="fb-card-title">1. Dash moves onto the platform roles</h3><span class="tag">Recommended</span></header><div class="fb-card-body">
+        <p>The platform owns the roles under the names Dash already uses. A person's roles point at a role by name, so <b>everyone who holds them on production keeps them</b>. Dash's <code>viewAs</code> declaration goes; its staff search stays as an optional "people search" any app can offer. The migration also takes the two roles off Dash's list of roles it created, so uninstalling Dash can never delete them.</p>
+        <p><b>Alternative:</b> keep Dash's declaration as an extra way in. Rejected: two ways to become a tester, and any app could make its own role a tester role, which is the automatic path you want closed.</p></div></div>
+      <div class="fb-card"><header class="fb-card-header"><h3 class="fb-card-title">2. Held only when given on the person</h3><span class="tag">Recommended</span></header><div class="fb-card-body">
+        <p>Refused in Roles for everyone who signs in, in App Role Bindings, in org chart roles and in an app's role defaults. A System Manager is not a tester by being one. If production carries either role through a binding today, the migration turns it into direct grants for the people who hold it that way (nothing happens if none exists), rehearsed on a snapshot before promotion.</p>
+        <p><b>Alternative:</b> allow bindings. Rejected: a binding hands the role to everyone who later gets the bound role, which is automatic in all but name.</p></div></div>
+      <div class="fb-card"><header class="fb-card-header"><h3 class="fb-card-title">3. The picker shows email and roles</h3><span class="tag">Recommended</span></header><div class="fb-card-body">
+        <p>Every word typed must match the name, the email or a role the person holds. Under each name: email · first role · +N more. Today's picker deliberately shows no email; this would be new, and it's the simplest way to tell two people of the same name apart where no staff list exists.</p>
+        <p><b>Alternative:</b> roles only, no email. Safer to show, but two "Ravi Kumar"s in Tickets Support look the same.</p></div></div>
+      <div class="fb-card"><header class="fb-card-header"><h3 class="fb-card-title">4. Tasker and Tickets open their actions to acting</h3><span class="tag">Recommended</span></header><div class="fb-card-body">
+        <p>Acting refuses any app action the app hasn't listed as safe. Tasker and Tickets list none today, so a tester acting there could only edit rows through the Admin form. Both would list every action they have: none gives roles or access.</p>
+        <p><b>Alternative:</b> list none. The done-when test would still pass through the Admin form, but the tester couldn't use the apps the way the colleague does.</p></div></div>
+    </div>
+  </section>
+
+  <section class="fb-stack fb-stack--tight">
+    <h2 class="fb-section-title">How It Gets Checked</h2>
+    <div class="scroll"><table>
+      <tr><th>Check</th><th>How</th></tr>
+      <tr><td>Your done-when, on Tasker + Tickets only</td><td>A System Manager gives View As Tester; the tester opens the picker, views as a colleague, exits. Same for Act As with a change that is then undone. HTTP against the running server and a headless browser.</td></tr>
+      <tr><td>Dash unaffected</td><td>A person holding View As Tester before the migration still views as before; Dash's staff search still finds by code, job and store.</td></tr>
+      <tr><td>Every guard</td><td>The existing View As and Act As tests stay green unchanged, plus one bound test per new spec scenario.</td></tr>
+      <tr><td>Strongest review</td><td>Codex if available, else a different model, on the server side (access and security); an independent UI verifier for the picker.</td></tr>
+    </table></div>
+  </section>
+</div>
+
+</html>
