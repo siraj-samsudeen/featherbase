@@ -1095,9 +1095,11 @@
       "operations": []
     },
     {"id": "switcher_summary", "fromVersion": "3.3.3", "toVersion": "3.3.4", "operations": []},
-    {"id": "declared_sidebar", "fromVersion": "3.3.4", "toVersion": "3.3.5", "operations": []}
+    {"id": "declared_sidebar", "fromVersion": "3.3.4", "toVersion": "3.3.5", "operations": []},
+    {"id": "sidebar_manifest_resync", "fromVersion": "3.3.5", "toVersion": "3.3.6", "operations": []}
   ],
   "releaseNotes": [
+    {"version": "3.3.6", "changes": ["No change for people: the version moves past a manifest edit made under 3.3.5 by the shared sidebar's slice 5 (#1385)"]},
     {"version": "3.3.5", "changes": ["Each page has an address of its own (#page=inbox), which its row in Featherbase's shared sidebar opens; the rows are declared as data, in Title Case (#1385)"]},
     {"version": "3.3.4", "changes": ["The app switcher shows what this app is for, with its icon"]},
     {
