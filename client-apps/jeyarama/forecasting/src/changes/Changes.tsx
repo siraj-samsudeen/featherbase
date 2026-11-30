@@ -7,14 +7,14 @@ import { Fragment, useState } from 'react'
 import { Button, Chip, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
 import { day, inr, pc } from '../shared/model'
-import { REASONS, when } from '../shared/review'
+import { when } from '../shared/review'
+import { labelOf, useReasons } from '../shared/reasons'
 import { PersonLink, StoreLink } from '../shared/records'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import { FILTERS, STANDING_WORDS, filtered, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
 import './changes.css'
 
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const TONE: Record<Standing, 'caution' | 'positive' | 'neutral'> = { waiting: 'caution', final: 'positive', approved: 'positive', replaced: 'neutral', sent_back: 'neutral' }
 /** "26-Nov-2026, 11:20" in India. */
 const stamp = (iso: string) => (iso.length > 10 ? `${day(iso.slice(0, 10))}, ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))}` : iso ? day(iso) : '—')
@@ -54,6 +54,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const [filter, setFilter] = useState<Filter>('all')
   const [asking, setAsking] = useState<string | null>(null)
   const [answering, setAnswering] = useState<string | null>(null)
+  const reasons = useReasons()
   const byId = new Map(changes.map(c => [c.id, c]))
   const shown = filtered(changes, filter)
   // questions put to the viewer about their own changes, still open: the first thing they see
@@ -107,7 +108,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
                   <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
                   <td className={cell(false, false, 'cg-num')}><span className="cg-name"><span className="font-normal">{inr(c.from)} → </span>{inr(c.to)}</span>
                     <span className={cx('cg-sub', c.to >= c.from ? 'text-positive' : 'text-negative')}>{pc(c.to, c.from)}</span></td>
-                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons">{c.reasons.map(r => <Chip key={r} hue="grey" compact>{reasonLabel(r)}</Chip>)}</span>}<span>“{c.why}”</span>
+                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons">{c.reasons.map(r => <Chip key={r} hue="grey" compact>{labelOf(reasons, r)}</Chip>)}</span>}<span>“{c.why}”</span>
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
                   <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c)}</StatusPill>
                     {mayAsk && asking !== c.id && <div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div>}</td>

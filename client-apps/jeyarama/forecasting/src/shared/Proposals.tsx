@@ -5,10 +5,10 @@
 import { useState, type ReactNode } from 'react'
 import { Button, Chip, Notice, RecordLink, StatusPill, inputClasses } from '@featherbase/shop-floor'
 import { count, day, inr, pc, type Line } from './model'
-import { REASONS, changeWords, type ProposalActions, type ProposalItem } from './review'
+import { changeWords, type ProposalActions, type ProposalItem } from './review'
+import { labelOf, useReasons } from './reasons'
 import { LINE_TABLE } from './ReviewTree'
 
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const signed = (a: number, b: number) => <span className={a >= b ? 'text-positive' : 'text-negative'}>{pc(a, b)}</span>
 
 /** One proposal. `actions` null: the viewer only sees it (it waits for the Store Manager at `store`). `may`: which
@@ -24,6 +24,7 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, 
 }) {
   const [ui, setUi] = useState<null | 'edit' | 'back'>(null)
   const [edit, setEdit] = useState(''), [back, setBack] = useState('')
+  const reasons = useReasons()
   const l = line, unit = l.fq ? l.fc / l.fq : 0
   const stop = (f: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); f() }
   let act: ReactNode
@@ -51,7 +52,7 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, 
       <div className="fr-pnums"><span className="fr-dim">Feather Forecast</span> <b>{inr(p.forecast)}</b> <span className="fr-dim">→ proposes</span> <b>{inr(p.proposed)}</b> {signed(p.proposed, p.forecast)}
         {p.change.scope === 'day' || p.change.method === 'percent' ? <span className="fr-dim"> · {changeWords(p.change, inr, day)}</span> : null}</div>
       <div className="fr-live">{unit ? `= ${count(p.proposed / unit)} pcs at ASP ₹${count(unit)} · ` : ''}{pc(p.proposed, l.r31)} on last month · {pc(p.proposed, l.ly)} on last year · {pc(p.proposed, l.aop)} on AOP ({inr(l.aop)})</div>
-      <div className="fr-pwhy">{p.reasons.map(r => <Chip key={r} hue="grey" compact>{reasonLabel(r)}</Chip>)}<span>“{p.note}”</span></div>
+      <div className="fr-pwhy">{p.reasons.map(r => <Chip key={r} hue="grey" compact>{labelOf(reasons, r)}</Chip>)}<span>“{p.note}”</span></div>
       {act}
     </div>
   )
