@@ -635,7 +635,9 @@ describe('the embed_session read', () => {
     const refused = context({ payload: { report: 'not-mine' } })
     expect(await embedSession(refused.ctx)).toEqual({ refused: 'no_access' })
     expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({ event: 'dash_report_refused', report: 'not-mine' })
-    expect([opened.noted, failed.noted, refused.noted]).toEqual([[['dash.report', 'sales']], [['dash.report', 'sales']], [['dash.report', 'not-mine']]])
+    const typed = context({ payload: { report: '<not a key>' } })
+    expect(await embedSession(typed.ctx)).toEqual({ refused: 'no_access' })
+    expect([opened.noted, failed.noted, refused.noted, typed.noted]).toEqual([[['dash.report', 'sales']], [['dash.report', 'sales']], [['dash.report', 'not-mine']], []])
   })
 
   it('records no view when MotherDuck refuses the session, or the report is refused', async () => {

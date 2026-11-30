@@ -272,7 +272,8 @@ function logRefusal(ctx: ScopedContext, report: string | null, reason: string) {
 
 /** #1482: the Request Log row of this read names the report it is about. */
 function noteReport(ctx: ScopedContext, report: string | null) {
-  if (report) ctx.noteRecord?.('dash.report', report)
+  // A key as the page sends one; anything else a reader typed is not named.
+  if (report && REPORT_KEY.test(report)) ctx.noteRecord?.('dash.report', report)
 }
 
 /** The report key the read names, for the refusal log; null when it names none. */
