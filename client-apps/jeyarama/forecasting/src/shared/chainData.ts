@@ -79,6 +79,9 @@ export async function loadRealChain(monthOf: string | null = null): Promise<Chai
     l.storeName = names[l.store] ?? l.store
     l.region = REGION[l.region] ?? l.region
     l.section = sec?.name ?? NOT_PLACED; l.floor = sec?.floor ?? ''; l.floorOrder = sec?.floorOrder ?? 99
+    // what the rule reads (shared/can.ts): the Section's row and whose subcategory it is
+    const sub = org && l.code ? org.subcategories[l.code] : undefined
+    l.sectionId = sec?.id ?? null; l.headId = sub?.categoryHeadId ?? null; l.headRole = sub?.headRole
   }
 
   // the people, from today's Job Assignments and Merchandise Assignments (the org chart), not a reach table
@@ -102,9 +105,9 @@ export async function loadRealChain(monthOf: string | null = null): Promise<Chai
   const headPeople = [...heads].map(([id, at]): ChainPerson => ({ id, name: headNames.get(id)!, role: 'Category Head',
     place: [...new Set([...at.keys()].map(s => lines.find(l => l.store === s)?.region).filter(Boolean))].join(' and '),
     places: [...at].map(([store, codes]) => ({ store, codes: [...codes].sort() })) })).sort((a, b) => size(b) - size(a))
-  // the Team Leaders' changes on these lines, for each manager's Approvals (each page keeps to its own lines)
+  // the changes sent up on these lines (by anyone under a Store Manager, #1467), for each manager's Approvals (each page keeps to its own lines)
   const read = await loadProposals(month, lines).catch((e: Error) => e)
   const { proposals, rows: changes } = read instanceof Error ? { proposals: [], rows: undefined } : read
   return { real: true, lines, sections, people: [...people, ...headPeople], proposals, runIds: month, changes, cutOff: run.origin_date.slice(0, 10), horizon: first,
-    ...(read instanceof Error ? { problem: `Team Leaders' proposals could not be read, so none show and nothing can be decided: ${read.message}` } : {}) }
+    ...(read instanceof Error ? { problem: `The changes sent for approval could not be read, so none show and nothing can be decided: ${read.message}` } : {}) }
 }

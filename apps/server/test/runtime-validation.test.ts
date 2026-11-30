@@ -1,8 +1,9 @@
-import { expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from './pg-test'
 import { discoverPackages } from '../src/runtime-packages'
+import { sql } from '../src/db'
 import { expectRefused } from './fixtures'
 
 test('runtime validators inspect owned rows through caller permissions and abort invalid saves', async ({ admin }) => {
@@ -23,13 +24,10 @@ test('runtime validators inspect owned rows through caller permissions and abort
     await admin.post('/api/install_app', { name: 'other' })
     const first = await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'first', quantity: 37 } })
     expect(first).toMatchObject({ validation_runs: 1 })
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      await expectRefused(admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'duplicate', quantity: 37 } }), 417, 'already represented')
-      // the server log says who was refused, on which Table, and why
-      expect(warned.mock.calls.map(c => String(c[0])).filter(l => l.includes('app_save_refused')).map(l => JSON.parse(l)))
-        .toEqual([{ event: 'app_save_refused', app: 'other', table: 'other.task', person: 'Administrator', message: 'Quantity already represented' }])
-    } finally { warned.mockRestore() }
+    await expectRefused(admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'duplicate', quantity: 37 } }), 417, 'already represented')
+    // #1468: the Request Log says who was refused, on which Table and row, and why.
+    expect(await sql`select person, kind, ref_table, ref_row, message from request_log where outcome = 'refused'`)
+      .toEqual([{ person: 'Administrator', kind: 'save', ref_table: 'other.task', ref_row: 'duplicate', message: 'Quantity already represented' }])
     expect(await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'second', quantity: 19 } })).toMatchObject({ validation_runs: 2 })
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

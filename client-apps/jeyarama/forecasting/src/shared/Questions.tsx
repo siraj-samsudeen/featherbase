@@ -5,7 +5,9 @@ import { Bell, Button, MENU_HEADING_CLASSES, RecordLink, StatusPill, inputClasse
 import type { Line } from './model'
 import { when, type Question } from './review'
 
-export function Questions({ l, questions, initial, onAsk }: { l: Line; questions: Question[]; initial: string; onAsk: (text: string) => void }) {
+/** `onAsk` absent: the viewer may not ask on this line (shared/can.ts), so no button is drawn; their earlier questions still show. */
+export function Questions({ l, questions, initial, onAsk }: { l: Line; questions: Question[]; initial: string; onAsk?: (text: string) => void }) {
+  if (!onAsk && !questions.length) return null
   const [asking, setAsking] = useState(false)
   const [draft, setDraft] = useState('')
   return <>
@@ -17,7 +19,7 @@ export function Questions({ l, questions, initial, onAsk }: { l: Line; questions
           ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>FC</span>{q.answer.by} · answered</div>{q.answer.text}</div>
           : <div className="fr-waiting">Waiting for a Forecast Creator or Reviewer. You can still accept or change the forecast meanwhile.</div>}
       </div>))}</div>
-    {asking
+    {!onAsk ? null : asking
       ? <div className="fr-form" style={{ marginTop: 8 }} onClick={e => e.stopPropagation()}>
           <div><label className={labelClasses()} htmlFor={`fr-q-${l.rowId}`}>Your question about {l.name}</label>
             <textarea id={`fr-q-${l.rowId}`} className={inputClasses('min-h-16 resize-y py-2')} autoFocus value={draft} onChange={e => setDraft(e.target.value)}

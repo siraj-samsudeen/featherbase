@@ -71,3 +71,4 @@ export {
   type PageSampleSource, type PageSource, type PageStateValue, type PageStatus, type PageTableBand, type PageTableColumn, type PageTableSource, type PathRef,
 } from './page-definition'
 export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_GLOBAL, SIDEBAR_ROWS_EVENT, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, sidebarAddressUnder, sidebarSectionsUnder, type SidebarChildItem, type SidebarDeclaration, type SidebarIcon, type SidebarItem, type SidebarRows, type SidebarSection } from './app-sidebar'
+export { STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER, STARTED_BY, REQUEST_TRAIL_PATH, type StartedBy, type TrailClick } from './request-trail'

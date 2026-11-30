@@ -191,23 +191,113 @@ describe('a change on the managers\' pages (#1442)', () => {
 
   describe('who decides, and who only reviews', () => {
     it('is the Store Manager only: a Department Manager of the store does not decide', async () => {
-      // Dev is North's Department Manager on the live org chart (#1430)
+      // Dev is the Department Manager of North's Kids department on the live org chart (#1430, #1467)
       ORG.Employee.push({ row_id: 'E10', name: 'Dev', person: 'u_dev', status: 'Current' })
       ORG['Job Assignment'].push({ employee: 'E10', job: 'Department Manager', site: 'North', section: null, starts_on: '2026-01-01', ends_on: null })
+      ORG.Department = [{ row_id: 'DEP-1', store: 'North', manager: 'E10', starts_on: '2026-01-01', ends_on: null }]
+      ORG['Department Section'] = [{ store: 'North', department: 'DEP-1', section: 'N-Kids', starts_on: '2026-01-01', ends_on: null }]
       try { await expect(call('forecasting.forecast_change', 'u_dev', { change_status: 'approved', decided_by: 'Dev' }, sent)).rejects.toThrow(/Store Manager decides/) }
-      finally { ORG.Employee.pop(); ORG['Job Assignment'].pop() }
+      finally { ORG.Employee.pop(); ORG['Job Assignment'].pop(); delete ORG.Department; delete ORG['Department Section'] }
     })
     it("keeps line answers and day explanations to Team Leaders and Store Managers: a category head or the Chief Executive changes and asks, nothing more", async () => {
       const review = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', answer: 'accepted' }
       const ctxOf = (user: string, table: 'forecasting.forecast_line_review' | 'forecasting.day_explanation', row: Record<string, unknown>) => validators[table]({ user, roles: ['Forecasting Member'], isNew: true, row,
         documents: { members: async () => Object.entries(IDS).map(([row_id, full_name]) => ({ row_id, full_name })), list }, baseTables, reject(message: string): never { throw new Error(message) } })
-      await expect(ctxOf('u_lena', 'forecasting.forecast_line_review', { ...review, reviewer: 'Lena' })).rejects.toThrow(/does not do this/)
-      await expect(ctxOf('u_priya', 'forecasting.forecast_line_review', { ...review, reviewer: 'Priya' })).rejects.toThrow(/does not do this/)
+      await expect(ctxOf('u_lena', 'forecasting.forecast_line_review', { ...review, reviewer: 'Lena' })).rejects.toThrow(/looks at a section's page/)
+      await expect(ctxOf('u_priya', 'forecasting.forecast_line_review', { ...review, reviewer: 'Priya' })).rejects.toThrow(/looks at a section's page/)
       await expect(ctxOf('u_omar', 'forecasting.forecast_line_review', { ...review, reviewer: 'Omar' })).resolves.toBeUndefined()
       const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below',
         causes: 'Weak store execution', tags: 'Weak store execution › Low footfall', explained_by: 'Lena' }
-      await expect(ctxOf('u_lena', 'forecasting.day_explanation', day)).rejects.toThrow(/does not do this/)
+      await expect(ctxOf('u_lena', 'forecasting.day_explanation', day)).rejects.toThrow(/does not explain a day/)
     })
+  })
+
+  // #1467 (the owner's rules, 29-Nov-2026). More made-up people at North: Farid manages the floor Kids is on, Deepa
+  // the department Kids is in, Devi is section staff in Kids; Sunil heads subdivision S, Dina division D.
+  describe('the approval rules of 29-Nov-2026 (#1467)', () => {
+    const more = () => {
+      const kids = ORG.Section.find(x => x.row_id === 'N-Kids')!
+      kids.floor = 'N-1F'
+      const added: [string, Record<string, unknown>[]][] = [
+        ['Employee', [{ row_id: 'E20', name: 'Farid', person: 'u_farid', status: 'Current' }, { row_id: 'E21', name: 'Deepa', person: 'u_deepa', status: 'Current' },
+          { row_id: 'E22', name: 'Devi', person: 'u_devi', status: 'Current' }, { row_id: 'E23', name: 'Sunil', person: 'u_sunil', status: 'Current' }, { row_id: 'E24', name: 'Dina', person: 'u_dina', status: 'Current' }]],
+        ['Job Assignment', [{ employee: 'E20', job: 'Floor Manager', site: 'North', floor: 'N-1F', section: null, starts_on: '2026-01-01', ends_on: null },
+          { employee: 'E21', job: 'Department Manager', site: 'North', section: null, starts_on: '2026-01-01', ends_on: null },
+          { employee: 'E22', job: 'Staff', site: 'North', section: 'N-Kids', starts_on: '2026-01-01', ends_on: null }]],
+        ['Department', [{ row_id: 'DEP-K', store: 'North', manager: 'E21', starts_on: '2026-01-01', ends_on: null }]],
+        ['Department Section', [{ store: 'North', department: 'DEP-K', section: 'N-Kids', starts_on: '2026-01-01', ends_on: null }]],
+        ['Merchandise Assignment', [{ employee: 'E23', responsibility: 'Subdivision head', operating_region: 'R', subdivision: 'SD', starts_on: '2026-01-01', ends_on: null },
+          { employee: 'E24', responsibility: 'Division head', operating_region: 'R', division: 'DV', starts_on: '2026-01-01', ends_on: null }]],
+      ]
+      const subs = ORG.Subcategory.map(x => ({ ...x }))
+      // Kids Shirt (C3) is placed in Tops, a section with no Team Leader, and sits under subdivision SD of division DV; Kids Jean (C1) under DV only
+      ORG.Subcategory = [{ row_id: 'C1', category: 'K', subdivision: 'SD-other', division: 'DV' }, { row_id: 'C3', category: 'K2', subdivision: 'SD', division: 'DV' }]
+      ORG.Section.push({ row_id: 'N-Tops', name: 'Tops', site: 'North', floor: 'N-2F', status: 'Active' })
+      ORG['Section Subcategory'].push({ store: 'North', subcategory: 'C3', section: 'N-Tops', starts_on: '2026-01-01', ends_on: null })
+      for (const [t, rows] of added) ORG[t] = [...(ORG[t] ?? []), ...rows]
+      return () => { for (const [t, rows] of added) ORG[t] = ORG[t].filter(r => !rows.includes(r)); ORG.Subcategory = subs; kids.floor = null; ORG.Section.pop(); ORG['Section Subcategory'].pop() }
+    }
+    const withMore = async (work: () => Promise<void>) => { const undo = more(); try { await work() } finally { undo() } }
+    const change = (user: string, by: string, more: Record<string, unknown> = {}) => call('forecasting.forecast_change', user, { ...ask, proposed_by: by, ...more })
+
+    it("sends a change up from anyone under the Store Manager, in their own area: a Floor Manager, a Department Manager, section staff", () => withMore(async () => {
+      await expect(change('u_farid', 'Farid')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Floor Manager' })
+      await expect(change('u_deepa', 'Deepa')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Department Manager' })
+      await expect(change('u_devi', 'Devi')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Staff' })
+      // Kids Shirt is in Tops, on another floor and in no department of theirs
+      for (const [user, by] of [['u_farid', 'Farid'], ['u_deepa', 'Deepa'], ['u_devi', 'Devi']]) await expect(change(user, by, { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
+    }))
+    it("lets the store's Store Manager decide a Floor Manager's change, and nobody else", () => withMore(async () => {
+      const fromFloor = { ...sent, proposed_by: 'Farid', proposed_by_role: 'Floor Manager' }
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar' }, fromFloor)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'Omar' })
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decided_by: 'Omar', decision_note: 'Stock is here' }, fromFloor)).resolves.toMatchObject({ change_status: 'rejected' })
+      for (const [user, by] of [['u_deepa', 'Deepa'], ['u_tara', 'Tara'], ['u_priya', 'Priya'], ['u_lena', 'Lena']])
+        await expect(call('forecasting.forecast_change', user, { change_status: 'approved', decided_by: by }, fromFloor)).rejects.toThrow(/Store Manager decides/)
+      // Dina's division holds the line, but it is Priya's subcategory: not hers at all
+      await expect(call('forecasting.forecast_change', 'u_dina', { change_status: 'approved', decided_by: 'Dina' }, fromFloor)).rejects.toThrow(/outside it/)
+      // once approved it is the Store Manager's to undo, never the Floor Manager's to withdraw
+      await expect(call('forecasting.forecast_change', 'u_farid', { change_status: 'withdrawn' }, { ...fromFloor, change_status: 'approved', decided_by: 'Omar' })).rejects.toThrow(/person who approved it/)
+    }))
+    it('makes a subdivision head\'s and a division head\'s change final, each on the subcategories that are theirs: the most specific row wins', () => withMore(async () => {
+      // Kids Jean (C1) is Priya's by her subcategory row, though it is in Dina's division
+      await expect(change('u_priya', 'Priya')).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Category Head' })
+      await expect(change('u_dina', 'Dina')).rejects.toThrow(/outside it/)
+      // Kids Shirt (C3) is in Sunil's subdivision, which is more specific than Dina's division
+      await expect(change('u_sunil', 'Sunil', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Subdivision Head' })
+      await expect(change('u_dina', 'Dina', { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
+      ORG['Merchandise Assignment'] = ORG['Merchandise Assignment'].filter(m => m.employee !== 'E23')
+      await expect(change('u_dina', 'Dina', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Division Head' })
+    }))
+    it("takes a section's answers and its days from its own people; a head answers on no section's page", () => withMore(async () => {
+      const ctxOf = (user: string, table: 'forecasting.forecast_line_review' | 'forecasting.day_explanation', row: Record<string, unknown>) => { const r = { ...row }; return validators[table]({ user, roles: ['Forecasting Member'], isNew: true, row: r,
+        documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) } }).then(() => r) }
+      const review = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', answer: 'accepted' }
+      await expect(ctxOf('u_farid', 'forecasting.forecast_line_review', { ...review, reviewer: 'Farid' })).resolves.toMatchObject({ reviewer_role: 'Floor Manager' })
+      await expect(ctxOf('u_devi', 'forecasting.forecast_line_review', { ...review, reviewer: 'Devi' })).resolves.toMatchObject({ reviewer_role: 'Staff' })
+      await expect(ctxOf('u_priya', 'forecasting.forecast_line_review', { ...review, reviewer: 'Priya' })).rejects.toThrow(/looks at a section's page/)
+      const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below', causes: 'Weak store execution', tags: 'Weak store execution › Low footfall' }
+      await expect(ctxOf('u_deepa', 'forecasting.day_explanation', { ...day, explained_by: 'Deepa' })).resolves.toMatchObject({ explained_by_role: 'Department Manager' })
+      await expect(ctxOf('u_farid', 'forecasting.day_explanation', { ...day, section_name: 'Tops', explained_by: 'Farid' })).rejects.toThrow(/outside it/)
+      await expect(ctxOf('u_priya', 'forecasting.day_explanation', { ...day, subcategory_name: 'Kids Jean', explained_by: 'Priya' })).rejects.toThrow(/does not explain a day/)
+    }))
+    it('puts a question about a change to the person who made it, who answers it as themselves', () => withMore(async () => {
+      const q = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', question_text: 'Why 20% down?', asked_by: 'Priya', about: 'change', forecast_change: 'CH-9', asked_of: 'Omar' }
+      await expect(call('forecasting.forecast_question', 'u_priya', q)).resolves.toMatchObject({ question_status: 'open', about: 'change', forecast_change: 'CH-9', asked_of: 'Omar' })
+      await expect(call('forecasting.forecast_question', 'u_priya', { ...q, forecast_change: null })).rejects.toThrow(/names the change/)
+      // a question on a line names no change
+      await expect(call('forecasting.forecast_question', 'u_priya', { ...q, about: 'line' })).resolves.toMatchObject({ forecast_change: null, asked_of: null })
+      const asked = { ...q, row_id: 'Q-1', division_name: 'D', subdivision_name: 'S', subcategory_code: 'C1', question_status: 'open', answered_by: null, answered_by_role: null, answered_at: null, answer_seen_at: null }
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Omar' }, asked)).resolves.toMatchObject({ question_status: 'answered', answered_by: 'Omar', answered_at: expect.any(String) })
+      // nobody answers for them, and they change nothing else
+      await expect(call('forecasting.forecast_question', 'u_tara', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Omar', question_text: 'Other words' }, asked)).rejects.toThrow(/nothing more/)
+      await expect(call('forecasting.forecast_question', 'u_sam', { question_status: 'answered', answered_by: 'Sam' }, asked)).rejects.toThrow(/cannot act as Omar/)
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Tara' }, asked)).rejects.toThrow(/nothing more/)
+      // the asker cannot answer their own question, and still marks the answer seen once it is there
+      await expect(call('forecasting.forecast_question', 'u_priya', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
+      const answered = { ...asked, question_status: 'answered', answered_by: 'Omar', answered_at: '2026-11-29T10:00:00.000Z' }
+      await expect(call('forecasting.forecast_question', 'u_priya', { answer_seen_at: '2026-11-29T11:00:00.000Z' }, answered)).resolves.toMatchObject({ answer_seen_at: '2026-11-29T11:00:00.000Z', answered_by: 'Omar' })
+    }))
   })
 
   describe('an administrator viewing a manager\'s page', () => {

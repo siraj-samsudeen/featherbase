@@ -157,6 +157,11 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   notification_log: { for_user: id, subject: text, ref_table: code, ref_name: on('ref_table') },
   password_invite: { id: code, person: id, token_hash: code, invited_by: id, email: code },
   password_reset: { token: code, user: id },
+  // #1468: who made each server call. The names are as they were then; the message is what the caller was told.
+  request_log: {
+    person: id, person_name: text, viewing_as: id, viewing_as_name: text, key_label: text, kind: code, outcome: code, ref_table: code,
+    ref_row: on('ref_table'), operation: code, message: text, error_type: code, method: code, path: code, started_from: code, started_by: code, started_label: text, page: code,
+  },
   permission: { '*': code },
   pre_auth_bucket: { '*': code },
   print_format: { ref_table: code, template: text, letter_head: code },

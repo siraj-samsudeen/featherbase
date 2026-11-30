@@ -55,6 +55,28 @@ export function useWhoAmI() {
   })
 }
 
+/** #1473: a record the person may read, by its own title. */
+export interface AccountRecord { table: string; id: string; name: string }
+
+/** #1473: who the person is here, as the app that describes people says it (`GET /api/whoami/account`). */
+export interface AccountFacts {
+  /** Their top job today: the business role's title (else the job's words) and its store. Null when no app says one. */
+  job: { role: string; role_record?: AccountRecord; site?: AccountRecord } | null
+  /** The roles every signed-in person holds: they say nothing about who someone is. */
+  everyone_roles: string[]
+}
+
+/** Its own request, so the shell never waits on the app that describes people. */
+export function useAccountFacts() {
+  return useQuery({
+    queryKey: ['whoami', 'account'],
+    queryFn: () => api.get<AccountFacts>('/api/whoami/account'),
+    staleTime: 5 * 60_000,
+    retry: false,
+    enabled: Boolean(getSessionUser()),
+  })
+}
+
 export function useIsPreview(): boolean {
   return useWhoAmI().data?.preview ?? false
 }

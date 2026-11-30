@@ -12,7 +12,7 @@ import { assertRowsWritable } from './system-written'
 import { assertNotView, storedTable } from './views'
 import { AppError, errorResponse } from './errors'
 import { addressRoutes, servesAppRoot } from './unavailable-address'
-import { unavailableHref } from 'shared'
+import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER, STARTED_LABEL_HEADER, unavailableHref } from 'shared'
 import { runInSession } from './session-context'
 import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { actingAs, runViewingAs } from './view-as-context'
@@ -44,6 +44,7 @@ import { isThumbnable, makeThumbnailDataUrl } from './thumbnails'
 import { streamSearch } from './search'
 import { tableRowCounts } from './table-counts'
 import { commandDestinations } from './command-destinations'
+import { accountFacts } from './account-line'
 import {
   getCollectionAction,
   getRowAction,
@@ -111,6 +112,8 @@ import checklists from './sample-apps/checklists'
 import { loadScriptReports, runScriptReport, scriptReportMeta } from './script-report'
 import { readGlossary, takeAppWording } from './glossary'
 import { who, type Env } from './route-context'
+import { recordPageClicks, requestLog } from './request-log'
+import { noteCaller, noteTarget } from './request-context'
 import { OAUTH_STATE_COOKIE, OAUTH_VERIFIER_COOKIE, authCredential, clearLoginChallengeCookies, externalOrigin, oauthRedirectUri, setLoginChallengeCookies, setSidCookie } from './session-cookies'
 import { mimeEssence, serveFile } from './file-serving'
 import { peopleRoutes } from './people-routes'
@@ -152,6 +155,8 @@ app.notFound((c) =>
 // #642 (E4): the frame policy is decided per response. A page frames its own
 // origin, plus the outside sites the app whose page it is declared; there is
 // no instance-wide outside origin.
+// #1468: ahead of everything, so the Request Log sees each call's final answer, refusals and failures included.
+app.use('*', requestLog)
 // #1454: a person's places are asked of the scope provider once per request, however many reads it makes.
 app.use('*', (_c, next) => withPlacesMemo(next))
 app.use('*', async (c, next) => {
@@ -164,7 +169,7 @@ app.use(
   cors({
     origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization'],
+    allowHeaders: ['Content-Type', 'Authorization', STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER],
     maxAge: 600,
   }),
 )
@@ -778,6 +783,8 @@ app.route('/', agentAuthPublicRoutes)
 
 app.use('/api/*', async (c, next) => {
   const user = await resolveToken(authCredential(c))
+  // #1468: the Request Log names whoever is really signed in, the tester while viewing as someone.
+  noteCaller(user)
   // #1222: a session viewing as someone reads as that person. Anything else
   // (its own View as controls, any change) runs as the tester themself, never
   // as the person viewed; the pages offer no change while viewing.
@@ -1020,6 +1027,11 @@ app.get('/api/whoami', async (c) => {
   })
 })
 
+// #1473: the line under the person's name at the sidebar's foot: their top job and store, as the app that
+// describes people says it, and the roles everyone holds, which that line leaves out. Its own request, so
+// the shell never waits on the app. A read: while viewing as someone, it is theirs, as whoami is.
+app.get('/api/whoami/account', async (c) => c.json(await accountFacts(c.get('user').row_id)))
+
 // #489: the shared top bar's "Open Admin". A POST, because it mints a
 // one-time hand-off ticket: on an app's address the answer is #488's hand-off
 // URL to the Admin address, never a URL guessed from the browser's host. The
@@ -1063,6 +1075,10 @@ app.post('/api/events', async (c) => {
   publishUserEvent(who(c), 'feed_mine')
   return c.json({ inserted: timestamps.length, timestamps })
 })
+
+// #1468: the clicks the page reports (a button, a link, a tab), for the Request Log. Named by the session.
+app.post(REQUEST_TRAIL_PATH, async (c) =>
+  c.json({ recorded: await recordPageClicks(c.get('user'), await c.req.json().catch(() => null)) }))
 
 app.get('/api/events/summary', async (c) => {
   return c.json({ entries: await eventSummary(who(c)) })
@@ -1451,6 +1467,7 @@ app.post('/api/save_row', async (c) => {
   const body = (await c.req.json()) as { table?: string; row?: Record<string, unknown> }
   if (!body.table || typeof body.row !== 'object' || body.row === null)
     throw new AppError('ValidationError', 'Expected { table, row }')
+  noteTarget(body.table, body.row[ROW_KEY])
   const hadRowId = Boolean(body.row[ROW_KEY])
   const saved = await saveDoc(body.table, body.row, who(c))
   publishDocEvent(body.table, String(saved.row_id), hadRowId ? 'updated' : 'created')
@@ -2073,6 +2090,7 @@ app.get('/api/table/:table', async (c) => {
   const raw = c.req.param('table')
   const { base, suffix } = splitSuffix(raw, isKnownCollectionSuffix)
   const table = await resolveTableName(base)
+  noteTarget(table, undefined, suffix)
   const user = c.get('user')
 
   if (suffix === 'actions') return c.json(listActions())
@@ -2125,6 +2143,7 @@ app.post('/api/table/:table', async (c) => {
   const raw = c.req.param('table')
   const { base, suffix } = splitSuffix(raw, isKnownCollectionSuffix)
   const table = await resolveTableName(base)
+  noteTarget(table, undefined, suffix)
   const user = c.get('user')
 
   if (suffix) {
@@ -2148,6 +2167,7 @@ app.get('/api/table/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const raw = c.req.param('name')
   const { base: name, suffix } = splitSuffix(raw, isKnownRowSuffix)
+  noteTarget(table, name, suffix)
   const user = c.get('user')
 
   if (suffix) {
@@ -2165,6 +2185,7 @@ app.post('/api/table/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const raw = c.req.param('name')
   const { base: name, suffix } = splitSuffix(raw, isKnownRowSuffix)
+  noteTarget(table, name, suffix)
   const user = c.get('user')
   if (!suffix) throw new AppError('NotFoundError', 'Expected a row action, e.g. :submit')
 
@@ -2183,6 +2204,7 @@ app.post('/api/table/:table/:name', async (c) => {
 app.patch('/api/table/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const name = c.req.param('name')
+  noteTarget(table, name)
   const user = c.get('user')
   const doc = (await c.req.json()) as Record<string, unknown>
   doc.row_id = name
@@ -2194,6 +2216,7 @@ app.patch('/api/table/:table/:name', async (c) => {
 app.delete('/api/table/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const name = c.req.param('name')
+  noteTarget(table, name)
   const user = c.get('user')
   // Optional optimistic echo (?updated_at=...): on source-bound rows the
   // delete conflicts when the store changed after the client loaded —
