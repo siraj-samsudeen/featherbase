@@ -184,6 +184,15 @@ export const REPORT_TIMEOUT_MS = 15_000
 export const DIVE_READY_TIMEOUT_MS = 15_000
 
 /**
+ * #1483: what the page tells the server about a Dive that never said it was ready: the first
+ * timeout (it then retries once by itself), and what the retry came to.
+ */
+export const DIVE_EVENTS = { timedOut: 'dive_timed_out', retryOpened: 'dive_retry_opened', retryFailed: 'dive_retry_failed' } as const
+
+/** The views a deadline leaves the reader with no report and no reason: worth one more try. */
+const UNOPENED: readonly View['kind'][] = ['opening', 'failed', 'offline']
+
+/**
  * The page's one way to choose a store (Codex round 9): the store on show, repeated by the bar
  * or by Back/Forward, changes nothing (no reset, no new attempt), so a reset can never leave
  * the page waiting with nothing in flight. Any other store drops the previous store's answers at
@@ -276,20 +285,63 @@ function answered<T>(promise: Promise<T>): Promise<Answer<T>> {
 /**
  * Opens the report for a store: the `report` read and the Dive's session are asked for
  * together, and one deadline (DIVE_READY_TIMEOUT_MS) covers the session request and the
- * frame loading. Past it, the page says the report couldn't open, and a session that answers late is
- * ignored; a frame already given keeps loading out of sight, and takes over if the Dive says it
- * is ready (#1143). Opening another store ignores everything the previous one still has in flight.
+ * frame loading. Past the first deadline the page tries once more by itself, with a fresh session
+ * and frame, still "opening" (#1483: a Dive can stall in its own client, and a fresh one usually
+ * opens). Past the retry's deadline, the page says the report couldn't open, and a session that
+ * answers late is ignored; a frame already given keeps loading out of sight, and takes over if the
+ * Dive says it is ready (#1143). Each timeout, and what the retry came to, is told to the server
+ * (DIVE_EVENTS). Opening another store ignores everything the previous one still has in flight.
  */
 export function reportLoader<R = unknown>(read: (name: string, payload: Record<string, unknown>) => Promise<unknown>,
-  publish: (state: LoadState<R>) => void, timeoutMs = DIVE_READY_TIMEOUT_MS, reportTimeoutMs = REPORT_TIMEOUT_MS) {
+  publish: (state: LoadState<R>) => void, timeoutMs = DIVE_READY_TIMEOUT_MS, reportTimeoutMs = REPORT_TIMEOUT_MS,
+  /** #1483: how many times the page retries by itself past a deadline: once, or (a test of one deadline) never. */
+  retries: 0 | 1 = 1) {
   const guard = generations()
   let token = 0
   let state: LoadState<R> = { embed: undefined, report: undefined, frameFailed: false, timedOut: false, diveReady: false }
   let deadline: ReturnType<typeof setTimeout> | undefined
+  /** #1483: the attempt on show, 1 or the automatic retry (2), and whether its outcome was told. */
+  let tries = 1
+  let told = false
   const update = (opened: number, patch: Partial<LoadState<R>>) => {
     if (!guard.alive(opened)) return
     state = { ...state, ...patch }
     publish(state)
+  }
+  /** Tells the server one event of this attempt; the page never waits on it or fails for it. */
+  const tell = (event: string, payload: Record<string, unknown>) => { void answered(Promise.resolve().then(() => read(event, payload))) }
+  /** The Dive is up: on the automatic retry, the server hears the retry opened it. */
+  const ready = (attempt: number) => {
+    guard.cancel(deadline)
+    if (tries === 2 && !told) { told = true; tell(DIVE_EVENTS.retryOpened, payloadOf(state)) }
+    update(attempt, { diveReady: true })
+  }
+  const payloadOf = ({ store, month }: { store?: string; month?: string }) => ({ ...(store ? { store } : {}), ...(month ? { month } : {}) })
+  const start = (store: string | undefined, month: string | undefined, attempt: 1 | 2) => {
+    const opened = token = guard.bump()
+    tries = attempt
+    told = false
+    state = { store, month, embed: undefined, report: undefined, frameFailed: false, timedOut: false, diveReady: false }
+    publish(state)
+    const payload = payloadOf({ store, month })
+    deadline = guard.after(opened, timeoutMs, () => {
+      // #1483: a deadline that leaves the reader without the report is told; the first retries.
+      const unopened = UNOPENED.includes(pageView({ ...state, report: state.report as Answer<ReportState> | undefined, timedOut: true }).kind)
+      if (unopened && attempt === 1 && retries) { tell(DIVE_EVENTS.timedOut, payload); start(store, month, 2); return }
+      if (unopened && attempt === 2) { told = true; tell(DIVE_EVENTS.retryFailed, payload) }
+      update(opened, { timedOut: true })
+    })
+    // The `report` read gets its own deadline: past it, it counts as failed (the page then shows
+    // the Dive if it works, or "couldn't load" with Try again), and a late answer is ignored.
+    const reportDeadline = guard.after(opened, reportTimeoutMs, () => { if (!state.report) update(opened, { report: { ok: false } }) })
+    guard.settle(opened, answered(read('report', payload) as Promise<R>), report => {
+      if (state.report) return
+      guard.cancel(reportDeadline)
+      update(opened, { report })
+    })
+    guard.settle(opened, answered(read('embed_session', payload) as Promise<Embed>), embed => {
+      if (!state.frameFailed && !state.timedOut) update(opened, { embed })
+    })
   }
   return {
     /**
@@ -302,24 +354,7 @@ export function reportLoader<R = unknown>(read: (name: string, payload: Record<s
       publish(state)
     },
     /** Opens `store` for the month chosen (#750; none: the server's default, this month). */
-    open(store?: string, month?: string) {
-      const opened = token = guard.bump()
-      state = { store, month, embed: undefined, report: undefined, frameFailed: false, timedOut: false, diveReady: false }
-      publish(state)
-      const payload = { ...(store ? { store } : {}), ...(month ? { month } : {}) }
-      deadline = guard.after(opened, timeoutMs, () => update(opened, { timedOut: true }))
-      // The `report` read gets its own deadline: past it, it counts as failed (the page then shows
-      // the Dive if it works, or "couldn't load" with Try again), and a late answer is ignored.
-      const reportDeadline = guard.after(opened, reportTimeoutMs, () => { if (!state.report) update(opened, { report: { ok: false } }) })
-      guard.settle(opened, answered(read('report', payload) as Promise<R>), report => {
-        if (state.report) return
-        guard.cancel(reportDeadline)
-        update(opened, { report })
-      })
-      guard.settle(opened, answered(read('embed_session', payload) as Promise<Embed>), embed => {
-        if (!state.frameFailed && !state.timedOut) update(opened, { embed })
-      })
-    },
+    open(store?: string, month?: string) { start(store, month, 1) },
     /** The attempt now on show, for a frame to name when it reports back. */
     current: () => token,
     /** Is the attempt on show still running (a deadline yet to fire)? */
@@ -335,16 +370,14 @@ export function reportLoader<R = unknown>(read: (name: string, payload: Record<s
       // Only a frame the session answered can load; anything else must not stop the deadline.
       if (!(state.embed?.ok && (state.embed.value as Embed).frame)) return
       if ((state.embed.value as Embed).ready_signal) return
-      guard.cancel(deadline)
-      update(attempt, { diveReady: true })
+      ready(attempt)
     },
     /** A window message: the Dive's ready signal only from the Dive's origin and its own frame. */
     message(event: { origin: string; source: unknown; data: unknown }, frameWindow: unknown, attempt = token) {
       if (!guard.alive(attempt)) return
       if (event.origin !== DIVE_ORIGIN || !frameWindow || event.source !== frameWindow) return
       if (!READY_MESSAGES.includes((event.data as { type?: unknown } | null)?.type) || state.frameFailed) return
-      guard.cancel(deadline)
-      update(attempt, { diveReady: true })
+      ready(attempt)
     },
     /** The Dive's frame errored. */
     frameFailed(attempt = token) {

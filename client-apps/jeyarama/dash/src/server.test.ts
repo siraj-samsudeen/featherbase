@@ -61,8 +61,9 @@ function context({ places = [place('9901 / Section: Sarees', '9901', ['010101001
   reports = [SALES], core = STORES, coreThrows = false, secrets = TOKENS }: Options = {}) {
   const views: unknown[] = []
   const asked: unknown[] = []
+  const noted: [string, string][] = []
   return {
-    views, asked,
+    views, asked, noted,
     ctx: {
       user: 'psn_103', payload, settings, secrets,
       authorization: { places },
@@ -83,8 +84,10 @@ function context({ places = [place('9901 / Section: Sarees', '9901', ['010101001
           return { dataset: name, served: 'live', at: AT, rows: [] }
         },
       },
-      /** Each call's arguments: the Access Log view takes none (#1366). */
+      /** Each call's arguments: the Access Log view names the report opened (#1366, #1482). */
       async recordView(...args: unknown[]) { views.push(args) },
+      /** #1482: the Table and row each read names for the Request Log. */
+      noteRecord(table: string, row: string) { noted.push([table, row]) },
     },
   }
 }
@@ -171,7 +174,7 @@ describe('a report taking no filter', () => {
     const prepared = await reads.embed_open.prepare(ctx)
     expect(await reads.embed_open({ ...ctx, prepared })).toMatchObject({ frame: expect.any(String) })
     expect(posted).toEqual([{ url: expect.stringContaining('/dives/dive-open/'), body: { username: 'svc-made-up', initial_state: {} } }])
-    expect(views).toEqual([[]])
+    expect(views).toEqual([[{ record: 'open' }]])
   })
 
   it('no store-filtered report opens through these reads, even for someone with reach', async () => {
@@ -613,7 +616,26 @@ describe('the embed_session read', () => {
       await embedSession(ctx)
       return views
     }))
-    expect(opened).toEqual([[[]], [[]]])
+    expect(opened).toEqual([[[{ record: 'sales' }]], [[{ record: 'vendors' }]]])
+  })
+
+  // #1482: which report was opened, or failed to, is in the Request Log row of the read and in its log event.
+  it('names the report in the Request Log and the log event, opened, failed or refused', async () => {
+    upstream(ok)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const opened = context({ payload: { store: '9901' } })
+    await embedSession(opened.ctx)
+    expect(JSON.parse(String(info.mock.calls[0][0]))).toMatchObject({ event: 'dash_embed_session_opened', report: 'sales' })
+    upstream(() => Promise.resolve(new Response('no', { status: 500 })))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failed = context({ payload: { store: '9901' } })
+    await embedSession(failed.ctx)
+    expect(JSON.parse(String(error.mock.calls[0][0]))).toMatchObject({ event: 'dash_embed_session_failed', report: 'sales' })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const refused = context({ payload: { report: 'not-mine' } })
+    expect(await embedSession(refused.ctx)).toEqual({ refused: 'no_access' })
+    expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({ event: 'dash_report_refused', report: 'not-mine' })
+    expect([opened.noted, failed.noted, refused.noted]).toEqual([[['dash.report', 'sales']], [['dash.report', 'sales']], [['dash.report', 'not-mine']]])
   })
 
   it('records no view when MotherDuck refuses the session, or the report is refused', async () => {
@@ -945,7 +967,7 @@ describe('the embed_session read', () => {
       const calls = upstream(ok)
       const logged = vi.spyOn(console, 'info').mockImplementation(() => {})
       await embedSession(context({ reports: [VENDORS], payload: { report: 'vendors' }, places: head, core: { ...STORES, Subcategory: SUBCATEGORIES } }).ctx)
-      expect(JSON.parse(String(logged.mock.calls[0][0]))).toEqual({ event: 'dash_embed_session_opened', person: 'psn_103',
+      expect(JSON.parse(String(logged.mock.calls[0][0]))).toEqual({ event: 'dash_embed_session_opened', person: 'psn_103', report: 'vendors',
         bytes: new TextEncoder().encode(String(calls[0].init.body)).length })
     })
 
@@ -1078,5 +1100,40 @@ describe('the report read at its edges', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(await embedSession(context({ payload: { store: '9901' } }).ctx)).toEqual({ unreachable: true })
     expect(JSON.stringify(logged.mock.calls)).toContain('embed API unreachable: error')
+  })
+})
+
+// #1483: the page's word that a Dive never said it was ready, and what the retry came to.
+describe('a Dive that never said it was ready', () => {
+  const events = async (read: 'dive_timed_out' | 'dive_retry_opened' | 'dive_retry_failed', payload: Record<string, unknown>) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { ctx, noted } = context({ payload })
+    expect(await reads[read](ctx)).toEqual({ recorded: true })
+    const logged = [...warn.mock.calls, ...info.mock.calls].map(call => JSON.parse(String(call[0])))
+    warn.mockRestore(); info.mockRestore()
+    return { logged, noted }
+  }
+
+  it('logs the first timeout, attempt 1, and names the report in the Request Log', async () => {
+    expect(await events('dive_timed_out', { report: 'sales', store: '9901' })).toEqual({
+      logged: [{ event: 'dash_dive_timed_out', person: 'psn_103', report: 'sales', attempt: 1, auto_retry: false }],
+      noted: [['dash.report', 'sales']] })
+  })
+
+  it("logs the retry's timeout, attempt 2, and that it failed twice", async () => {
+    expect((await events('dive_retry_failed', { report: 'sales' })).logged).toEqual([
+      { event: 'dash_dive_timed_out', person: 'psn_103', report: 'sales', attempt: 2, auto_retry: true },
+      { event: 'dash_dive_retry_outcome', person: 'psn_103', report: 'sales', outcome: 'failed_twice' }])
+  })
+
+  it('logs that the retry opened', async () => {
+    expect((await events('dive_retry_opened', { report: 'sales' })).logged).toEqual([
+      { event: 'dash_dive_retry_outcome', person: 'psn_103', report: 'sales', outcome: 'opened_on_retry' }])
+  })
+
+  it('logs no report for a key that is not one, and names none', async () => {
+    expect(await events('dive_timed_out', { report: 'a b<c>' })).toEqual({
+      logged: [{ event: 'dash_dive_timed_out', person: 'psn_103', report: null, attempt: 1, auto_retry: false }], noted: [] })
   })
 })
