@@ -15,7 +15,9 @@
    window's height on top of the bar: a short page never scrolls by the bar's height. */
 #root { height: auto; }
 * { box-sizing: border-box; }
-html, body { max-width: 100%; overflow-x: hidden; }
+/* Clip sideways overflow, never hide it: hidden makes the window-tall body its own scroll box, and an
+   absolute sr-only label below it then stretches the window into a blank area (src/one-scroll-box.test.ts). */
+html, body { max-width: 100%; overflow-x: clip; }
 body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font: var(--text-control)/1.45 var(--font-sans); }
 @layer base { a { color: var(--color-action); } }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
