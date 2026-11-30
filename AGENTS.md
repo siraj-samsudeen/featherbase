@@ -125,6 +125,13 @@ turned back on if not.
 
 ### How a piece of work goes
 
+When the owner asks for a change, first ask whether to build an **explainer
+brief** (the `explainer-brief` skill). It is the front door to the issue and
+its OpenSpec change, not a second plan: it turns the owner's problem into the
+problem, the final output and the done-when checks, writes them into the issue
+and the change, and shows them as one page. The same page becomes the
+hand-off at the end.
+
 1. **Orient.** Read the issue and its OpenSpec change, `git log --oneline -20`
    and the relevant specs. Don't re-derive what an ADR already decided.
 2. **Boot.** Run `./init.sh`. If the app is broken, fixing it is the task.
