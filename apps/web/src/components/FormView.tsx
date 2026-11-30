@@ -1,5 +1,5 @@
 import { AccessLogSession, useActingMarks } from './ActAs'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ModuleCrumb } from './ModuleCrumb'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link as RouterLink, useBlocker, useNavigate } from '@tanstack/react-router'
@@ -89,6 +89,18 @@ function parseTypedJson(columns: ColumnDef[], values: Row, typed: ReadonlySet<st
 const VIEW_TAB = { form: 'Form', links: 'Links', map: 'Map', activity: 'Activity' } as const
 const TAB_VIEW: Record<string, keyof typeof VIEW_TAB | undefined> = { Form: 'form', Links: 'links', Map: 'map', Activity: 'activity' }
 const tabOf = (view: string | undefined) => VIEW_TAB[(view && view in VIEW_TAB ? view : 'form') as keyof typeof VIEW_TAB]
+
+// A password filler (a browser extension) pastes the site's saved login into
+// a box that looks like a sign-in field, such as Person's Username, as the
+// form loads. That is a script typing into a field nobody is in, not the
+// person's edit, so the form turns it away: the field shows its stored value
+// again and the form stays clean. Typing, a real paste and the browser's own
+// autofill are trusted events, and a script typing for the person (a text
+// expander) types into the field they are in.
+function isScriptFill(e: FormEvent<HTMLDivElement>) {
+  const input = e.nativeEvent as InputEvent
+  return !input.isTrusted && Boolean(input.inputType) && e.target !== document.activeElement
+}
 
 // UI-004/UI-005: ONE form component renders and saves every Table from
 // its metadata. Layout columns group into sections/columns (UI-008 refines).
@@ -210,6 +222,8 @@ export function FormView({
   // live values so a script handler always sees current column values.
   const clientScripts = useClientScripts(table)
   const valuesRef = useRef<Row>({})
+  // Bumped to redraw the fields after a script's fill was turned away (isScriptFill).
+  const [, redraw] = useState(0)
   valuesRef.current = values
   // The row onload last ran for: once per row opened, so the refetch after a
   // save (or a refresh) doesn't run it again and re-dirty the form (#538).
@@ -552,7 +566,8 @@ export function FormView({
     <div className="@container min-w-0 max-w-[50rem] flex-1">
       {/* #1012: one column narrows the fields only, so the toolbar above stays put.
           The wrapper is wider than the fields because the toolbar needs 50rem on one line in a wide font. */}
-      <div className={arrangement.columns === 1 && !isNew ? 'max-w-2xl' : 'max-w-3xl'} data-testid="form-fields">
+      <div className={arrangement.columns === 1 && !isNew ? 'max-w-2xl' : 'max-w-3xl'} data-testid="form-fields"
+        onInputCapture={(e) => { if (isScriptFill(e)) { e.stopPropagation(); redraw((n) => n + 1) } }}>
       {!isNew && !arrangement.ready ? (
         <p className="text-sm text-ink-subtle">Loading…</p>
       ) : !isNew && arrangement.mode !== 'source' ? (() => {
