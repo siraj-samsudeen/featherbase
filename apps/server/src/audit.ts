@@ -31,7 +31,7 @@ export async function logActivity(
   const as = viewingAs()
   if (as && user === as.person) {
     user = as.tester
-    operation = `${operation} (viewing as ${as.person})`.slice(0, 140)
+    operation = `${operation} (${as.acting ? 'acting' : 'viewing'} as ${as.person})`.slice(0, 140)
   }
   if (!(await tableExists('activity_log'))) return
   const now = new Date()
@@ -60,7 +60,7 @@ export async function logAccess(
   const as = viewingAs()
   if (as && user === as.person) {
     user = as.tester
-    ref = { ...ref, scope: `viewing as ${as.person}${ref.scope ? `; ${ref.scope}` : ''}`.slice(0, 140) }
+    ref = { ...ref, scope: `${as.acting ? 'acting' : 'viewing'} as ${as.person}${ref.scope ? `; ${ref.scope}` : ''}`.slice(0, 140) }
   }
   if (!(await tableExists('access_log', db))) {
     if (ref.required) throw new Error('Required access audit is unavailable')

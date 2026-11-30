@@ -137,7 +137,7 @@ export async function planPurge(db: Db, table: string, ids: string[], links: Lin
   const tableNames = (await db`select name from table_def`).map((t) => String(t.name))
   const activityHolders: { table: string; key: string; relation: string; tableColumn: string; nameColumn: string }[] = []
   for (const h of ROW_ID_HOLDERS) {
-    if (h.relation === 'access_log' || h.relation === 'data_scope') continue
+    if (h.relation === 'access_log' || h.relation === 'request_log' || h.relation === 'data_scope') continue
     const name = tableNames.find((t) => tableName(t) === h.relation)
     if (name) activityHolders.push({ table: name, key: (await getMeta(name)).row_key, relation: h.relation, tableColumn: h.tableColumn, nameColumn: h.nameColumn })
   }
@@ -337,12 +337,14 @@ async function activitySnapshot(db: Db, table: string, rowId: string): Promise<{
 }
 
 /** Removes every platform record naming a row: its comments, history, files,
- *  shares, tags and the rest (ROW_ID_HOLDERS), all but the Access Log. */
+ *  shares, tags and the rest (ROW_ID_HOLDERS), all but the Access Log and, like it,
+ *  the record of what a tester changed while acting as someone (#1469). */
 async function forgetRow(db: Db, table: string, rowId: string, files: string[]) {
   const attached = await db`select file_url from ${db(`${PLATFORM_SCHEMA}.file`)} where ref_table = ${table} and ref_name = ${rowId}`
   files.push(...attached.map((f) => String(f.file_url)))
   for (const { relation, tableColumn, nameColumn } of ROW_ID_HOLDERS) {
-    if (relation === 'access_log') continue
+    // The record of what was done to a row outlives the row (#1468: the Request Log too).
+    if (relation === 'access_log' || relation === 'act_as_change' || relation === 'request_log') continue
     await db`delete from ${db(`${PLATFORM_SCHEMA}.${relation}`)} where ${db(tableColumn)} = ${table} and ${db(nameColumn)} = ${rowId}`
   }
 }

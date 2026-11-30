@@ -1,0 +1,10 @@
+save
+  403 View as is read-only. Exit View as to change something as yourself.
+create
+  403 View as is read-only. Exit View as to change something as yourself.
+delete
+  403 View as is read-only. Exit View as to change something as yourself.
+submit
+  403 View as is read-only. Exit View as to change something as yourself.
+comment
+  403 View as is read-only. Exit View as to change something as yourself.

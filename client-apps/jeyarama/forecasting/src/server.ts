@@ -2,12 +2,14 @@
 //   - who is acting is the signed-in person (ctx.user), never a name in the request body; an administrator may act as
 //     a named person, so a manager's page can be viewed as them;
 //   - the signed-in person is their Person on the live org chart (signedIn.ts, #1430): their Employee rows and today's
-//     jobs, and a row is theirs to write only for a line their job at its store covers (reviewer(), below);
+//     jobs, and a row is theirs to write only where the one rule says so (shared/can.ts, #1467: the rule the pages
+//     draw their buttons by; reviewer(), below);
 //   - a line's figures come from the Run's read-only copy (forecast_line_month), never from the page.
 import { causesProblem, linesOf } from './causes'
 import { orgChart } from './orgChart'
 import { noticesFor } from './notices'
 import { livePerson, signedIn } from './signedIn'
+import { roleFor, roleMay, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
 import { myPlaces, plantsIn } from './scoped'
 
 type Row = Record<string, unknown>
@@ -35,9 +37,8 @@ const isAdmin = (ctx: Context) => ctx.user === 'Administrator' || ctx.roles.incl
 
 // ---- the Team Leader review (#1419): forecast_change, forecast_line_review, forecast_question -------------
 // A row names its line by the warehouse's own key (run, store, subcategory); the server reads that line from
-// forecasting.forecast_line_month and decides from it: who may act on it (a Team Leader for their own store ·
-// section, a Store Manager for their store), and what Feather Forecast said, so the engine figure stored with a
-// change is the Run's, never the page's.
+// forecasting.forecast_line_month and decides from it: who may act on it (shared/can.ts), and what Feather
+// Forecast said, so the engine figure stored with a change is the Run's, never the page's.
 const LINE_KEY = ['run_id', 'store_code', 'division_name', 'subdivision_name', 'category_name', 'subcategory_name']
 async function lineOf(ctx: Context): Promise<Row> {
   const { row } = ctx
@@ -50,44 +51,25 @@ async function lineOf(ctx: Context): Promise<Row> {
   row.subcategory_code = line.subcategory_code ?? null
   return line
 }
-/** Whether a person reviews this line of the Run (a copy row: its store by site code): a Store or Department Manager
- *  their store; a Team Leader their own section today, from the live org chart (#1428): the section the line's
- *  subcategory sits in, or for a section's day the section it names. */
-async function reviews(ctx: Context, p: Who, line: Row): Promise<boolean> {
+/** Where a line of the Run (a copy row: its store by site code) sits today, from the live org chart (#1428): the
+ *  section the line's subcategory is in, or for a section's day the section it names, and whose subcategory it is.
+ *  A line merged from several codes is in no section and is nobody's. */
+async function whereIs(ctx: Context, line: Row, row: Row): Promise<{ at: LineAt; sectionName: string | null }> {
   const store = String(line.store_short_code)
-  if (p.role === 'Store Manager' || p.role === 'Department Manager') return p.area === store
-  // the Chief Executive reviews every line (#1442)
-  if (p.role === 'Chief Executive') return true
-  const base = ctx.baseTables
-  const live = base && (await (base.available?.('Job Assignment') ?? Promise.resolve(true)))
-  // a category head reviews the subcategories their Merchandise Assignment gives them at this store, today (#1442)
-  if (p.role === 'Category Head') {
-    if (!live || !ctx.row.subcategory_name || !line.subcategory_code) return false
-    const sub = (await orgChart(base!, store, todayIST())).subcategories[String(line.subcategory_code)]
-    // by Employee row where the person was found by their Person (#1430); two heads can share a name
-    return p.employees ? !!sub?.categoryHeadId && p.employees.includes(sub.categoryHeadId) : sub?.categoryHead === p.name
-  }
-  if (p.role !== 'Team Leader' || p.area.split(' · ')[0] !== store) return false
-  if (!live) return false // without the org chart's Tables no Team Leader is placed
-  const org = await orgChart(base!, store, todayIST())
-  // a subcategory's line is in its section today; a line merged from several codes is in none a Team Leader holds
-  if (ctx.row.subcategory_name && !line.subcategory_code) return false
-  const at = ctx.row.subcategory_name ? org.sections.find(s => s.id === org.subcategories[String(line.subcategory_code)]?.section) : org.sections.find(s => s.name === ctx.row.section_name)
-  if (!at || !(p.employees ? at.teamLeaderIds.some(id => p.employees!.includes(id)) : at.teamLeaders.includes(p.name))) return false
-  // a day explanation is filed under the section the org chart gives, whatever the page sent
-  if ('section_name' in ctx.row) ctx.row.section_name = at.name
-  return true
+  const org = await orgChart(ctx.baseTables!, store, todayIST())
+  const sub = row.subcategory_name && line.subcategory_code ? org.subcategories[String(line.subcategory_code)] : undefined
+  const section = row.subcategory_name ? org.sections.find(s => s.id === sub?.section) : org.sections.find(s => s.name === row.section_name)
+  return { at: { store, section: section?.id ?? null, head: sub?.categoryHeadId ?? null, ...(sub?.headRole ? { headRole: sub.headRole } : {}) }, sectionName: section?.name ?? null }
 }
-/** The roles a manager's page acts in; an administrator viewing one acts in the role it names (#1442). */
-const PAGE_ROLES = ['Team Leader', 'Store Manager', 'Category Head', 'Chief Executive']
-/** Who answers a line or explains a day: a Team Leader for their section, a Store Manager for their store. The
- *  category head and the Chief Executive also change a line and ask about it (#1442), and nothing more. */
-const LINE_ROLES = ['Team Leader', 'Store Manager', 'Department Manager']
-async function reviewer(ctx: Context, named: unknown, line: Row, claimedRole?: unknown | unknown[], roles: string[] = LINE_ROLES): Promise<Who> {
+/** Who does this on a line (#1467): the signed-in person, in the role the one rule gives them there (shared/can.ts,
+ *  the same rule the pages draw their buttons by), or the save is refused. `page`: the section's own page, where
+ *  only the store's people act. `claimedRole`: the role an administrator's view acts in. `row`: the row that names
+ *  the line (the saved one when a change moves). */
+async function reviewer(ctx: Context, named: unknown, line: Row, action: Action, { claimedRole, page, row = ctx.row }: { claimedRole?: unknown; page?: Page; row?: Row } = {}): Promise<Who> {
   // An administrator acts for a person by name (the app's "view a section as its Team Leader", a manager's page
   // "viewing as"), whether or not that person is on the forecasting org chart: as a Team Leader unless the row names
-  // one of the managers' roles.
-  if (isAdmin(ctx)) return { name: String(named || 'Team Leader'), role: PAGE_ROLES.includes(String(claimedRole)) && roles.includes(String(claimedRole)) ? String(claimedRole) : 'Team Leader', reportsTo: null, area: `${String(line.store_short_code)} · ${String(ctx.row.section_name ?? '')}` }
+  // a role that may do this.
+  if (isAdmin(ctx)) return { name: String(named || 'Team Leader'), role: roleMay(String(claimedRole), action, page) ? String(claimedRole) : 'Team Leader', reportsTo: null, area: `${String(line.store_short_code)} · ${String(ctx.row.section_name ?? '')}` }
   const live = await livePerson(ctx.baseTables, ctx.user, todayIST())
   // a real instance whose org chart can't be read lets no one act
   if (!live) ctx.reject('The org chart cannot be read just now, so the forecast cannot be changed; try again shortly')
@@ -96,16 +78,27 @@ async function reviewer(ctx: Context, named: unknown, line: Row, claimedRole?: u
   if (!live.employees.length) ctx.reject('Your sign-in is not linked to an employee on the org chart')
   if (!live.names.includes(String(named ?? ''))) ctx.reject(`You are signed in as ${live.names.join(' / ') || 'someone with no name on the org chart'}; you cannot act as ${String(named || 'nobody')}`)
   if (!live.jobs.length) ctx.reject(`${String(named)} has no forecasting job on the org chart today`)
-  // each job they hold today that may do this, the ones the row's role names first: the first whose area holds the line acts
-  const allowed = live.jobs.filter(j => roles.includes(j.role))
-  if (!allowed.length) ctx.reject(`A ${live.jobs[0].role} does not do this on a line`)
-  const want = [claimedRole].flat().map(String), named_ = String(named)
-  for (const j of [...allowed.filter(j => want.includes(j.role)), ...allowed.filter(j => !want.includes(j.role))]) {
-    const p: Who = { name: named_, role: j.role, reportsTo: null, area: j.area, employees: live.employees }
-    if (await reviews(ctx, p, line)) return p
+  const name = String(named), who = (role: string): Who => ({ name, role, reportsTo: null, area: live.jobs.find(j => j.role === role)?.area ?? '', employees: live.employees })
+  // a Store Manager and the Chief Executive cover a line by its store alone; anyone else by where it sits today
+  const store = String(line.store_short_code)
+  const byStore = roleFor(live, action, { store, section: null, head: null }, page)
+  if (byStore) return who(byStore)
+  // an org chart that can't be read places no line: nobody acts on it from a section or as its head
+  const { at, sectionName } = await whereIs(ctx, line, row).catch((): never => ctx.reject('The org chart cannot be read just now, so the forecast cannot be changed; try again shortly'))
+  const role = roleFor(live, action, at, page)
+  if (!role) {
+    const covers = rolesOn(live, at)
+    const what = WORDS[action]
+    if (covers.length) ctx.reject(action === 'approve' || action === 'send_back' ? `The Store Manager decides a sent change; ${name} is a ${covers[0]}`
+      : page === 'section' ? `A ${covers[0]} looks at a section's page and changes from their own review; only the section's own people and its Store Manager answer here`
+        : `A ${covers[0]} does not ${what}`)
+    return ctx.reject(`${name} covers ${[...new Set(live.jobs.map(j => j.area))].join(', ')}; ${store} · ${String(line.subcategory_name ?? ctx.row.section_name ?? '')} is outside it`)
   }
-  return ctx.reject(`${named_} reviews ${[...new Set(allowed.map(j => j.area))].join(', ')}; ${String(line.store_short_code)} · ${String(line.subcategory_name)} is outside it`)
+  // a day explanation is filed under the section the org chart gives, whatever the page sent
+  if ('section_name' in ctx.row && sectionName && waitsForApproval(role)) ctx.row.section_name = sectionName
+  return who(role)
 }
+const WORDS: Record<Action, string> = { change: 'change a line', approve: 'decide a sent change', send_back: 'decide a sent change', ask: 'ask about a line', explain_day: 'explain a day' }
 /** The columns a save moved, other than `keep` and the platform's own stamps. */
 const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 const same = (a: unknown, b: unknown) => norm(a) === norm(b) || (norm(a) !== '' && norm(b) !== '' && Number(norm(a)) === Number(norm(b)))
@@ -119,7 +112,7 @@ async function prepareChange(ctx: Context) {
   const { row } = ctx
   if (!ctx.isNew) return moveChange(ctx)
   const line = await lineOf(ctx)
-  const p = await reviewer(ctx, row.proposed_by, line, row.proposed_by_role, PAGE_ROLES)
+  const p = await reviewer(ctx, row.proposed_by, line, 'change', { claimedRole: row.proposed_by_role })
   row.proposed_by_role = p.role
   if (!String(row.explanation ?? '').trim()) ctx.reject('Explain your proposed change', { explanation: 'Required' })
   if (row.change_scope !== 'month') ctx.reject('A change covers the whole month for now', { change_scope: 'month' })
@@ -139,11 +132,11 @@ async function prepareChange(ctx: Context) {
   // quantity moves with value, so the selling price stays the engine's (data model, "From changes to days")
   Object.assign(row, { engine_value_before_tax: Math.round(engine), engine_qty: Math.round(qty * 10) / 10,
     changed_value_before_tax: Math.round(changed), changed_qty: engine ? Math.round(qty * changed / engine * 10) / 10 : 0 })
-  // Team Leaders send for approval; a manager's own change is final (data model, settled 27-Nov-2026: the Store
-  // Manager's; a category head's and the Chief Executive's alike, #1442)
-  // an administrator viewing the Team Leader's page keeps the status it sends (as before #1442)
-  if (isAdmin(ctx) && p.role === 'Team Leader') return
-  row.change_status = p.role === 'Team Leader' ? 'sent' : 'approved'
+  // Anyone under the Store Manager sends for approval; a Store Manager's, a head's and the Chief Executive's own
+  // change is final (the owner's rules, 29-Nov-2026, #1467)
+  // an administrator viewing a section's page keeps the status it sends (as before #1442)
+  if (isAdmin(ctx) && waitsForApproval(p.role)) return
+  row.change_status = waitsForApproval(p.role) ? 'sent' : 'approved'
   Object.assign(row, { decided_by: null, decided_at: null, decision_note: null })
 }
 
@@ -158,8 +151,6 @@ const CHANGE_MOVES: Record<string, Record<string, Mover[]>> = {
   rejected: { sent: ['who decided'] },
   replaced: { sent: ['who decided'] },
 }
-/** The settled rule (27-Nov-2026): the Store Manager of the line's store decides; nobody above them does. */
-const DECIDERS = ['Store Manager']
 async function moveChange(ctx: Context) {
   const { row, old } = ctx
   const from = String(old?.change_status), to = String(row.change_status)
@@ -191,17 +182,16 @@ async function moveChange(ctx: Context) {
   const [line] = await ctx.documents.list!('forecasting.forecast_line_month', { fields: ['store_short_code', 'subcategory_name', 'subcategory_code'],
     filters: [['run_id', '=', old?.run_id], ['store_code', '=', old?.store_code], ['subcategory_name', '=', old?.subcategory_name]], limit_page_length: 1 })
   if (!line) ctx.reject('This change\'s line is not in its Run')
-  // any page role, or a Department Manager, may be asked; who may make each move is checked below
-  const p = await reviewer(ctx, named, line, as === 'proposer' ? old?.proposed_by_role : DECIDERS, [...PAGE_ROLES, 'Department Manager'])
   if (!movers.includes(as)) ctx.reject(`A change goes from ${from} to ${to} only by ${movers.join(' or ')}`)
+  // the settled rule (27-Nov-2026, kept on 29-Nov): the Store Manager of the line's store decides; nobody above them
+  const p = await reviewer(ctx, named, line, as === 'proposer' ? 'change' : to === 'rejected' ? 'send_back' : 'approve', { row: old })
   if (as === 'proposer') {
     if (p.name !== old?.proposed_by) ctx.reject('Only the person who proposed a change takes it back')
-    // a final change taken back is a manager's own; a Team Leader's approved change is the Store Manager's to undo
-    if (from === 'approved' && (old?.proposed_by_role === 'Team Leader' || old?.decided_by)) ctx.reject("An approved change is taken back by the person who approved it")
+    // a final change taken back is its maker's own; an approved change that was sent up is the Store Manager's to undo
+    if (from === 'approved' && (waitsForApproval(String(old?.proposed_by_role)) || old?.decided_by)) ctx.reject("An approved change is taken back by the person who approved it")
   } else if (as === 'who decided') {
     if (p.name !== old?.decided_by) ctx.reject(`Only ${String(old?.decided_by)}, who decided this change, takes it back`)
   } else {
-    if (!DECIDERS.includes(p.role)) ctx.reject(`The Store Manager decides a sent change; ${p.name} is a ${p.role}`)
     if (old?.proposed_by === p.name) ctx.reject('A change is decided by someone other than the person who sent it')
   }
   stamp()
@@ -212,7 +202,8 @@ async function prepareLineReview(ctx: Context) {
   const { row, old } = ctx
   if (!ctx.isNew && String(old?.reviewer) !== String(row.reviewer) && !isAdmin(ctx)) ctx.reject("An answer is the reviewer's own")
   const line = await lineOf(ctx)
-  const p = await reviewer(ctx, row.reviewer, line)
+  // an answer is given on the section's own page: by its people and its Store Manager, nobody from above (#1467)
+  const p = await reviewer(ctx, row.reviewer, line, 'change', { page: 'section' })
   row.reviewer_role = p.role
   // what the answer was given against, so a later Run of the same month can carry it, or ask again (carry.ts)
   row.forecast_month = line.forecast_month
@@ -239,7 +230,7 @@ async function prepareDayExplanation(ctx: Context) {
   row.store_name = line.store_short_code
   // #1454: a subcategory's day is placed by its code for who may read it; a section's day by its store alone
   row.subcategory_code = row.subcategory_name ? line.subcategory_code ?? null : null
-  const p = await reviewer(ctx, row.explained_by, line)
+  const p = await reviewer(ctx, row.explained_by, line, 'explain_day')
   row.explained_by_role = p.role
   if (!row.explained_date) ctx.reject('Say which day', { explained_date: 'Required' })
   if (row.direction !== 'below' && row.direction !== 'above') ctx.reject('Say whether the day went below or above the forecast', { direction: 'Required' })
@@ -248,14 +239,20 @@ async function prepareDayExplanation(ctx: Context) {
 }
 
 const ANSWERS = ['Forecast Creator', 'Forecast Reviewer']
-/** A question on a line: asked by its reviewer; answered (status, who, when) by the Forecast Creator or Reviewer
- *  roles, whose answer is a Comment on it; the asker only marks the answer seen. */
+/** A question on a line: asked by whoever may ask there (shared/can.ts); answered (status, who, when) by the
+ *  Forecast Creator or Reviewer roles, whose answer is a Comment on it; the asker only marks the answer seen.
+ *  A question about a change (#1467: about 'change', naming the change and the person who made it) is answered the
+ *  same way by that person, who must cover the line themselves. */
 async function prepareQuestion(ctx: Context) {
   const { row, old } = ctx
   if (ctx.isNew) {
     const line = await lineOf(ctx)
-    await reviewer(ctx, row.asked_by, line, undefined, PAGE_ROLES)
+    await reviewer(ctx, row.asked_by, line, 'ask')
     if (!String(row.question_text ?? '').trim()) ctx.reject('Write your question', { question_text: 'Required' })
+    // The hook API cannot read forecast_change back (a Table with a sub-table), so the change and its maker are
+    // taken as sent: a crafted request could only misaddress its own question, to someone who covers the line.
+    if (row.about === 'change' && (!row.forecast_change || !String(row.asked_of ?? '').trim())) ctx.reject('A question about a change names the change and who made it', { forecast_change: 'Required' })
+    if (row.about !== 'change') Object.assign(row, { forecast_change: null, asked_of: null })
     Object.assign(row, { question_status: 'open', answered_by: null, answered_by_role: null, answered_at: null, answer_seen_at: null, about: row.about || 'line' })
     return
   }
@@ -265,8 +262,18 @@ async function prepareQuestion(ctx: Context) {
     if (moved.length) ctx.reject(`An answer changes the status and who answered, not ${moved.join(', ')}`)
     return
   }
-  await reviewer(ctx, old?.asked_by, await lineOf(ctx), undefined, PAGE_ROLES)
   // the line's code is stamped afresh from the Run (a question asked before 0.14.0 had none)
+  const line = await lineOf(ctx)
+  // the person a change's question was put to answers it, as themselves (a save that moves who answered or the status)
+  const answering = unchanged(ctx, []).some(k => k === 'answered_by' || k === 'question_status')
+  if (answering && old?.about === 'change' && old.asked_of && String(old.asked_by) !== String(old.asked_of)) {
+    await reviewer(ctx, old.asked_of, line, 'ask', { row: old })
+    const moved = unchanged(ctx, ['question_status', 'answered_by', 'answered_at', 'subcategory_code'])
+    if (moved.length || row.question_status !== 'answered' || String(row.answered_by ?? '') !== String(old.asked_of)) ctx.reject('Answering a question marks it answered, by you, and nothing more')
+    row.answered_at = new Date().toISOString()
+    return
+  }
+  await reviewer(ctx, old?.asked_by, line, 'ask', { row: old })
   const moved = unchanged(ctx, ['answer_seen_at', 'subcategory_code'])
   if (moved.length) ctx.reject('The asker only marks the answer seen')
 }

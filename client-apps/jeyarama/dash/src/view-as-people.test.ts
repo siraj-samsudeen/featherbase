@@ -2,7 +2,7 @@
 // and finding them by name, employee code, or job and store. The real-read test on the platform is
 // platform-test/view-as.test.ts.
 import { describe, expect, it } from 'vitest'
-import { viewAsPeople, VIEW_AS_TESTER } from './view-as-people'
+import { viewAsPeople, ACT_AS_TESTER, VIEW_AS_TESTER } from './view-as-people'
 import type { AccessContext } from './report-access-server'
 
 type Row = Record<string, unknown>
@@ -55,6 +55,11 @@ function context(payload: unknown, roles: string[] = [VIEW_AS_TESTER]): AccessCo
 const find = async (q: string) => (await viewAsPeople(context({ q }), ON)).map(p => `${p.name} ${p.code}`)
 
 describe('View as people', () => {
+  // #1469: someone who may act as others finds people the same way.
+  it('answers an Act As Tester as it does a View As Tester', async () => {
+    expect(await viewAsPeople(context({ q: 'asha' }, [ACT_AS_TESTER]), ON)).toEqual(await viewAsPeople(context({ q: 'asha' }), ON))
+  })
+
   it('answers only a View As Tester', async () => {
     await expect(viewAsPeople(context({ q: 'asha' }, ['Dash Reader']), ON)).rejects.toThrow('Only a View As Tester')
     await expect(viewAsPeople({ ...context({ q: 'asha' }), roles: undefined }, ON)).rejects.toThrow('Only a View As Tester')

@@ -10,6 +10,7 @@ import { publishUserEvent } from './realtime'
 import { activeApps, appOperation } from './app-lifecycle'
 import { readVariable } from './env'
 import { errorMessage } from './errors'
+import { recordJobRun } from './request-log'
 
 // JOB-001/002/003: durable job queue with an in-process worker.
 //
@@ -171,6 +172,8 @@ async function logExecution(r: ExecutionRecord): Promise<void> {
           else problem_alert_queued end,
         last_result = ${r.outcome === 'error' ? r.error! : (r.result ?? null)}, updated_at = now()
     where method = ${r.method}`
+  // #1468: a job's attempt is in the Request Log too, with every other server call.
+  await recordJobRun(r)
 }
 
 // The Scheduled Job row for a method, if an administrator has one. Absent

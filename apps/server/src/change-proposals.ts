@@ -11,6 +11,8 @@ import { anyTableLinkCount } from './any-table-link'
 import { sql } from './db'
 import { getDoc, retireDoc, saveDoc, saveSystemRow } from './document'
 import { AppError } from './errors'
+import { recordActingRow } from './act-as'
+import { actingAs, actingMark } from './view-as-context'
 import { getMeta, type TableMeta } from './meta'
 import { canSignInNowAmong } from './identities'
 import { getRoles, getRolesMany, permissionScopeHolding } from './permissions'
@@ -425,13 +427,23 @@ export function proposalsWriter(app: string, declaration: BaseTablesDeclaration 
     return proposal
   }
 
+  // #1469: a proposal made, decided or withdrawn while acting is recorded with who really did it.
+  const SHOWN = ['proposal_state', 'decided_by', 'decision_reason', 'maker']
+  const stored = async (id: string) => (await sql`select * from change_proposal where row_id = ${id}`)[0] as Record<string, unknown>
+
   async function close(id: string, state: ChangeProposalState, fields: { reason?: string | null; result?: string | null }) {
+    const before = actingAs() ? await stored(id) : null
+    await update(id, state, fields)
+    if (before) await recordActingRow('Change Proposal', id, 'changed', before, await stored(id), SHOWN)
+  }
+
+  async function update(id: string, state: ChangeProposalState, fields: { reason?: string | null; result?: string | null }) {
     await sql`update change_proposal set proposal_state = ${state}, decided_by = ${user}, decided_at = now(), updated_at = now(), updated_by = ${user},
       decision_reason = ${fields.reason ?? null}, result_row = coalesce(${fields.result ?? null}, result_row) where row_id = ${id}`
   }
 
   const note = (id: string, table: string, row: string, data: Record<string, unknown>) => saveSystemRow('Version', { ref_table: table, ref_name: row,
-    data: { changed: [], change_proposal: id, ...data } }, user)
+    data: { changed: [], change_proposal: id, ...data, ...(actingMark() ? { acting: actingMark() } : {}) } }, user)
 
   /** The day and the new row's stamp, as an approval or an apply-now names them. */
   function checkedApplication(declared: Declared, value: { effectiveOn?: unknown; newRow?: unknown } | undefined) {
@@ -569,6 +581,7 @@ export function proposalsWriter(app: string, declaration: BaseTablesDeclaration 
         await sql`update change_proposal set proposal_state = 'Not yet reviewed', result_row = ${result}, applied_rows = ${sql.json(applied as never)},
           updated_at = now() where row_id = ${id}`
       }
+      if (actingAs()) await recordActingRow('Change Proposal', id, 'created', null, await stored(id), SHOWN)
       return oneProposal(app, id)
     }),
 

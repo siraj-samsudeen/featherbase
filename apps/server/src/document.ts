@@ -8,7 +8,7 @@ import { sql } from './db'
 import { AppError, orWhenRefused } from './errors'
 import { refusalSubject, tableWords } from './refusals'
 import { sessionMayAddWayIn } from './session-context'
-import { viewingAs } from './view-as-context'
+import { actingMark, viewingAs } from './view-as-context'
 import { appOperation } from './app-lifecycle'
 import { afterCommitOf, afterDocumentCommit } from './action-transaction'
 import { mayPurge } from './purge'
@@ -32,6 +32,7 @@ import { assertRowsWritable } from './system-written'
 import { assertNotView, linkTargetNames, rowsInView } from './views'
 import { scopedWhere } from './query'
 import { agentMark } from './agent-context'
+import { noteTarget } from './request-context'
 import { assertManagedUnchanged, assertNoManagedReference, assertRowNotManaged, holdManagedSet } from './managed-settings'
 import { assertSecurityWriter, isSecurityTable, securityRefusal } from './security-tables'
 import {
@@ -953,8 +954,12 @@ async function saveDocImpl(
   mode: 'upsert' | 'insert' = 'upsert',
   opts: SaveOptions = {},
 ): Promise<RowValues> {
+  // #1468: the Request Log names the Table and row a call saves, refused or not.
+  noteTarget(table, values[ROW_KEY])
   assertRowsWritable(await getMeta(table), mode === 'insert' ? 'created' : 'saved')
-  return writeDoc(table, values, user, mode, opts)
+  const saved = await writeDoc(table, values, user, mode, opts)
+  noteTarget(table, saved[ROW_KEY])
+  return saved
 }
 
 // #432: the trusted path for the server's own writers into a system-written
@@ -1467,7 +1472,9 @@ async function recordVersion(
   // has somewhere to live; a row created by hand needs none (#829 reads its
   // creator off the row).
   const agent = agentMark()
-  if (!changed.length && !(created && agent)) return
+  // #1469: so does a row made while acting as someone; the mark is the server's, from the session.
+  const acting = actingMark()
+  if (!changed.length && !(created && (agent || acting))) return
   // #432: dated by the database's wall clock, like its Table, so a skewed
   // app clock never misdates history. clock_timestamp(), not now(): the
   // import's revert trail ties a version to its run by comparing against a
@@ -1484,7 +1491,7 @@ async function recordVersion(
     ref_table: meta.name,
     ref_name: name,
     // #1083 (D8): a change an agent made through /mcp says so, with its token.
-    data: { ...(created ? { changed, created } : { changed }), ...(agent ? { agent } : {}) } as unknown as string,
+    data: { ...(created ? { changed, created } : { changed }), ...(agent ? { agent } : {}), ...(acting ? { acting } : {}) } as unknown as string,
   })}`
 }
 
@@ -1683,6 +1690,7 @@ async function deleteDocImpl(
   opts: { expectUpdatedAt?: string | null },
   revoking = false,
 ): Promise<void> {
+  noteTarget(table, name)
   const meta = await getMeta(table)
   assertRowsWritable(meta, 'deleted')
   await assertSecurityWriter(table, user)
@@ -1950,7 +1958,7 @@ async function setRetirement(
       position: 0,
       ref_table: meta.name,
       ref_name: name,
-      data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' } } as unknown as string,
+      data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' }, ...(actingMark() ? { acting: actingMark() } : {}) } as unknown as string,
     })}`
     const ctx: HookContext = { row: { ...whole, ...(updated as RowValues) }, old: whole, meta, user, isNew: false, tx: stx }
     await runHooks('after_save', ctx)
@@ -2084,10 +2092,13 @@ export function getDoc(...args: Parameters<typeof getDocImpl>) {
 // UI advice only: do not run mutation hooks, locks or validation speculatively.
 // Read first through the normal path, including parent access, tiers and Data
 // Scopes. Never turn an unreadable/missing row into a capabilities response.
+/** #1469: what a row never offers while a tester acts as someone: these go by routes closed to acting. */
+const CLOSED_TO_ACTING = new Set(['rename', 'purge', 'assign'])
 export function rowCapabilities(table: string, name: string, user: string): Promise<RowCapabilities> {
-  // #1222: while viewing as someone, a row offers no change of any kind.
-  if (viewingAs())
-    return rowCapabilitiesFor(table, name, user).then((caps) => Object.fromEntries(Object.keys(caps).map((key) => [key, false])) as unknown as RowCapabilities)
+  // #1222: while viewing as someone, a row offers no change of any kind. #1469: while acting, the person's own.
+  const as = viewingAs()
+  if (as)
+    return rowCapabilitiesFor(table, name, user).then((caps) => Object.fromEntries(Object.entries(caps).map(([key, may]) => [key, may && as.acting === true && !CLOSED_TO_ACTING.has(key)])) as unknown as RowCapabilities)
   return rowCapabilitiesFor(table, name, user)
 }
 

@@ -8,6 +8,7 @@ import { day, linesFrom, monthOfRun, type LineMonthRow, type OtherModelRow, type
 import { ITEM_HEALTH_FIELDS, needsAttention, type Finding, type ItemHealthRow } from '../shared/findings'
 import { ITEM_FIELDS, MIX_FIELDS, STOCK_FIELDS, daysLeft, stockAsOf, type BandMixRow, type StockBandRow, type TopItemRow } from '../shared/bands'
 import type { OrgChart } from '../orgChart'
+import { waitsForApproval } from '../shared/can'
 import { carryAnswers } from '../shared/carry'
 import type { Answer, Header, Proposal, Question, ReviewActions, ReviewState } from '../shared/review'
 
@@ -21,8 +22,9 @@ const LINE_FIELDS = ['run_id', 'store_code', 'store_short_code', 'subcategory_co
   ...[1, 2, 3, 4, 5, 6].flatMap(i => [`own_value_b${i}`, `adds_value_b${i}`, `weight_b${i}`])]
 
 interface ReviewRow { row_id: string; run_id: string; subcategory_name: string; answer: Answer['status']; forecast_change: string | null; forecast_month: string | null; engine_value_before_tax: number | string | null; updated_at: string }
-interface ChangeRow { row_id: string; set_value_before_tax: string | number | null; changed_value_before_tax: string | number | null; explanation: string; reasons?: { reason_code: string }[]; change_status: string }
-interface QuestionRow { row_id: string; subcategory_name: string; question_text: string; created_at: string; answered_by_role: string | null; answer_seen_at: string | null }
+interface ChangeRow { row_id: string; set_value_before_tax: string | number | null; changed_value_before_tax: string | number | null; explanation: string; reasons?: { reason_code: string }[]; change_status: string
+  proposed_by_role?: string | null; decided_by?: string | null }
+interface QuestionRow { row_id: string; subcategory_name: string; question_text: string; created_at: string; answered_by_role: string | null; answer_seen_at: string | null; about?: string | null }
 interface CommentRow { ref_name: string; content: string; created_at: string }
 
 /** The official Runs people review, newest month first. Made-up Runs (a local instance's fixture) are left out
@@ -169,7 +171,9 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
   const [stored, asked] = await Promise.all([
     listReview<ReviewRow>('forecasting.forecast_line_review', ['run_id', 'subcategory_name', 'answer', 'forecast_change', 'forecast_month', 'engine_value_before_tax'],
       [['store_code', '=', storeCode], ['reviewer', '=', person], ['forecast_month', '=', month]]),
-    listReview<QuestionRow>('forecasting.forecast_question', ['subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at'], [...at, ['asked_by', '=', person]], 'created_at asc'),
+    listReview<QuestionRow>('forecasting.forecast_question', ['subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at', 'about'], [...at, ['asked_by', '=', person]], 'created_at asc')
+      // a question about a change is put to its maker and shows on the Changes page (#1467), not on the line
+      .then(qs => qs.filter(q => q.about !== 'change')),
   ])
   // this Run's own answers, and earlier Runs' answers carried while Feather Forecast stayed within 10%
   const { answers: kept, moved } = carryAnswers(stored.map(r => ({ run: r.run_id, month: r.forecast_month, subcategory: r.subcategory_name,
@@ -209,6 +213,8 @@ export function liveActions(section: Section, person: string, reload: () => void
     if (!old?.forecast_change) return
     const c = await getRow<ChangeRow & { updated_at: string }>('forecasting.forecast_change', old.forecast_change)
     if (c.change_status === 'sent') await saveRow('forecasting.forecast_change', { row_id: c.row_id, updated_at: c.updated_at, change_status: to })
+    // a final change of the person's own (a Store Manager's, #1467) is withdrawn: one number of theirs per line
+    else if (c.change_status === 'approved' && !c.decided_by && !waitsForApproval(String(c.proposed_by_role))) await saveRow('forecasting.forecast_change', { row_id: c.row_id, updated_at: c.updated_at, change_status: 'withdrawn' })
   }
   const answer = async (l: Line, status: Answer['status'], change: string | null) => {
     const old = await review(l)

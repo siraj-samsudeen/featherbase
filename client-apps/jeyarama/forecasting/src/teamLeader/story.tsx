@@ -2,6 +2,9 @@
 // december.json), its answers and questions in memory, beside a grey block where the Featherbase shell goes, as
 // the agreed prototype draws it. Open with the app's Vite dev server at /story.html. No server, no sign-in.
 // A question is answered by window.__answerLatest() (the story's stand-in for a Forecast Creator's Comment).
+// ?as=asha (the section's Team Leader, the default) | farid (its Floor Manager) | selvi (the Store Manager) | bina (a
+// category head, who looks only) | kumar (RB, who looks only): the page as that made-up person sees it, by the one
+// rule the real page and the server share (#1467, shared/can.ts).
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { paintTheme } from '@featherbase/shop-floor/theme'
@@ -10,13 +13,26 @@ import { stockAsOf, type StockBandRow } from '../shared/bands'
 import { day, inr, linesFrom, monthOfRun, pc, shares, storeStepOf, times, type CopiedRows, type Line } from '../shared/model'
 import type { Answer, Header, Question, ReviewActions, ReviewState } from '../shared/review'
 import { TeamLeaderReview } from './TeamLeaderReview'
+import { changeGoes, roleFor, type LineAt, type Person } from '../shared/can'
 import '../style.css'
 
 paintTheme('light')
 const run = fixture.forecast_run[0]
 const lines = linesFrom({ lines: fixture.forecast_line_month, sales: fixture.sales_reference, plans: fixture.annual_plan_line, others: fixture.other_model_day,
   bands: { mix: fixture.price_band_mix, stock: fixture.stock_band, items: fixture.price_band_top_item } } as unknown as CopiedRows, '9001')
-const header: Header = { store: 'Lakeside', section: 'Girls Bottoms', person: 'Asha', role: 'Team Leader', cutOff: day(run.origin_date), month: monthOfRun(run.horizon_from),
+// MADE-UP people, as the rule reads them: the section's row is 'GB' at Lakeside, and its subcategories are Bina's
+const SECTION: LineAt = { store: 'Lakeside', section: 'GB', head: 'made-up-bina' }
+const PEOPLE: Record<string, { name: string; person: Person }> = {
+  asha: { name: 'Asha', person: { employees: ['made-up-asha'], jobs: [{ role: 'Team Leader', store: 'Lakeside', sections: ['GB'] }] } },
+  farid: { name: 'Farid', person: { employees: ['made-up-farid'], jobs: [{ role: 'Floor Manager', store: 'Lakeside', sections: ['GB', 'GT'] }] } },
+  selvi: { name: 'Selvi', person: { employees: ['made-up-selvi'], jobs: [{ role: 'Store Manager', store: 'Lakeside' }] } },
+  bina: { name: 'Bina', person: { employees: ['made-up-bina'], jobs: [{ role: 'Category Head' }] } },
+  kumar: { name: 'Kumar', person: { employees: ['made-up-kumar'], jobs: [{ role: 'Chief Executive' }] } },
+}
+const viewer = PEOPLE[new URLSearchParams(location.search).get('as') ?? 'asha'] ?? PEOPLE.asha
+const goes = changeGoes(viewer.person, SECTION, 'section'), role = roleFor(viewer.person, 'change', SECTION, 'section')
+// someone who answers here speaks as themselves; anyone else sees the section as its Team Leader's
+const header: Header = { store: 'Lakeside', section: 'Girls Bottoms', person: goes ? viewer.name : 'Asha', role: role ?? 'Team Leader', cutOff: day(run.origin_date), month: monthOfRun(run.horizon_from),
   stockAsOf: stockAsOf(fixture.stock_band as unknown as StockBandRow[]) }
 
 /** What a Forecast Creator might answer, drawn from the line's own figures (the prototype's stand-in). */
@@ -45,7 +61,7 @@ function Story() {
     <div style={{ display: 'grid', gridTemplateColumns: '240px minmax(0,1fr)', minHeight: '100vh' }}>
       <div aria-label="Featherbase shell (platform, not drawn)" style={{ display: 'flex', justifyContent: 'center', paddingTop: '40vh', background: 'var(--color-fill-hover)', color: 'var(--color-ink-subtle)', fontSize: 13, fontWeight: 500 }}>Featherbase shell</div>
       <main style={{ minWidth: 0, margin: 8, background: 'var(--color-surface)', borderRadius: 12, padding: 16, boxShadow: 'var(--shadow-panel)' }}>
-        <TeamLeaderReview header={header} lines={lines} storeStep={storeStepOf(lines)} state={state} actions={actions} hrefFor={l => `?line=${encodeURIComponent(l.name)}`} />
+        <TeamLeaderReview header={header} lines={lines} storeStep={storeStepOf(lines)} state={state} actions={goes ? actions : undefined} final={goes === 'final'} hrefFor={l => `?line=${encodeURIComponent(l.name)}`} />
       </main>
     </div>
   )

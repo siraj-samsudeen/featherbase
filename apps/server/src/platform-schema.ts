@@ -3,7 +3,7 @@ export const PLATFORM_SCHEMA = 'featherbase'
 // Physical basenames owned by Featherbase at the cf88a7b convergence boundary.
 // Metadata-backed user Tables are resolved separately by tableRelation().
 const PLATFORM_RELATIONS = new Set([
-  'access_log', 'access_request', 'access_token', 'activity_log', 'agent_auth_code', 'agent_client', 'agent_connection', 'agent_refresh_token', 'app_dataset_row', 'app_role_binding', 'app_role_from_org_chart', 'app_role_from_org_chart_rebuild', 'app_setting', 'assignment_rule',
+  'access_log', 'access_request', 'access_token', 'act_as_change', 'act_as_session', 'activity_log', 'agent_auth_code', 'agent_client', 'agent_connection', 'agent_refresh_token', 'app_dataset_row', 'app_role_binding', 'app_role_from_org_chart', 'app_role_from_org_chart_rebuild', 'app_setting', 'assignment_rule',
   'approval_type', 'assignment_rule_user', 'auto_email_report', 'background_job', 'change_proposal', 'change_proposal_approver', 'change_proposal_column', 'client_script',
   'column_def', 'comment', 'custom_field', 'dashboard', 'data_scope', 'data_source',
   'dataset_miss', 'dataset_place_drop', 'dataset_snapshot', 'email_account', 'email_queue', 'email_rule',
@@ -11,7 +11,7 @@ const PLATFORM_RELATIONS = new Set([
   'import_log', 'installed_app', 'instance_settings_apply', 'internal_metadata', 'job_execution', 'leaver_sign_in', 'leaver_sign_in_rebuild', 'letter_head',
   'metadata_override', 'migration', 'notification_log', 'password_invite', 'password_reset',
   'permission', 'pre_auth_bucket', 'print_format', 'report', 'revoked_session', 'role', 'view_as_session',
-  'runtime_action_result',
+  'request_log', 'runtime_action_result',
   'saved_view', 'scheduled_job', 'series', 'server_script',
   'service_level_agreement', 'share', 'sign_in_method', 'single_value', 'sla_priority', 'table_def', 'table_view_default',
   'tag_link', 'todo', 'translation', 'user_event', 'user_settings', 'version',

@@ -27,6 +27,8 @@ import { StoreMap, type CellPick } from './StoreMap'
 import { Furthest, type Side } from './Furthest'
 import '../shared/forecasting.css'
 import './categoryHead.css'
+import { can } from '../shared/can'
+import { actorOf, lineAt } from '../shared/seat'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
 const SCREENS = ['categories', 'approvals', 'map', 'furthest', 'help']
@@ -42,7 +44,7 @@ const PIVOT_OPTIONS: { value: Pivot; label: string }[] = [
 ]
 const LEGEND_HINT = 'Click a row to open it; click a subcategory for how Feather Forecast built it.'
 
-export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, person }: ChainPageProps) {
+export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, person, me }: ChainPageProps) {
   // the category head (the signed-in one, or the one an administrator views as) and their merchandise: the subcategory
   // codes at the stores their assignment names
   const head = person
@@ -51,6 +53,8 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
   const SUBDIVISIONS = [...new Set(all.map(l => l.subdivision))]
   const byId = useMemo(() => new Map(all.map(l => [l.rowId, l])), [all])
   const header = chainHeader(chain, head?.name ?? 'Category Head', 'Category Head')
+  // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the head's
+  const actor = actorOf(me, head)
   const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Category Head' })
   const mine = review.proposals.filter(p => byId.has(p.line))
   const waiting = mine.filter(p => p.state === 'waiting')
@@ -103,10 +107,11 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     const p = review.proposalOf(l), own = review.state.answers[l.rowId]
     return <>
       {p && <><h4>Proposed Change</h4><ProposalCard p={p} line={l} actions={null} hrefFor={hrefFor} title={false} /></>}
-      {p?.state !== 'waiting' && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
-        modes={['month_value', 'month_percent', 'days']} aop title="Your view" sendLabel="Send for approval" doneWords="You proposed" doneTail=""
+      {/* a head's own change is final at once (#1467); the form is drawn only where the rule says they may change */}
+      {p?.state !== 'waiting' && can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
+        modes={['month_value', 'month_percent', 'days']} aop title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail=""
         onPropose={x => void review.actions.propose(l, x)} />}
-      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={text => void review.actions.ask(l, text)} />
+      <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? text => void review.actions.ask(l, text) : undefined} />
     </>
   }
   const onHelp = (topic: HelpTopic, from: string) => { setTab('help'); setHelp({ at: topic, from: byId.has(from) ? from : null }) }

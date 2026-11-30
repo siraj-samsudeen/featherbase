@@ -13,6 +13,7 @@ import { PLATFORM_ROLES, assertSystemManager, getRoles, getRolesMany } from './p
 import { getMeta } from './meta'
 import { tableRelation } from './table-engine'
 import { assertUserPermissions, deleteDoc, getDoc, saveDoc } from './document'
+import { NOT_WHILE_ACTING, actingAs } from './view-as-context'
 import { holdBeforeRowLock } from './row-lock-order'
 import { documentActivity, retainedDocumentCounts } from './document-activity'
 import { countDocs, getList } from './query'
@@ -197,6 +198,8 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     // The privilege is judged here, so an app's bug cannot hand a row away for
     // an ordinary caller. Saves' validators don't run: the row's fields stay.
     handOver: (table, id, person) => operation(async () => {
+      // #1469: who owns a row and who reads it decide access, so neither changes while acting as someone.
+      if (actingAs()) throw new AppError('PermissionError', NOT_WHILE_ACTING)
       const meta = await metaFor(table, false, true)
       if (meta.owner_app !== app) reject('Actions may hand over only their owned rows')
       await assertSystemManager(user)
@@ -216,6 +219,7 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     // its grants already let read it: read-only shares, replaced as a set.
     // The caller must read the row; a person who is not enabled is left out.
     setReaders: (table, id, people) => operation(async () => {
+      if (actingAs()) throw new AppError('PermissionError', NOT_WHILE_ACTING)
       const meta = await metaFor(table, false, true)
       if (meta.owner_app !== app) reject('Actions may set readers only on their owned rows')
       if (!Array.isArray(people) || people.some(person => typeof person !== 'string' || !person)) reject('Readers are a list of Person IDs')

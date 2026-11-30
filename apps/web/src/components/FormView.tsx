@@ -1,3 +1,4 @@
+import { AccessLogSession, useActingMarks } from './ActAs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ModuleCrumb } from './ModuleCrumb'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -228,6 +229,8 @@ export function FormView({
     return doc.data ?? {}
   }, [doc.data, isNew])
 
+  // #1469: whether the last change was a tester's, acting as the person; asked again when the row changes.
+  const actingMarks = useActingMarks(table, [name], !isNew, baseline.updated_at)
   // The baseline the form was last reset to. StrictMode replays effects on
   // mount; resetting again to the SAME baseline would wipe what onload set
   // in the first pass, and onload (once per row) wouldn't restore it.
@@ -617,6 +620,7 @@ export function FormView({
   const reading = !isNew && rowsReadOnly ? m.reading_presentation : null
   // #825: a Version row reads as the change it records; its fields fold away.
   const changeRecord = !isNew && table === 'Version'
+
   const RawDetails = reading || changeRecord ? 'details' : 'div'
 
   // The record fills the space after the sidebar (one-app-chrome): Links, Map and Activity use the whole width;
@@ -1089,6 +1093,7 @@ export function FormView({
       )}
       {reading && <ReadingPresentation presentation={reading} meta={m} values={values} />}
       {changeRecord && <ChangeRecord values={values} />}
+      {!isNew && table === 'Access Log' && <AccessLogSession values={values} />}
       <RawDetails data-testid={reading || changeRecord ? 'raw-details' : undefined}>
       {(reading || changeRecord) && <summary className="mb-4 cursor-pointer rounded-md px-1 py-2 text-sm font-medium text-ink-muted focus-visible:outline-2 focus-visible:outline-accent">{t(changeRecord ? 'Raw JSON' : 'Raw details')}</summary>}
       {/* #1267: a new record's fields are locked while its first save is on the way; an edit made
@@ -1097,7 +1102,7 @@ export function FormView({
         actions={<>
           {/* #1267: one save state for the record, with the time in its tooltip. */}
           <SaveState dirty={dirty} savedHere={banner === 'Saved'} savedAt={savedAt}
-            updatedAt={baseline.updated_at} updatedBy={baseline.updated_by} />
+            updatedAt={baseline.updated_at} updatedBy={baseline.updated_by} acting={actingMarks?.[name]?.updated} />
           {area === 'Form' && (
             <ViewMenu mode={arrangement.mode} columns={arrangement.columns}
               onMode={arrangement.setMode} onColumns={arrangement.setColumns} />

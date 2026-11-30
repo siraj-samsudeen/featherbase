@@ -19,7 +19,7 @@ export function businessReports(person: string, access: { roles: readonly string
  * Platform roles that still open Dash under business roles: they manage access (giving reports, View as), so they
  * need the app open even with no business role. Dash Reader and Dash All-Stores Reader open nothing by themselves here.
  */
-export const MANAGING_ROLES: ReadonlySet<string> = new Set(['System Manager', 'Report Access Manager', 'Team Report Manager', 'View As Tester'])
+export const MANAGING_ROLES: ReadonlySet<string> = new Set(['System Manager', 'Report Access Manager', 'Team Report Manager', 'View As Tester', 'Act As Tester'])
 
 /** What business roles alone would say: a business role holding a Dash permission, a managing role, or any report offered. */
 export const businessRolesOpen = (roles: readonly string[], opensByRole: boolean, offeredCount: number) =>

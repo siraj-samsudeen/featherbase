@@ -50,6 +50,7 @@ const SYSTEM_WRITTEN = [
   'Job Execution',
   'Leaver Sign In',
   'Notification Log',
+  'Request Log',
   'User Event',
   'Version',
 ]
@@ -351,9 +352,14 @@ describe('#432: every write entry point is covered', () => {
     'POST /api/oauth/session': 'sign-in',
     'POST /api/open_admin': 'sign-in: mints a hand-off to the Admin address (#489)',
     'POST /api/events': 'internal writer: the caller\'s own usage events',
+    'POST /api/request_trail': 'internal writer: the caller\'s own clicks, as their page reports them (#1468)',
     'POST /api/view_as/start': 'internal writer: the tester\'s own View as state and its Access Log row (#1222)',
     'POST /api/copy_load': 'internal writer: queues one load job of a read-only copy for a System Manager or its load roles; the copy itself is written only by that job (#1418)',
     'POST /api/view_as/exit': 'internal writer: ends the tester\'s own View as, logged (#1222)',
+    // #1469: Undo puts back only rows a session changed through the save path, which is closed to a
+    // system-written Table while acting (acting-tables.ts): none is ever among them.
+    'POST /api/view_as/sessions/:id/undo': 'internal writer: restores the rows one Act as session changed, logged (#1469)',
+    'POST /api/acting_marks': 'read: which rows were changed by a tester acting as someone (#1469)',
     'POST /api/saved_views': 'saved views',
     'POST /api/saved_views/:name/share': 'saved views',
     'DELETE /api/saved_views/:name': 'saved views',

@@ -13,6 +13,8 @@ import { DayReview, type DayAt, type DayLevel, type ExplainDraft } from '../shar
 import type { DayExplanation, SubDays } from '../shared/days'
 import { NO_SECTION } from '../teamLeader/live'
 import { eachStore, loadExplanations, loadStoreDays, planOf, type Reach, type ReachPlan, type StoreDays } from './live'
+import { can, type Person } from '../shared/can'
+import { useMe } from '../shared/useMe'
 import '../shared/forecasting.css'
 
 const go = (to: string) => { history.pushState(null, '', to); window.dispatchEvent(new PopStateEvent('popstate')) }
@@ -64,6 +66,7 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
     return () => { live = false }
   }, [reach.kind === 'store' ? reach.store : reach.region])
 
+  const me = useMe()
   const subs = useMemo(() => [...stores.values()].flatMap(d => d.subs), [stores])
   const rowIds = useMemo(() => new Map([...stores.values()].flatMap(d => [...d.rowIds])), [stores])
   const byRow = useMemo(() => new Map([...rowIds].map(([id, row]) => [row, id])), [rowIds])
@@ -82,7 +85,8 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
   const levels = region ? [STORE, SECTION] : [SECTION]
   const rootName = region ? reach.region : `${first.store} ${first.name}`
   // who the page speaks as: the person named, else the store's Store Manager today (the org chart)
-  const speaker = region || person !== 'Store Manager' ? person : stores.get(first.store)?.org.storeManagers[0] ?? person
+  // (someone signed in as themselves speaks as themselves: their own name is what the server checks, #1467)
+  const speaker = me && !me.admin && me.names[0] ? me.names[0] : region || person !== 'Store Manager' ? person : stores.get(first.store)?.org.storeManagers[0] ?? person
   const salesTo = [...stores.values()].reduce<string | null>((a, d) => (d.salesTo && (!a || d.salesTo > a) ? d.salesTo : a), null)
 
   // where a day is explained: a section's day (no subcategory) or a subcategory's, at its store
@@ -98,7 +102,11 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
     return explanations.filter(e => e.day === d && places.has(`${e.store}|${e.section}`)).length
   }
   // a Store Manager explains their store's sections and subcategories; a section the org chart places nowhere can't be
-  const canExplain = (a: DayAt) => !region && (a.path.length === levels.length || !!a.sub) && a.members[0]?.section !== NO_SECTION
+  // #1467: the store's Store Manager explains its days (shared/can.ts); RB, a head, anyone else reads
+  const actor: Person | null = !me ? null : !me.admin ? me.person : region ? null
+    : { employees: stores.get(first.store)?.org.storeManagerIds ?? [], jobs: [{ role: 'Store Manager', store: first.store }] }
+  const mayExplain = !region && can(actor, 'explain_day', { store: first.store, section: null, head: null })
+  const canExplain = (a: DayAt) => mayExplain && (a.path.length === levels.length || !!a.sub) && a.members[0]?.section !== NO_SECTION
   const save = async (d: ExplainDraft, replacing: DayExplanation | undefined, a: DayAt) => {
     const s0 = a.members[0], got = stores.get(s0.store ?? '')!
     const mine = replacing && replacing.by === speaker ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}

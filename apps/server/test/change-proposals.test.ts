@@ -10,6 +10,8 @@ import { tableRelation } from '../src/table-engine'
 import { expectRefused } from './fixtures'
 import { getRoles, getRolesMany } from '../src/permissions'
 import { canSignInNow, canSignInNowAmong } from '../src/identities'
+import { runViewingAs } from '../src/view-as-context'
+import { undoActSession } from '../src/act-as'
 
 // #975: the first slice of #627's Change Proposal, through a proof app that hands each helper
 // call straight through. Every person, place and row here is made up.
@@ -504,5 +506,32 @@ describe('the maker withdraws, a proposal ends a row, an approver applies anothe
     const applied = await probe(manager, { op: 'approve', id: proposal.row_id, decision: { ...approval(manager.user), instead: { label: 'Linen' }, reason: 'Put in Linen instead.' } })
     expect(applied).toMatchObject({ state: 'Applied', result_row: 'P-2', decision_reason: 'Put in Linen instead.' })
     expect(await placement('P-2')).toMatchObject({ label: 'Linen', site: 'North' })
+  })
+})
+
+// #1469: a proposal made or withdrawn while a tester acts as its maker is recorded with the tester.
+describe('a change proposal made while acting', () => {
+  test('is listed under the Act as session, made and withdrawn; one approved while acting leaves the mark in the history of the row', async ({ admin, createUser }) => {
+    const { maker, manager } = await setUp(admin, createUser)
+    await sql`insert into act_as_session (id, tester) values ('act_proposal_test', ${admin.user!})`
+    const acting = { tester: admin.user!, person: maker.user!, name: 'Maker', acting: true, session: 'act_proposal_test' }
+    const proposal = await runViewingAs(acting, () => probe(maker, ask(manager.user)))
+    await runViewingAs(acting, () => probe(maker, { op: 'withdraw', id: proposal.row_id }))
+    expect(await sql`select tester, person, kind, before->>'proposal_state' as was, after->>'proposal_state' as now from act_as_change
+      where session = 'act_proposal_test' and ref_table = 'Change Proposal' and ref_name = ${proposal.row_id} order by id`).toEqual([
+      { tester: admin.user, person: maker.user, kind: 'created', was: null, now: 'Pending' },
+      { tester: admin.user, person: maker.user, kind: 'changed', was: 'Pending', now: 'Withdrawn' },
+    ])
+    // Undo leaves the proposal itself alone, and says why.
+    const undone = await undoActSession({ kind: 'person', row_id: admin.user! } as never, 'act_proposal_test')
+    expect(undone.skipped).toEqual([expect.objectContaining({ table: 'Change Proposal', row: proposal.row_id, reason: expect.stringContaining('Undo does not take back') })])
+    await sql`insert into act_as_session (id, tester) values ('act_proposal_test_2', ${admin.user!})`
+    // Approved while a tester acts as the manager: the row's history entry carries the mark too.
+    const second = await probe(maker, ask(manager.user))
+    const asManager = { ...acting, person: manager.user!, name: 'Manager', session: 'act_proposal_test_2' }
+    await runViewingAs(asManager, () => probe(manager, { op: 'approve', id: second.row_id, decision: approval(manager.user) }))
+    const notes = await sql`select data->'acting' as acting from version where data->>'change_proposal' = ${second.row_id}`
+    expect(notes.length).toBeGreaterThan(0)
+    for (const note of notes) expect(note.acting).toEqual({ tester: admin.user, person: manager.user, session: 'act_proposal_test_2' })
   })
 })
