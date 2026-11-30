@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Field, Select, inputClasses, fmtDateTime, StatusPill } from '@featherbase/shop-floor'
 import { api, getSessionUser } from './api'
-import { discussionKey, hasUnreadActivity, lastChanged, needsAttention, questionState, repliesTo, useDiscussions, useMembers, type Message } from './discussions'
+import { discussionKey, hasUnreadActivity, lastChanged, needsAttention, questionState, repliesTo, replyLabel, useDiscussions, useMembers, type Message } from './discussions'
 import { Markdown } from './Markdown'
 
 const seenKey = ['task-management', 'discussion-seen']
@@ -94,5 +94,5 @@ function Reply({ root, busy, save }: { root: Message; busy: boolean; save: (row:
   return <form className="space-y-2" onSubmit={async event => {
     event.preventDefault()
     if (await save({ task: root.task, parent_message: root.row_id, kind: 'Reply', body: body.trim() })) setBody('')
-  }}><Field label={`Reply to ${root.body}`}><textarea className={inputClasses()} value={body} onChange={event => setBody(event.target.value)} rows={2} required /></Field><Button type="submit" disabled={busy || !body.trim()}>Reply</Button></form>
+  }}><Field label={replyLabel(root.body)}><textarea className={inputClasses()} value={body} onChange={event => setBody(event.target.value)} rows={2} required /></Field><Button type="submit" disabled={busy || !body.trim()}>Reply</Button></form>
 }
