@@ -42,6 +42,6 @@ export { Grid, PendingBar, gridKey, type GridColumn, type GridRow, type GridStep
 export { LinkLine, LinkSection, TickMark, ToneChip, type ChipTone } from './LinkLine'
 export { FindingCard, type FindingTone } from './FindingCard'
 export { cellClasses, headCellClasses, RowDensityContext, TABLE_CLASSES, useRowDensity, type RowDensity } from './TableLook'
-export { placeCard, useTopLayer, type TopLayerPlace } from './TopLayer'
+export { TOP_LAYER_COVER, placeCard, useTopLayer, useTopLayerCover, type TopLayerPlace } from './TopLayer'
 export { PartsBar, partsText, type Part } from './PartsBar'
 export { ChipButton, ChoiceChip } from './ChipButton'
