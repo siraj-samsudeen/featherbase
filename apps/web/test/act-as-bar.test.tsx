@@ -3,7 +3,7 @@
 // says which it is. While acting the bar counts the session's changes, lists them, and at Exit
 // asks whether to keep or undo them.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
@@ -13,6 +13,7 @@ import { test, expect } from './pg-test'
 import { setSession } from '../src/lib/api'
 import { setViewedPerson } from '../src/lib/viewing-as'
 import { ACTING_AS_ATTRIBUTE, VIEWING_AS_ATTRIBUTE, ViewAsBanner, ViewAsButton } from '../src/components/ViewAs'
+import { mountBar } from '../src/bar/mount'
 
 const WAIT = { timeout: 10_000 }
 let reload: ReturnType<typeof vi.fn>
@@ -197,4 +198,46 @@ test('Keep them exits and leaves the changes', async ({ admin, createUser }) => 
   await waitFor(() => expect(reload).toHaveBeenCalled(), WAIT)
   expect(await sql`select row_id from actionproof.work`).toEqual([{ row_id: 'made' }])
   expect(await sql`select count(*)::int as n from view_as_session`).toEqual([{ n: 0 }])
+})
+
+// On an app's own page (Forecasting on staging, 01-Dec-2026) the bar is drawn in a shadow root that
+// holds the platform's styles. Exit's question used to open on the app's <body>, outside that root:
+// unstyled, under the app's page, so Exit looked dead. It opens in the bar's own root, over the page.
+test("on an app's page, Exit's question opens in the bar's own root, over the app's page, and Keep them exits", async ({ admin, createUser }) => {
+  const { priya, meena } = await actAsWorld(admin, createUser)
+  await start(priya, meena.user)
+  await save(priya, { row_id: 'made', title: 'Made while acting' })
+  setSession(priya.token!, { row_id: priya.user!, email: null, full_name: 'Priya Tester' })
+  setViewedPerson({ row_id: meena.user!, full_name: 'Meena Leader' })
+  const host = document.createElement('featherbase-bar')
+  host.dataset.app = 'actionproof'
+  host.dataset.title = 'Action proof'
+  document.body.prepend(host)
+  // jsdom has no top layer: stand in for the browser's, and see what is lifted into it.
+  const lifted: Element[] = []
+  HTMLElement.prototype.showPopover = function (this: HTMLElement) { lifted.push(this) }
+  HTMLElement.prototype.hidePopover = function () {}
+  const { unmount } = mountBar(host)
+  try {
+    const bar = within(host.shadowRoot!.querySelector<HTMLElement>('[data-testid="bar-theme-root"]')!)
+    const banner = await bar.findByTestId('view-as-banner', {}, WAIT)
+    await waitFor(() => expect(within(banner).getByTestId('acting-changes')).toHaveTextContent('1 change'), WAIT)
+    await userEvent.click(within(banner).getByTestId('view-as-exit'))
+    const dialog = await bar.findByTestId('exit-act-as', {}, WAIT)
+    // Nothing of it lands on the app's own page, where the platform's styles do not reach.
+    expect(document.body.querySelector('[data-testid="exit-act-as"]')).toBeNull()
+    // Lifted into the browser's top layer, over everything on the app's page.
+    const cover = dialog.closest('[data-testid="exit-act-as-overlay"]')
+    expect(cover).toHaveAttribute('popover', 'manual')
+    expect(lifted).toContain(cover)
+    await waitFor(() => expect(dialog).toHaveTextContent('You made 1 change as Meena Leader'), WAIT)
+    await userEvent.click(within(dialog).getByTestId('exit-keep'))
+    await waitFor(() => expect(reload).toHaveBeenCalled(), WAIT)
+    expect(await sql`select count(*)::int as n from view_as_session`).toEqual([{ n: 0 }])
+  } finally {
+    act(() => unmount())
+    host.remove()
+    delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+    delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
+  }
 })

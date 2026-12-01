@@ -113,10 +113,20 @@ describe('the View as button and window', () => {
     state = { may: true }
     show(<aside data-testid="sidebar" style={{ transform: 'translateX(0)', width: 280 }}><ViewAsButton compact place="sidebar" /></aside>)
     await screen.findByTestId('view-as-button')
-    fireEvent.keyDown(document, { key: 'K', ctrlKey: true, shiftKey: true })
-    const palette = screen.getByTestId('view-as-palette')
-    expect(screen.getByTestId('sidebar').contains(palette)).toBe(false)
-    expect(palette.parentElement).toBe(document.body)
+    // jsdom has no top layer: stand in for the browser's, and see what is lifted into it.
+    const lifted: Element[] = []
+    HTMLElement.prototype.showPopover = function (this: HTMLElement) { lifted.push(this) }
+    HTMLElement.prototype.hidePopover = function () {}
+    try {
+      fireEvent.keyDown(document, { key: 'K', ctrlKey: true, shiftKey: true })
+      const palette = screen.getByTestId('view-as-palette')
+      // The top layer, not the body: on an app's page the body is outside the bar's styles (Exit, 01-Dec-2026).
+      expect(palette).toHaveAttribute('popover', 'manual')
+      expect(lifted).toContain(palette)
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+      delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
+    }
   })
 
   test('while viewing, the banner takes the button’s place; the shortcut still opens the picker', async () => {
