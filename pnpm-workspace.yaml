@@ -21,9 +21,14 @@ minimumReleaseAgeExclude:
 # nyc and vite-plugin-istanbul use, and their latest releases (nyc 18.0.0,
 # test-exclude 8.0.0) still ask for glob ^13 and minimatch ^10. Drop each line
 # once those parents allow the fixed major.
+#
+# cross-spawn before 7.1.0 allows command injection on Windows when spawning
+# batch files (GHSA-ghv9-86vm-4v8m, #1488). @fission-ai/openspec 2.0.0 pins
+# cross-spawn to exactly 7.0.6. Drop the line once openspec allows >=7.1.0.
 overrides:
   glob@<14.0.2: ^14.0.2
   minimatch@<11.0.1: ^11.0.1
+  cross-spawn@<7.1.0: ^7.1.2
 
 patchedDependencies:
   '@fission-ai/openspec@2.0.0': patches/@fission-ai__openspec@2.0.0.patch
