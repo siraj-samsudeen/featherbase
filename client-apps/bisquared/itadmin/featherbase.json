@@ -1,0 +1,208 @@
+{
+  "manifestVersion": 1,
+  "platformVersion": "2026-10",
+  "name": "itadmin",
+  "title": "BiSquared Admin",
+  "summary": "Company assets inventory and subscriptions",
+  "icon": "list",
+  "client": "dist/client",
+  "entryTable": "itadmin.asset",
+  "recordPages": {
+    "itadmin.asset": "/itadmin/#page=assets&row={row}",
+    "itadmin.subscription": "/itadmin/#page=subscriptions&row={row}"
+  },
+  "roles": [
+    "IT Admin"
+  ],
+  "records": {
+    "itadmin.asset": {},
+    "itadmin.subscription": {}
+  },
+  "sidebar": {
+    "version": 1,
+    "sections": [
+      {
+        "id": "admin",
+        "title": "Admin",
+        "items": [
+          {
+            "id": "assets",
+            "label": "Assets Inventory",
+            "address": "#page=assets",
+            "icon": "box"
+          },
+          {
+            "id": "subscriptions",
+            "label": "Subscriptions",
+            "address": "#page=subscriptions",
+            "icon": "refresh"
+          }
+        ]
+      }
+    ]
+  },
+  "tables": [
+    {
+      "name": "itadmin.asset",
+      "label": "Asset",
+      "module": "Admin",
+      "id_pattern": "AST-.#####",
+      "title_column": "asset_name",
+      "columns": [
+        {
+          "column_name": "asset_name",
+          "label": "Name",
+          "column_type": "Data",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "asset_type",
+          "label": "Type",
+          "column_type": "Choice",
+          "choices": "Laptop\nDesktop\nMonitor\nPhone\nMS Office Licence\nSoftware Licence\nOther",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "serial_or_key",
+          "label": "Serial / Licence Key",
+          "column_type": "Data",
+          "in_list_view": true
+        },
+        {
+          "column_name": "assigned_to",
+          "label": "Assigned To",
+          "column_type": "Reference",
+          "reference_table": "Person",
+          "in_list_view": true
+        },
+        {
+          "column_name": "status",
+          "label": "Status",
+          "column_type": "Choice",
+          "choices": "In Use\nIn Stock\nIn Repair\nRetired",
+          "default_value": "In Stock",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "purchase_date",
+          "label": "Purchase Date",
+          "column_type": "Date"
+        },
+        {
+          "column_name": "cost",
+          "label": "Cost",
+          "column_type": "Currency"
+        },
+        {
+          "column_name": "expiry_date",
+          "label": "Expiry / Warranty End",
+          "column_type": "Date",
+          "in_list_view": true
+        },
+        {
+          "column_name": "notes",
+          "label": "Notes",
+          "column_type": "Long Text"
+        }
+      ]
+    },
+    {
+      "name": "itadmin.subscription",
+      "label": "Subscription",
+      "module": "Admin",
+      "id_pattern": "SUB-.#####",
+      "title_column": "service",
+      "columns": [
+        {
+          "column_name": "service",
+          "label": "Service",
+          "column_type": "Data",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "vendor",
+          "label": "Vendor",
+          "column_type": "Data",
+          "in_list_view": true
+        },
+        {
+          "column_name": "plan",
+          "label": "Plan",
+          "column_type": "Data"
+        },
+        {
+          "column_name": "seats",
+          "label": "Seats",
+          "column_type": "Int",
+          "in_list_view": true
+        },
+        {
+          "column_name": "cost",
+          "label": "Cost",
+          "column_type": "Currency",
+          "in_list_view": true
+        },
+        {
+          "column_name": "billing_cycle",
+          "label": "Billing Cycle",
+          "column_type": "Choice",
+          "choices": "Monthly\nQuarterly\nYearly",
+          "in_list_view": true
+        },
+        {
+          "column_name": "renewal_date",
+          "label": "Renewal Date",
+          "column_type": "Date",
+          "in_list_view": true
+        },
+        {
+          "column_name": "owner",
+          "label": "Owner",
+          "column_type": "Reference",
+          "reference_table": "Person"
+        },
+        {
+          "column_name": "status",
+          "label": "Status",
+          "column_type": "Choice",
+          "choices": "Active\nTrial\nCancelled\nExpired",
+          "default_value": "Active",
+          "in_list_view": true
+        },
+        {
+          "column_name": "notes",
+          "label": "Notes",
+          "column_type": "Long Text"
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "table": "itadmin.asset",
+      "role": "IT Admin",
+      "can_read": true,
+      "can_write": true,
+      "can_create": true
+    },
+    {
+      "table": "itadmin.subscription",
+      "role": "IT Admin",
+      "can_read": true,
+      "can_write": true,
+      "can_create": true
+    }
+  ],
+  "migrations": [
+    {
+      "id": "own_pages",
+      "fromVersion": "0.1.0",
+      "toVersion": "0.2.0",
+      "operations": []
+    }
+  ]
+}
