@@ -4,12 +4,12 @@
 // it at the top of this page and answers it there. "Ask a question" is drawn only where the rule says the viewer may
 // ask about that line (shared/can.ts). The page knows only these shapes; who keeps them is the caller's.
 import { Fragment, useState } from 'react'
-import { Button, Chip, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Button, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
 import { day, inr, pc } from '../shared/model'
 import { when } from '../shared/review'
-import { labelOf, useReasons } from '../shared/reasons'
-import { PersonLink, StoreLink } from '../shared/records'
+import { useReasons } from '../shared/reasons'
+import { PersonLink, ReasonChips, StoreLink } from '../shared/records'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import { FILTERS, STANDING_WORDS, filtered, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
@@ -108,7 +108,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
                   <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
                   <td className={cell(false, false, 'cg-num')}><span className="cg-name"><span className="font-normal">{inr(c.from)} → </span>{inr(c.to)}</span>
                     <span className={cx('cg-sub', c.to >= c.from ? 'text-positive' : 'text-negative')}>{pc(c.to, c.from)}</span></td>
-                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons">{c.reasons.map(r => <Chip key={r} hue="grey" compact>{labelOf(reasons, r)}</Chip>)}</span>}<span>“{c.why}”</span>
+                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}<span>“{c.why}”</span>
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
                   <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c)}</StatusPill>
                     {mayAsk && asking !== c.id && <div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div>}</td>

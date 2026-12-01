@@ -3,10 +3,11 @@
 // explanation — and, for the one who decides (the Store Manager), Approve · Edit the number · Send back, with Undo.
 // Anyone else sees it waiting. The row pills say where each subcategory's change stands.
 import { useState, type ReactNode } from 'react'
-import { Button, Chip, Notice, RecordLink, StatusPill, inputClasses } from '@featherbase/shop-floor'
+import { Button, Notice, RecordLink, StatusPill, inputClasses } from '@featherbase/shop-floor'
 import { count, day, inr, pc, type Line } from './model'
 import { changeWords, type ProposalActions, type ProposalItem } from './review'
-import { labelOf, useReasons } from './reasons'
+import { useReasons } from './reasons'
+import { ReasonChips } from './records'
 import { LINE_TABLE } from './ReviewTree'
 
 const signed = (a: number, b: number) => <span className={a >= b ? 'text-positive' : 'text-negative'}>{pc(a, b)}</span>
@@ -52,7 +53,7 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, 
       <div className="fr-pnums"><span className="fr-dim">Feather Forecast</span> <b>{inr(p.forecast)}</b> <span className="fr-dim">→ proposes</span> <b>{inr(p.proposed)}</b> {signed(p.proposed, p.forecast)}
         {p.change.scope === 'day' || p.change.method === 'percent' ? <span className="fr-dim"> · {changeWords(p.change, inr, day)}</span> : null}</div>
       <div className="fr-live">{unit ? `= ${count(p.proposed / unit)} pcs at ASP ₹${count(unit)} · ` : ''}{pc(p.proposed, l.r31)} on last month · {pc(p.proposed, l.ly)} on last year · {pc(p.proposed, l.aop)} on AOP ({inr(l.aop)})</div>
-      <div className="fr-pwhy">{p.reasons.map(r => <Chip key={r} hue="grey" compact>{labelOf(reasons, r)}</Chip>)}<span>“{p.note}”</span></div>
+      <div className="fr-pwhy"><ReasonChips codes={p.reasons} reasons={reasons} /><span>“{p.note}”</span></div>
       {act}
     </div>
   )
