@@ -16,7 +16,8 @@ const rowsOf = (store: string, n: number) => Array.from({ length: n }, () => ({ 
 describe('loadStore', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    api.readOp.mockResolvedValue(org)
+    // org_chart answers by store, each store asked getting the same chart here
+    api.readOp.mockImplementation(async (_name: string, payload: { stores: { store: string }[] }) => Object.fromEntries(payload.stores.map(s => [s.store, org])))
     api.listWhere.mockResolvedValue([])
     api.listReview.mockResolvedValue([])
     api.listCopy.mockImplementation(async (table: string, fields: string[], filters: [string, string, unknown][]) => {
