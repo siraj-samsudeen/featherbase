@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { PrincipalLink } from '../lib/people'
 import { useChangeFormat } from '../lib/change-format'
-import { Notice, RecordLink, buttonClasses, cardClasses, fmtCount, fmtInstant } from '@featherbase/shop-floor'
+import { Notice, RecordLink, TOP_LAYER_COVER, buttonClasses, cardClasses, fmtCount, fmtInstant, useTopLayerCover } from '@featherbase/shop-floor'
 
 /** Who really made a change that reads as someone else's. Names come with it where the server sends them. */
 export interface ActingMark {
@@ -203,8 +203,11 @@ export function AccessLogSession({ values }: { values: Record<string, unknown> }
 export function ExitActAs({ session, changes, people, onExit, onClose }: { session: string; changes: number; people: string; onExit: () => void; onClose: () => void }) {
   const [step, setStep] = useState<'ask' | 'show' | 'undo'>('ask')
   const [undone, setUndone] = useState(false)
+  // Over everything, from wherever it is drawn: on an app's page, inside the bar's shadow root.
+  const cover = useRef<HTMLDivElement>(null)
+  useTopLayerCover(cover)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 text-ink" onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div ref={cover} className={`${TOP_LAYER_COVER} z-50 flex items-center justify-center bg-scrim/40 p-4 text-ink`} data-testid="exit-act-as-overlay" onClick={onClose} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="exit-act-as-title" className={cardClasses('w-full max-w-xl p-4')} data-testid="exit-act-as" onClick={(e) => e.stopPropagation()}>
         <h2 id="exit-act-as-title" className="mb-2 text-base font-semibold text-ink">You made {countOf(changes)} as {people}</h2>
         {step === 'ask'

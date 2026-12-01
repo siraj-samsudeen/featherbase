@@ -9,12 +9,11 @@
 // window in the middle of the page. Dash's "What a person sees" offers a third
 // (E), which starts View as directly.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, getSessionUser } from '../lib/api'
 import { setViewedPerson, viewedPerson } from '../lib/viewing-as'
 import { ActSessionChanges, ExitActAs, actSessionQuery, countOf, namesOf } from './ActAs'
-import { Card, EmptyState, Eye, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, useTopLayer } from '@featherbase/shop-floor'
+import { Card, EmptyState, Eye, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, TOP_LAYER_COVER, useTopLayer, useTopLayerCover } from '@featherbase/shop-floor'
 
 export interface ViewAsPerson {
   person: string
@@ -282,9 +281,9 @@ export function ViewAsBanner() {
           <ActSessionChanges session={viewing.session} />
         </div>
       )}
-      {panel === 'exit' && viewing.session && createPortal(
-        <ActSessionExit session={viewing.session} changes={made} onExit={exit} onClose={() => setPanel(null)} />,
-        document.body,
+      {/* In the banner's own tree, so on an app's page it keeps the bar's styles; it lifts itself over the page. */}
+      {panel === 'exit' && viewing.session && (
+        <ActSessionExit session={viewing.session} changes={made} onExit={exit} onClose={() => setPanel(null)} />
       )}
     </div>
   )
@@ -297,6 +296,21 @@ function ActSessionExit({ session: current, changes: made, onExit, onClose }: { 
   const [changes] = useState(made)
   const found = useQuery(actSessionQuery(session))
   return <ExitActAs session={session} changes={changes} people={namesOf(found.data?.people ?? [])} onExit={onExit} onClose={onClose} />
+}
+
+/** B: the picker as a window in the middle of the page. In the top layer, so the sidebar holding the
+ *  button does not hold it to its width, and on an app's page it stays in the bar's styled shadow root. */
+function PickerWindow({ panel, word, state }: { panel: React.RefObject<HTMLDivElement | null>; word: string; state: ViewAsState }) {
+  const cover = useRef<HTMLDivElement>(null)
+  useTopLayerCover(cover)
+  return (
+    <div ref={cover} className={`${TOP_LAYER_COVER} z-50 flex items-start justify-center bg-scrim/40 px-2 pt-[12vh]`} data-testid="view-as-palette">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label={word} className={cardClasses('w-[min(36rem,100%)] p-3')}>
+        <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><UserRoundSearch aria-hidden size={16} />{word} someone</h2>
+        <ViewAsPicker state={state} autoFocus />
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -344,17 +358,7 @@ export function ViewAsButton({ compact, place = 'bar' }: {
           <ViewAsPicker state={data} autoFocus />
         </div>
       )}
-      {/* To the body: the button may sit in the sidebar, which would otherwise hold
-          this fixed window to its own width instead of the middle of the page. */}
-      {open === 'window' && createPortal(
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-scrim/40 px-2 pt-[12vh]" data-testid="view-as-palette">
-          <div ref={panel} role="dialog" aria-modal="true" aria-label={word} className={cardClasses('w-[min(36rem,100%)] p-3')}>
-            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><UserRoundSearch aria-hidden size={16} />{word} someone</h2>
-            <ViewAsPicker state={data} autoFocus />
-          </div>
-        </div>,
-        document.body,
-      )}
+      {open === 'window' && <PickerWindow panel={panel} word={word} state={data} />}
     </div>
   )
 }
