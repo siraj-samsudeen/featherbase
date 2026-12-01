@@ -20,7 +20,8 @@ import { ChangeForm } from '../shared/ChangeForm'
 import { Questions } from '../shared/Questions'
 import { HelpTab } from '../shared/Help'
 import { aopText, aopTone } from '../shared/Aop'
-import { labelOf, useReasons } from '../shared/reasons'
+import { useReasons } from '../shared/reasons'
+import { ReasonList } from '../shared/records'
 import { chainHeader, reviewLines, type ChainPageProps } from '../shared/chainPage'
 import { can, type Action } from '../shared/can'
 import { lineAt, storeSeat } from '../shared/seat'
@@ -174,7 +175,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
                 <td className={c(false, false, 'sm-num')}>{inr(l.r31)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.ly)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.aop)}</td>
-                <td className={c(false, true, 'sm-wrap')}>{p.reasons.map(c => labelOf(reasons, c)).join(', ')}</td>
+                <td className={c(false, true, 'sm-wrap')}><ReasonList codes={p.reasons} reasons={reasons} /></td>
               </tr>
               {isOpen && <tr><td colSpan={HEADINGS.length} className="sm-panelcell">
                 <LinePanel item={l} header={header} storeStep={storeStep} aop onHelp={t => onHelp(t, l.rowId)} answer={answer(l)} />
