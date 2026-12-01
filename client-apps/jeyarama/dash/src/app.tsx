@@ -1,7 +1,7 @@
 // Feather Dash's report page (rendered by main.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { accessFacts, read } from './api'
-import { REPORT_TIMEOUT_MS, reachMessage, type ReachMessage, isMonthChoice, monthChooser, type MonthChoice, noAccessHelp, type NoAccessHelp, headingParts, periodLine, whyLine, storeChooser, visibleState, firstStore, liveFrame, pageView, reportLoader, type LoadState } from './page'
+import { DIVE_EVENTS, REPORT_TIMEOUT_MS, reachMessage, type ReachMessage, isMonthChoice, monthChooser, type MonthChoice, noAccessHelp, type NoAccessHelp, headingParts, periodLine, whyLine, storeChooser, visibleState, firstStore, liveFrame, pageView, reportLoader, type LoadState } from './page'
 import type { Heading } from './report'
 import { DashSidebar, DEPARTMENT_ADDRESS, SECTIONS_ADDRESS, readReports, type ReportLink } from './sections-page'
 import { PrefillBanner, awayLine, capital, sentence, type Setup } from './department-page'
@@ -56,6 +56,7 @@ const reportInAddress = () => new URLSearchParams(window.location.search).get('r
 type ReportAnswer = { state: string; heading?: Heading; period_start?: string; period_end?: string; pickers_in_dive?: boolean }
 
 const NO_FILTER_READS: Readonly<Record<string, string>> = { report: 'report_open', embed_session: 'embed_open' }
+const isDiveEvent = (name: string) => (Object.values(DIVE_EVENTS) as string[]).includes(name)
 
 export function Dash() {
   // The reader's reports, for whether this one takes a store: undefined until answered.
@@ -71,6 +72,9 @@ export function Dash() {
   // A report taking no filter opens through its own reads, which need no reach.
   const noFilter = useRef(false)
   noFilter.current = !!current?.no_filter
+  // #1483: what the page tells the server about a Dive that never said it was ready names the report on show.
+  const shownReport = useRef<string | undefined>(undefined)
+  shownReport.current = current?.key
   // undefined until the first store is known: the reads wait for it (one call per read per load).
   const [store, setStore] = useState<{ value: string | undefined } | undefined>(undefined)
   const [month, setMonth] = useState<MonthChoice>(monthInAddress)
@@ -83,7 +87,9 @@ export function Dash() {
   // report couldn't open. A late answer, or one for a store no longer on show, is ignored.
   // The Dive sends its ready message to this page's origin (#4453), which only the page knows.
   const loader = useMemo(() => reportLoader<ReportAnswer>((name, payload) =>
-    read(noFilter.current ? NO_FILTER_READS[name] ?? name : name, { ...payload, ...(named ? { report: named } : {}), ...(name === 'embed_session' ? { app_origin: location.origin } : {}) }), setState), [named])
+    read(noFilter.current ? NO_FILTER_READS[name] ?? name : name, { ...payload, ...(named ? { report: named } : {}),
+      ...(isDiveEvent(name) && shownReport.current ? { report: shownReport.current } : {}),
+      ...(name === 'embed_session' ? { app_origin: location.origin } : {}) }), setState), [named])
   // Choosing a store: the store on show, repeated, changes nothing (round 9); another store drops
   // the previous store's answers at once (round 8), and its effect below opens it.
   const choose = useMemo(() => storeChooser(loader, value => { chosen.current.store = value; setStore({ value }) }, () => chosen.current.month), [loader])

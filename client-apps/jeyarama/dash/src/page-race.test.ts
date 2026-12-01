@@ -92,7 +92,7 @@ describe("an earlier store's frame", () => {
     vi.useFakeTimers()
     const pending: Record<string, ((v: unknown) => void)[]> = { report: [], embed_session: [] }
     let state: LoadState = { embed: undefined, report: undefined, frameFailed: false, timedOut: false, diveReady: false }
-    const loader = reportLoader(name => new Promise(resolve => pending[name].push(resolve)), s => { state = s })
+    const loader = reportLoader(name => new Promise(resolve => pending[name].push(resolve)), s => { state = s }, undefined, undefined, 0)
     loader.open('9901')
     const earlier = loader.current()
     loader.open('9902')
@@ -121,7 +121,7 @@ describe('choosing a store (Codex round 8)', () => {
   it('drops an earlier store\'s answer that arrives after the choice but before the new store opens', async () => {
     const pending: Record<string, ((v: unknown) => void)[]> = { report: [], embed_session: [] }
     let state: LoadState<{ state: string; store: string }> = { embed: undefined, report: undefined, frameFailed: false, timedOut: false, diveReady: false }
-    const loader = reportLoader<{ state: string; store: string }>(name => new Promise(resolve => pending[name].push(resolve)), s => { state = s })
+    const loader = reportLoader<{ state: string; store: string }>(name => new Promise(resolve => pending[name].push(resolve)), s => { state = s }, undefined, undefined, 0)
     loader.open('9901')
     loader.select('9902')
     pending.report[0]({ state: 'ready', store: '9901' })
@@ -163,7 +163,7 @@ describe('random interleavings of checks, reads, picks, Try again and timeouts',
         pending.push({ name, store: String(payload.store ?? ''), d })
         return d.promise
       }
-      const loader = reportLoader<{ state: string; store: string }>(read, s => { state = s })
+      const loader = reportLoader<{ state: string; store: string }>(read, s => { state = s }, undefined, undefined, 0)
       let shown: string | undefined
       let listeners: ((s: string) => void)[] = []
       const listen = (cb: (s: string) => void) => { listeners.push(cb); return () => { listeners = listeners.filter(l => l !== cb) } }
