@@ -323,7 +323,9 @@ function StatusMenu({ moves, choose, box, ticket }: { moves: HeaderAction[]; cho
     <div className="status-menu" ref={box}>
       <button type="button" className={`status-trigger status-${status(ticket)}`} aria-label={`Change status from ${ticket.ticket_state}`}
         aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="status-dot" aria-hidden="true" />{stateLabel(ticket.ticket_state)}<span className="status-arrow" aria-hidden="true">▾</span>
+        <span className="status-label">Status</span>
+        <span className="status-value"><span className="status-dot" aria-hidden="true" />{stateLabel(ticket.ticket_state)}</span>
+        <span className="status-arrow" aria-hidden="true">▾</span>
       </button>
       {open && (
         <div className="more-menu status-options" role="menu" aria-label="Change status">

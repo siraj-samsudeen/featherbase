@@ -40,7 +40,7 @@ describe('the ticket page reads at a glance (#1233)', () => {
   // #1492: the status moves are one control at the row's start (the state, New ▾, holding Start and Resolve ticket) and the red
   // ✕ Cancel ticket (140) stands at its end; neither goes under More. The rest fit in what they leave:
   // Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92, More ▾ 68, 6px between.
-  const STATUS = ['New▾']
+  const STATUS = ['StatusNew▾']
   const REST = ['Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work']
   const CANCEL = '✕ Cancel ticket'
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
