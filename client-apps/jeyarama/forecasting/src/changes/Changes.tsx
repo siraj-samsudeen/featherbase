@@ -3,8 +3,9 @@
 // here and ask about them. A question is a forecast_question about the change; the person who made the change sees
 // it at the top of this page and answers it there. "Ask a question" is drawn only where the rule says the viewer may
 // ask about that line (shared/can.ts). The page knows only these shapes; who keeps them is the caller's.
-import { Fragment, useState } from 'react'
-import { Button, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Fragment, useState, type ReactNode } from 'react'
+import type { RowPerson } from '../api'
+import { Button, Notice, PageHeader, RecordLink, RowPersonLabel, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
 import { day, inr, pc } from '../shared/model'
 import { when } from '../shared/review'
@@ -18,8 +19,11 @@ import './changes.css'
 const TONE: Record<Standing, 'caution' | 'positive' | 'neutral'> = { waiting: 'caution', final: 'positive', approved: 'positive', replaced: 'neutral', sent_back: 'neutral' }
 /** "26-Nov-2026, 11:20" in India. */
 const stamp = (iso: string) => (iso.length > 10 ? `${day(iso.slice(0, 10))}, ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))}` : iso ? day(iso) : '—')
-const standingWords = (c: FeedChange) => c.standing === 'approved' ? `Approved by ${c.decidedBy}` : c.standing === 'replaced' ? `Replaced by ${c.decidedBy}'s number`
-  : c.standing === 'sent_back' ? `Sent back by ${c.decidedBy}` : STANDING_WORDS[c.standing]
+/** A person named on a change: the platform's label (with the Act as mark) on a real Run, else their name. */
+type Named = (name: string, labelled?: RowPerson) => ReactNode
+const standingWords = (c: FeedChange, named: Named): ReactNode => c.standing === 'approved' ? <>Approved by {named(c.decidedBy ?? '', c.decidedByPerson)}</>
+  : c.standing === 'replaced' ? <>Replaced by {named(c.decidedBy ?? '', c.decidedByPerson)}'s number</>
+    : c.standing === 'sent_back' ? <>Sent back by {named(c.decidedBy ?? '', c.decidedByPerson)}</> : STANDING_WORDS[c.standing]
 
 /** A box to write a question or an answer in, with its two buttons. */
 function Write({ label, placeholder, send, onSend, onCancel }: { label: string; placeholder: string; send: string; onSend: (text: string) => void; onCancel: () => void }) {
@@ -40,9 +44,10 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   /** Who the page is for, in words ("Selvi · Store Manager · LKS"). */
   who: string
   changes: FeedChange[]; questions: FeedQuestion[]
-  /** Whose buttons are drawn (the rule's person), and the name their own changes and questions carry. */
+  /** Whose buttons are drawn (the rule's person), and who the viewer is: their Person id on a real Run (#1498), their
+   *  name on the made-up chain, which has no ids. */
   actor: Person | null; me: string
-  /** The org chart's people → their Employee rows, for their links. */
+  /** The made-up chain's people → their Employee rows, for their links (a real Run's people carry the platform's label). */
   people?: Record<string, string>
   /** Where a change's line opens, for the viewer; none when they have no page that shows it. */
   hrefFor: (c: FeedChange) => string | undefined
@@ -58,21 +63,23 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const byId = new Map(changes.map(c => [c.id, c]))
   const shown = filtered(changes, filter)
   // questions put to the viewer about their own changes, still open: the first thing they see
-  const forMe = questions.filter(q => q.askedOf === me && !q.answer && byId.has(q.change))
-  const person = (name: string) => <PersonLink id={people[name]} name={name} />
+  // the viewer, by Person id where the row names one, else (the made-up chain) by name
+  const isMe = (name: string, id?: string) => (id ? id === me : name === me)
+  const forMe = questions.filter(q => isMe(q.askedOf, q.askedOfId) && !q.answer && byId.has(q.change))
+  const person: Named = (name, labelled) => (labelled ? <RowPersonLabel person={labelled} /> : <PersonLink id={people[name]} name={name} />)
   const line = (c: FeedChange) => <RecordLink table={LINE_TABLE} rowId={c.lineRowId ?? c.id} name={c.subcategory} href={hrefFor(c)} canOpen={!!c.lineRowId && !!hrefFor(c)} />
   const head = (text: string, i: number, n: number, num = false) => <th key={text} className={headCellClasses({ first: i === 0, last: i === n - 1, className: num ? 'text-right' : '' })}>{text}</th>
   const HEADINGS: [string, boolean][] = [['Subcategory', false], ['Changed by', false], ['Feather Forecast → changed to', true], ['Why', false], ['Where it stands', false]]
   const thread = (q: FeedQuestion) => (
     <div key={q.id} className="fr-thread cg-thread" data-testid="change-question">
-      <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{q.askedBy.slice(0, 1)}</span>{q.askedBy === me ? 'You' : person(q.askedBy)} asked {q.askedOf === me ? 'you' : person(q.askedOf)} · {when(q.askedAt)}</div>{q.text}</div>
+      <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{q.askedBy.slice(0, 1)}</span>{isMe(q.askedBy, q.askedById) ? 'You' : person(q.askedBy, q.askedByPerson)} asked {isMe(q.askedOf, q.askedOfId) ? 'you' : person(q.askedOf, q.askedOfPerson)} · {when(q.askedAt)}</div>{q.text}</div>
       {q.answer
-        ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>{q.answer.by.slice(0, 1)}</span>{q.answer.by === me ? 'You' : person(q.answer.by)} · answered</div>{q.answer.text}</div>
-        : q.askedOf === me
+        ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>{q.answer.by.slice(0, 1)}</span>{isMe(q.answer.by, q.answer.byId) ? 'You' : person(q.answer.by, q.answer.byPerson)} · answered</div>{q.answer.text}</div>
+        : isMe(q.askedOf, q.askedOfId)
           ? answering === q.id
             ? <Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} />
             : <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
-          : <div className="fr-waiting">Waiting for {q.askedOf} to answer.</div>}
+          : <div className="fr-waiting">Waiting for {person(q.askedOf, q.askedOfPerson)} to answer.</div>}
     </div>)
 
   return (
@@ -98,19 +105,19 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
           <tbody>{shown.map(c => {
             const cell = (first = false, last = false, className = '') => cellClasses({ first, last, className })
             // a question put to the viewer and still open is at the top of the page, not here again
-            const mine = c.by === me, about = questions.filter(q => q.change === c.id && !forMe.includes(q))
+            const mine = isMe(c.by, c.byId), about = questions.filter(q => q.change === c.id && !forMe.includes(q))
             // one rule for the button, the server's own; nobody asks themselves
             const mayAsk = !mine && can(actor, 'ask', c.line)
             return (
               <Fragment key={c.id}>
                 <tr data-key={c.id} data-standing={c.standing}>
                   <td className={cell(true)}><span className="cg-name">{line(c)}</span><span className="fr-dim cg-sub"><StoreLink code={c.store} name={c.storeName ? `${c.store} ${c.storeName}` : c.store} />{c.section ? ` · ${c.section}` : ''}</span></td>
-                  <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
+                  <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
                   <td className={cell(false, false, 'cg-num')}><span className="cg-name"><span className="font-normal">{inr(c.from)} → </span>{inr(c.to)}</span>
                     <span className={cx('cg-sub', c.to >= c.from ? 'text-positive' : 'text-negative')}>{pc(c.to, c.from)}</span></td>
                   <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}<span>“{c.why}”</span>
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
-                  <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c)}</StatusPill>
+                  <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c, person)}</StatusPill>
                     {mayAsk && asking !== c.id && <div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div>}</td>
                 </tr>
                 {(about.length > 0 || asking === c.id) && <tr className="cg-under"><td colSpan={HEADINGS.length} className="cg-undercell">

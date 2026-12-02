@@ -61,7 +61,7 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
   // an administrator naming no head sees each line as its own head would (#1465)
   const actor = actorOf(me, head)
   const may = (action: Action, l: Line) => (!head && me?.admin ? (s => can(s.actor, action, s.at))(asItsHead(l)) : can(actor, action, lineAt(l)))
-  const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Category Head' })
+  const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Category Head' })
   const mine = review.proposals.filter(p => byId.has(p.line))
   const waiting = mine.filter(p => p.state === 'waiting')
   const steps = useMemo(() => new Map([...new Set(all.map(l => l.store))].map(s => [s, storeStepOf(all.filter(l => l.store === s))])), [all])
