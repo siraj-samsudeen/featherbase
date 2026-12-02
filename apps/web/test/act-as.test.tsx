@@ -216,3 +216,29 @@ test('the team feed says a change was made while acting, and by whom', async ({ 
   expect(again).toMatchObject({ who_name: 'Meena Leader' })
   expect(again!.acting).toBeUndefined()
 })
+
+// #1508: the page of the tester's own Act as sessions, every one, newest first.
+test('Your Act as sessions lists every session that changed something, newest first, each opening to its changes and Undo', async ({ admin, createUser }) => {
+  const { priya, meena } = await actAsWorld(admin, createUser)
+  await start(priya, meena.user)
+  const old = (await priya.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
+  await save(priya, { row_id: 'old', title: 'Made days ago' })
+  await exit(priya)
+  await sql`update act_as_session set started_at = now() - interval '3 days', ended_at = now() - interval '3 days' where id = ${old}`
+  await start(priya, meena.user)
+  await save(priya, { row_id: 'new', title: 'Made today' })
+  await exit(priya)
+  await renderApp('/featherbase/account/act-as-sessions', priya)
+  const page = await screen.findByTestId('act-as-sessions', {}, WAIT)
+  expect(within(page).getByRole('heading', { level: 1 })).toHaveTextContent('Your Act as sessions')
+  const items = await within(page).findAllByTestId('act-session-item', {}, WAIT)
+  expect(items.map((i) => i.textContent)).toEqual([expect.stringMatching(/acting as Meena Leader · 1 change$/), expect.stringMatching(/acting as Meena Leader · 1 change$/)])
+  await userEvent.click(within(items[1]!).getByRole('button', { expanded: false }))
+  // On this page the tester is themself: a row only the person acted as may open is named, not linked.
+  const change = await within(items[1]!).findByTestId('act-change', {}, WAIT)
+  expect(change).toHaveTextContent('old')
+  expect(within(change).queryByRole('link', { name: 'old' })).toBeNull()
+  await userEvent.click(within(items[1]!).getByTestId('act-undo'))
+  expect(await within(items[1]!).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 retired · 0 put back.')
+  expect(await sql`select row_id from actionproof.work where retired_at is not null`).toEqual([{ row_id: 'old' }])
+})

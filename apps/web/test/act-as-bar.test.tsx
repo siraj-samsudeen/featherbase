@@ -242,8 +242,8 @@ test("on an app's page, Exit's question opens in the bar's own root, over the ap
   }
 })
 
-// #1508: a change made before an Exit is in an earlier session; the bar's panel still finds it, and undoes it.
-test('the changes panel lists the tester\'s earlier sessions today, each with its changes and its own Undo', async ({ admin, createUser }) => {
+// #1508: a change made before an Exit is in an earlier session; the pop-up still finds today's, and links to all.
+test('the changes pop-up lists today\'s earlier sessions, each with its changes and its own Undo, and links to all of them', async ({ admin, createUser }) => {
   const { priya, meena } = await actAsWorld(admin, createUser)
   await start(priya, meena.user)
   await save(priya, { row_id: 'earlier', title: 'Made in the first session' })
@@ -254,16 +254,14 @@ test('the changes panel lists the tester\'s earlier sessions today, each with it
   await userEvent.click(within(banner).getByTestId('acting-changes'))
   const panel = await screen.findByTestId('acting-changes-panel', {}, WAIT)
   const earlier = await within(panel).findByTestId('earlier-act-sessions', {}, WAIT)
-  expect(within(earlier).getByRole('heading')).toHaveTextContent('Your earlier sessions today')
-  const session = await within(earlier).findByTestId('earlier-act-session', {}, WAIT)
-  expect(session).toHaveTextContent('1 change as Meena Leader')
+  expect(within(earlier).getByRole('heading')).toHaveTextContent('Earlier today')
+  expect(within(earlier).getByRole('link', { name: 'Your earlier sessions' })).toHaveAttribute('href', '/featherbase/account/act-as-sessions')
+  const session = await within(earlier).findByTestId('act-session-item', {}, WAIT)
+  expect(session).toHaveTextContent(/acting as Meena Leader · 1 change$/)
   await userEvent.click(within(session).getByRole('button', { expanded: false }))
   const change = await within(session).findByTestId('act-change', {}, WAIT)
   expect(within(change).getByRole('link', { name: 'earlier' })).toBeInTheDocument()
   await userEvent.click(within(session).getByTestId('act-undo'))
   expect(await within(session).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 retired · 0 put back.')
   expect(await sql`select retired_at is not null as retired from actionproof.work where row_id = 'earlier'`).toEqual([{ retired: true }])
-  // Every session, not just today's, is one click away.
-  await userEvent.click(within(earlier).getByTestId('all-act-sessions'))
-  await waitFor(() => expect(within(panel).getByTestId('earlier-act-sessions')).toHaveTextContent('All your Act as sessions'), WAIT)
 })
