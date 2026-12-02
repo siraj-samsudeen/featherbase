@@ -113,6 +113,39 @@ describe('an after-save hook notifies people', () => {
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
+  test('a key keeps one notice across saves too: a later save\'s takes its place, unread again', async ({ admin }) => {
+    const told = await makePerson({ full_name: 'Tara Head' })
+    const directory = await appWith(`
+      await ctx.people.notify(${JSON.stringify(told)}, { subject: 'Batch now ends at ' + ctx.row.row_id, body: '' }, { key: 'batch-1' })
+    `)
+    try {
+      expect(await discoverPackages([directory])).toEqual([])
+      await admin.post('/api/install_app', { name: 'other' })
+      await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'a', quantity: 1 } })
+      await sql`update notification_log set read = true`
+      await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 'b', quantity: 1 } })
+      expect(await sql`select for_user, subject, read from notification_log`).toEqual([{ for_user: told, subject: 'Batch now ends at b', read: false }])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('the hook lists the app\'s own rows, a Table with a sub-table included, as the person saving', async ({ admin }) => {
+    const told = await makePerson({ full_name: 'Tara Head' })
+    const directory = await appWith(`
+      const rows = await ctx.documents.list('other.task', { fields: ['row_id', 'quantity'], filters: [['quantity', '=', ctx.row.quantity]] })
+      await ctx.people.notify(${JSON.stringify(told)}, { subject: rows.length + ' tasks of ' + ctx.row.quantity, body: '' }, { key: 'q' + ctx.row.quantity })
+    `)
+    try {
+      const manifest = JSON.parse(await readFile(resolve(directory, 'featherbase.json'), 'utf8'))
+      manifest.tables[0].columns.push({ column_name: 'notes', column_type: 'Sub-table', row_table: 'other.task_note' })
+      manifest.tables.unshift({ name: 'other.task_note', label: 'Task Note', module: 'Other', kind: 'sub_table', columns: [{ column_name: 'note', column_type: 'Data' }] })
+      await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(manifest))
+      expect(await discoverPackages([directory])).toEqual([])
+      await admin.post('/api/install_app', { name: 'other' })
+      for (const row_id of ['a', 'b']) await admin.post('/api/save_row', { table: 'other.task', row: { row_id, quantity: 7, notes: [{ note: 'hi' }] } })
+      expect((await notices()).map(n => n.subject)).toEqual(['2 tasks of 7'])
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
   test('a notice made while acting names the tester with the acting label', async ({ admin }) => {
     const told = await makePerson({ full_name: 'Tara Head' })
     const tester = await makePerson({ full_name: 'Sam Tester' })
