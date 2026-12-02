@@ -12,7 +12,7 @@ import { when } from '../shared/review'
 import { useReasons } from '../shared/reasons'
 import { PersonLink, ReasonChips, StoreLink } from '../shared/records'
 import { LINE_TABLE } from '../shared/ReviewTree'
-import { FILTERS, STANDING_WORDS, filtered, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
+import { FILTERS, STANDING_WORDS, entriesOf, filtered, type Entry, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
 import './changes.css'
 import { Writes } from '../shared/LookOnly'
@@ -60,6 +60,8 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const [filter, setFilter] = useState<Filter>('all')
   const [asking, setAsking] = useState<string | null>(null)
   const [answering, setAnswering] = useState<string | null>(null)
+  // #1509: the changes to a total opened to their lines
+  const [opened, setOpened] = useState<Set<string>>(new Set())
   const reasons = useReasons()
   const byId = new Map(changes.map(c => [c.id, c]))
   const shown = filtered(changes, filter)
@@ -84,6 +86,54 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
           : <div className="fr-waiting">Waiting for {person(q.askedOf, q.askedOfPerson)} to answer.</div>}
     </div>)
 
+  /** One change's row, and its questions under it; a line of a batch sits indented under the batch (#1509). */
+  const changeRow = (c: FeedChange, inBatch = false) => {
+            const cell = (first = false, last = false, className = '') => cellClasses({ first, last, className })
+            // a question put to the viewer and still open is at the top of the page, not here again
+            const mine = isMe(c.by, c.byId), about = questions.filter(q => q.change === c.id && !forMe.includes(q))
+            // one rule for the button, the server's own; nobody asks themselves
+            const mayAsk = !mine && can(actor, 'ask', c.line)
+            return (
+              <Fragment key={c.id}>
+                <tr data-key={c.id} data-standing={c.standing} className={inBatch ? 'cg-batchline' : undefined}>
+                  <td className={cell(true)}><span className="cg-name">{line(c)}</span><span className="fr-dim cg-sub"><StoreLink code={c.store} name={c.storeName ? `${c.store} ${c.storeName}` : c.store} />{c.section ? ` · ${c.section}` : ''}</span></td>
+                  <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
+                  <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(c.from)}</td>
+                  <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(c.to)}</td>
+                  <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(c.to - c.from)) })} data-testid="change-delta">{fmtColumn('delta', c.to - c.from)}</td>
+                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}{c.why?.trim() ? <span>“{c.why}”</span> : null}
+                    {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
+                  <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c, person)}</StatusPill>
+                    {mayAsk && asking !== c.id && <Writes><div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div></Writes>}</td>
+                </tr>
+                {(about.length > 0 || asking === c.id) && <tr className="cg-under"><td colSpan={HEADINGS.length} className="cg-undercell">
+                  {about.map(thread)}
+                  {asking === c.id && <Writes><Write label={`Your question to ${c.by} about ${c.subcategory}`} placeholder={`Ask ${c.by} about this change`} send="Send question"
+                    onSend={t => { onAsk(c, t); setAsking(null) }} onCancel={() => setAsking(null)} /></Writes>}
+                </td></tr>}
+              </Fragment>)
+  }
+  /** #1509: a change to a total as one entry: the total, how many lines, the figures added up, the reasons and
+   *  comment once; opened, its lines under it. */
+  const batchRows = (e: Extract<Entry, { kind: 'batch' }>) => {
+    const c = e.first, open = opened.has(e.batch), cell = (first = false, last = false, className = '') => cellClasses({ first, last, className })
+    const flip = () => setOpened(s => { const n = new Set(s); if (n.has(e.batch)) n.delete(e.batch); else n.add(e.batch); return n })
+    return (
+      <Fragment key={e.batch}>
+        <tr data-key={e.batch} data-batch data-standing={e.standing} className="cg-batch">
+          <td className={cell(true)}><button type="button" className="fr-link cg-name" aria-expanded={open} onClick={flip}>{open ? '▾' : '▸'} Change to {e.words}</button>
+            <span className="fr-dim cg-sub">{e.changes.length} {e.changes.length === 1 ? 'subcategory' : 'subcategories'} · one batch</span></td>
+          <td className={cell()}><span className="cg-name">{isMe(c.by, c.byId) ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
+          <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(e.from)}</td>
+          <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(e.to)}</td>
+          <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(e.to - e.from)) })} data-testid="change-delta">{fmtColumn('delta', e.to - e.from)}</td>
+          <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}{c.why?.trim() ? <span>“{c.why}”</span> : null}</td>
+          <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[e.standing]} className="fr-pill">{standingWords(c, person)}</StatusPill></td>
+        </tr>
+        {open && e.changes.map(x => changeRow(x, true))}
+      </Fragment>)
+  }
+
   return (
     <div className="fr flex flex-col" data-testid="changes-page">
       <PageHeader title={`Changes · ${month}`} status={who} count={`${changes.length} ${changes.length === 1 ? 'change' : 'changes'}`} />
@@ -104,32 +154,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
       <div className="fr-scroll">
         <table className={cx(TABLE_CLASSES, 'cg-table')} data-testid="changes-table">
           <thead><tr>{HEADINGS.map(([t, kind], i) => head(t, i, HEADINGS.length, kind))}</tr></thead>
-          <tbody>{shown.map(c => {
-            const cell = (first = false, last = false, className = '') => cellClasses({ first, last, className })
-            // a question put to the viewer and still open is at the top of the page, not here again
-            const mine = isMe(c.by, c.byId), about = questions.filter(q => q.change === c.id && !forMe.includes(q))
-            // one rule for the button, the server's own; nobody asks themselves
-            const mayAsk = !mine && can(actor, 'ask', c.line)
-            return (
-              <Fragment key={c.id}>
-                <tr data-key={c.id} data-standing={c.standing}>
-                  <td className={cell(true)}><span className="cg-name">{line(c)}</span><span className="fr-dim cg-sub"><StoreLink code={c.store} name={c.storeName ? `${c.store} ${c.storeName}` : c.store} />{c.section ? ` · ${c.section}` : ''}</span></td>
-                  <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
-                  <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(c.from)}</td>
-                  <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(c.to)}</td>
-                  <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(c.to - c.from)) })} data-testid="change-delta">{fmtColumn('delta', c.to - c.from)}</td>
-                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}{c.why?.trim() ? <span>“{c.why}”</span> : null}
-                    {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
-                  <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c, person)}</StatusPill>
-                    {mayAsk && asking !== c.id && <Writes><div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div></Writes>}</td>
-                </tr>
-                {(about.length > 0 || asking === c.id) && <tr className="cg-under"><td colSpan={HEADINGS.length} className="cg-undercell">
-                  {about.map(thread)}
-                  {asking === c.id && <Writes><Write label={`Your question to ${c.by} about ${c.subcategory}`} placeholder={`Ask ${c.by} about this change`} send="Send question"
-                    onSend={t => { onAsk(c, t); setAsking(null) }} onCancel={() => setAsking(null)} /></Writes>}
-                </td></tr>}
-              </Fragment>)
-          })}</tbody>
+          <tbody>{entriesOf(shown).map(e => e.kind === 'one' ? changeRow(e.change) : batchRows(e))}</tbody>
         </table>
         {!shown.length && <p className="fr-dim cg-none">{changes.length ? 'No changes of this kind.' : 'Nobody has changed a line you can see this month.'}</p>}
       </div>

@@ -53,3 +53,17 @@ describe('the Changes page names people by the platform\'s label (#1498)', () =>
     expect(text(page(feed, 'u_tara2'))).not.toMatch(/\bYou\b/)
   })
 })
+
+describe('a change to a total (#1509)', () => {
+  it('shows as one entry naming the total and its lines, with the maker labelled by the platform (acting mark included)', () => {
+    const B = 'T~ab12cd~Store=North/Floor=Ground%20floor'
+    const feed = feedFrom([row({ row_id: 'x1', change_status: 'approved', change_batch: B }), row({ row_id: 'x2', change_status: 'approved', change_batch: B, subcategory_name: 'Kids Shirt' })], lines,
+      { x1: { created_by: { ...tara, acting: { tester: sam } } }, x2: { created_by: { ...tara, acting: { tester: sam } } } })
+    const html = text(page(feed))
+    expect(html).toContain('Change to Store North · Floor Ground floor')
+    expect(html).toContain('2 subcategories · one batch')
+    expect(html).toContain('Tara · by Sam (acting)')
+    // closed: its lines are not drawn until opened
+    expect(html).not.toContain('Kids Shirt')
+  })
+})

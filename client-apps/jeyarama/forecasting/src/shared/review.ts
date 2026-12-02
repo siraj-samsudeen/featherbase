@@ -2,9 +2,12 @@
 // these shapes; who keeps them (the story's memory, or the app's tables through the server) is the caller's.
 import type { RowPerson } from '../api'
 import type { Line } from './model'
+import type { TotalChange } from './TotalChangeForm'
 
 /** The Team Leader's answer on one line (TL-30, TL-31): forecast_line_review, and the forecast_change it sent. */
-export interface Answer { status: 'accepted' | 'change_proposed'; value: number | null; reasons: string[]; note: string; change?: ChangeSpec }
+export interface Answer { status: 'accepted' | 'change_proposed'; value: number | null; reasons: string[]; note: string; change?: ChangeSpec
+  /** #1509: the batch of a change to a total this line's change is part of. */
+  batch?: string }
 
 /** A question asked on a line (TL-33): forecast_question; its answer is a Comment on it. */
 export interface Question {
@@ -62,6 +65,10 @@ export interface ReviewActions {
   propose(line: Line, proposal: Proposal): Promise<void>
   /** #1500 C12: takes the viewer's own change on a line back, to Feather Forecast. */
   withdraw?(line: Line): Promise<void>
+  /** #1509: a change to a total, spread to its lines as one batch; and the batch withdrawn as one. Both throw when
+   *  refused, so the form can say why. */
+  proposeTotal?(change: TotalChange): Promise<void>
+  withdrawBatch?(batch: string): Promise<void>
   ask(line: Line, text: string): Promise<void>
   /** The asker opened a line: its answered questions are seen. */
   seen(line: string): Promise<void>

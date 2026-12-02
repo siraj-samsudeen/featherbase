@@ -6,6 +6,7 @@ import { rolesOn, type LineAt, type Person } from '../shared/can'
 import type { Chain } from '../shared/chainData'
 import type { ChangeRow } from '../shared/chainWrites'
 import { hash } from '../shared/madeUpChain'
+import { parseBatch, totalWords } from '../shared/totals'
 
 /** Where a change stands: waiting for the Store Manager; final (made by someone whose change is final, or approved
  *  by the Store Manager, as sent or with their own number); or sent back. */
@@ -29,6 +30,8 @@ export interface FeedChange {
   decidedBy: string | null; decidedByPerson?: RowPerson; note: string | null
   /** Where the line sits, for the rule (shared/can.ts): whether the viewer may ask about it. */
   line: LineAt
+  /** #1509: the change to a total it is one line of (shared/totals.ts). */
+  batch?: string
 }
 /** A question about a change: who asked it and who it is put to by name, and on a real Run by Person id and label
  *  (#1498); the answer likewise. */
@@ -63,8 +66,25 @@ export function feedFrom(rows: (ChangeRow & { category_name?: string | null; rea
     return [{ id: r.row_id, runId: r.run_id, storeCode: r.store_code, subcategory: r.subcategory_name, category: l?.category ?? String(r.category_name ?? ''), lineRowId: l?.rowId ?? null,
       store: l?.store ?? r.store_code, storeName: l?.storeName ?? '', section: l?.section ?? '', by: by?.name ?? 'Unknown person', byId: r.created_by, ...(by ? { byPerson: by } : {}), role: String(r.proposed_by_role ?? ''), at: String(r.created_at ?? ''),
       from: num(r.engine_value_before_tax), to: num(r.changed_value_before_tax), reasons: (r.reasons ?? []).map(x => x.reason_code), why: r.explanation, standing,
-      decidedBy: r.decided_by ? decider?.name ?? 'Unknown person' : null, ...(decider ? { decidedByPerson: decider } : {}), note: r.decision_note, line: l?.at ?? { store: r.store_code, section: null, head: null } }]
+      decidedBy: r.decided_by ? decider?.name ?? 'Unknown person' : null, ...(decider ? { decidedByPerson: decider } : {}), note: r.decision_note, line: l?.at ?? { store: r.store_code, section: null, head: null },
+      ...(parseBatch(r.change_batch) ? { batch: r.change_batch! } : {}) }]
   }).sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+}
+
+/** One entry of the Changes page: a change, or a change to a total (#1509) with its lines. A batch's figures are its
+ *  lines' added up; its maker, reasons, comment and standing are its first line's (one reason set covers it). */
+export type Entry = { kind: 'one'; change: FeedChange }
+  | { kind: 'batch'; batch: string; words: string; changes: FeedChange[]; first: FeedChange; from: number; to: number; standing: Standing }
+export function entriesOf(changes: FeedChange[]): Entry[] {
+  const out: Entry[] = [], at = new Map<string, Extract<Entry, { kind: 'batch' }>>()
+  for (const c of changes) {
+    if (!c.batch) { out.push({ kind: 'one', change: c }); continue }
+    const e = at.get(c.batch)
+    if (e) { e.changes.push(c); e.from += c.from; e.to += c.to; continue }
+    const made: Extract<Entry, { kind: 'batch' }> = { kind: 'batch', batch: c.batch, words: totalWords(parseBatch(c.batch)!.path), changes: [c], first: c, from: c.from, to: c.to, standing: c.standing }
+    at.set(c.batch, made); out.push(made)
+  }
+  return out
 }
 
 /** The changes a person sees where the page itself must choose (the made-up chain, or an administrator viewing as

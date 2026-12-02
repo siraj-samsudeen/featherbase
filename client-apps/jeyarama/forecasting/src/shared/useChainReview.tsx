@@ -3,12 +3,15 @@
 // is saved through the server as the signed-in person (chainWrites.ts, #1442) and shown once it is saved; the made-up
 // chain keeps them in memory. The same shapes as the Team Leader's (review.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { StatusPill } from '@featherbase/shop-floor'
+import { Chip, StatusPill } from '@featherbase/shop-floor'
 import type { Line } from './model'
 import type { Answer, ProposalActions, ProposalItem, Question, ReviewActions, ReviewState } from './review'
 import type { Chain } from './chainData'
 import { proposalPills } from './Proposals'
 import { chainWrites, loadViewerState, type ChangeRow } from './chainWrites'
+import type { TreeTotals } from './ReviewTree'
+import { parseBatch, totalWords, type TotalLevel } from './totals'
+import { Hover } from './Hover'
 
 /** Who is acting on a real Run's page: the signed-in person's Person id (their own changes and questions are the rows
  *  they created, #1498) and the role the page is for. */
@@ -44,7 +47,7 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
   /** The page's own-change entry for a line, as the tables now hold it (the Store Manager's number in place of a proposal). */
   const ownFrom = (line: string) => setState(s => {
     const r = own.get(line), answers = { ...s.answers }
-    if (r) answers[line] = { status: 'change_proposed', value: Number(r.changed_value_before_tax), reasons: [], note: r.explanation }
+    if (r) answers[line] = { status: 'change_proposed', value: Number(r.changed_value_before_tax), reasons: [], note: r.explanation, ...(r.change_batch ? { batch: r.change_batch } : {}) }
     else delete answers[line]
     return { ...s, answers }
   })
@@ -59,6 +62,24 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     // #1500 C12: the viewer's own change taken back; the line is back to Feather Forecast, unanswered
     withdraw: l => saved(() => writes!.accept(l), () => setState(s => { const answers = { ...s.answers }; delete answers[l.rowId]; return { ...s, answers } })),
     propose: (l, p) => saved(() => writes!.propose(l, p), () => answer(l, { status: 'change_proposed', value: p.value, reasons: p.reasons, note: p.note, change: p.change })),
+    // #1509: a change to a total; refused, it throws for the form to show (nothing is shown as saved)
+    proposeTotal: async c => {
+      if (writes) await writes.proposeTotal(c.items, c.reasons, c.note, c.batch)
+      setProblem(null)
+      setState(s => {
+        const answers = { ...s.answers }
+        for (const { l, value } of c.items) {
+          if (Math.round(value) === Math.round(l.fc)) delete answers[l.rowId]
+          else answers[l.rowId] = { status: 'change_proposed', value, reasons: c.reasons, note: c.note, batch: c.batch }
+        }
+        return { ...s, answers }
+      })
+    },
+    withdrawBatch: async batch => {
+      if (writes) await writes.withdrawBatch(batch)
+      setProblem(null)
+      setState(s => ({ ...s, answers: Object.fromEntries(Object.entries(s.answers).filter(([, a]) => a.batch !== batch)) }))
+    },
     ask: async (l, text) => {
       let id = ''
       await saved(async () => { id = await writes!.ask(l, text) }, () => setState(s => ({ ...s,
@@ -78,8 +99,14 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     return p?.state === 'approved' && p.final != null ? p.final - l.fc : 0
   }
   const proposalOf = (l: Line) => byLine.get(l.rowId)
+  /** #1509: changing totals on a tree: `may` is the page's rule (shared/can.ts mayChangeTotal for its person). */
+  const totals = (may: (level: TotalLevel, lines: Line[]) => boolean, more: Pick<TreeTotals, 'prefix' | 'pagePath' | 'unfold'> = {}): TreeTotals => ({
+    ...more, may, finalOf: (l: Line) => l.fc + deltaOf(l),
+    batches: [...new Set(Object.values(state.answers).map(a => a.batch).filter((b): b is string => Boolean(b)))],
+    onSave: c => actions.proposeTotal!(c), onWithdraw: b => actions.withdrawBatch!(b),
+  })
   return {
-    proposals, proposalOf, proposalActions, state, actions,
+    proposals, proposalOf, proposalActions, state, actions, totals,
     /** Why the last save, or reading the viewer's own rows, failed; null when all is saved. */
     problem,
     waiting: proposals.filter(p => p.state === 'waiting'),
@@ -92,6 +119,9 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     /** A subcategory's pills: its proposal and an open question. A change shows in the Change column (#1500 D18). */
     linePills: (l: Line, approver: boolean): ReactNode[] => {
       const out = proposalPills(byLine.get(l.rowId), approver)
+      // #1509: the line's change is one line of a change to a total
+      const batch = parseBatch(state.answers[l.rowId]?.batch)
+      if (batch) out.push(<Hover key="b" text={`Part of your change to ${totalWords(batch.path)}`}><Chip hue="blue" compact>batch</Chip></Hover>)
       if (state.questions.some(q => q.line === l.rowId && !q.answer)) out.push(<StatusPill key="q" tone="caution" className="fr-pill">Question open</StatusPill>)
       return out
     },
