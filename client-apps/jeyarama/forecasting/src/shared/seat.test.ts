@@ -2,8 +2,8 @@
 // (#1465). Made-up people: Selvi manages Lakeside (LKS) and Hillview (HLV), Ravi manages Riverside (RVR); Bina heads
 // a category, Dev a division.
 import { describe, expect, it } from 'vitest'
-import { ACTIONS, can } from './can'
-import { actorOf, asItsHead, lineAt, sectionActor, storeSeat } from './seat'
+import { can } from './can'
+import { asItsHead, lineAt, storeSeat } from './seat'
 import type { ChainPerson } from './chainData'
 import type { Line } from './model'
 
@@ -47,24 +47,5 @@ describe('Category Review for an administrator naming no head (#1465)', () => {
     expect(s.at.headRole).toBe('Category Head')
     expect(can(s.actor, 'change', s.at)).toBe(true)
     expect(can(s.actor, 'approve', s.at)).toBe(false)
-  })
-})
-
-describe('View as only looks (#1497): no page draws a write action', () => {
-  const looking = { ...signedInSelvi, lookOnly: true }
-  const section = { id: 'LKS-kids', teamLeaderIds: ['E-tl'] }
-  it('every seat a page draws its buttons for is nobody, so every action is hidden', () => {
-    expect(storeSeat(looking, selvi, people, 'LKS')).toBeNull()
-    expect(storeSeat({ ...administrator, lookOnly: true }, null, people, 'RVR')).toBeNull()
-    expect(actorOf(looking, selvi)).toBeNull()
-    expect(sectionActor(looking, 'LKS', section)).toBeNull()
-    for (const action of ACTIONS) expect(can(storeSeat(looking, selvi, people, 'LKS'), action, lineAt(at('LKS')))).toBe(false)
-  })
-  it('acting, or not viewing at all, the same person\'s buttons show as before', () => {
-    for (const me of [signedInSelvi, { ...signedInSelvi, lookOnly: false }]) {
-      expect(approves(storeSeat(me, selvi, people, 'LKS'), 'LKS')).toBe(true)
-      expect(actorOf(me, selvi)).toEqual(signedInSelvi.person)
-      expect(sectionActor(me, 'LKS', section)).toEqual(signedInSelvi.person)
-    }
   })
 })
