@@ -5,7 +5,9 @@
 import { useState } from 'react'
 import { Button, ChipButton, ChoiceChip, Notice, Segmented, TextInput, inputClasses, labelClasses } from '@featherbase/shop-floor'
 import { count, day, inr, pc, type Line } from './model'
-import { REASONS, changeWords, daysBetween, monthAfter, type Answer, type ChangeSpec, type Header, type Proposal } from './review'
+import { offeredFor, useReasons } from './reasons'
+import { ReasonList } from './records'
+import { changeWords, daysBetween, monthAfter, type Answer, type ChangeSpec, type Header, type Proposal } from './review'
 
 export type ChangeMode = 'month_value' | 'month_percent' | 'days'
 const MODE_LABEL: Record<ChangeMode, string> = { month_value: 'Month ₹', month_percent: 'Month ± %', days: 'Some days' }
@@ -32,18 +34,19 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, modes = ['mo
   const [reasons, setReasons] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [missing, setMissing] = useState(false)
+  // the reasons people may give: the database's list, the one Save is checked against
+  const offered = useReasons()
   const unitPrice = l.fc / l.fq
   const first = `${month.year}-${String(new Date(`${month.name} 1, ${month.year}`).getMonth() + 1).padStart(2, '0')}-01`
   const last = `${first.slice(0, 8)}${String(month.days).padStart(2, '0')}`
 
   if (answer && !redo) {
-    const labels = answer.reasons.map(c => REASONS.find(r => r.code === c)?.label ?? c)
     return <>
       <h4>{title}</h4>
       <Notice tone={answer.status === 'accepted' ? 'positive' : 'info'}>
         {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${inr(answer.value)} (${count((answer.value ?? 0) / unitPrice)} pcs)${doneTail}.`}
         {answer.change && answer.change.scope === 'day' ? ` ${changeWords(answer.change, inr, day)}.` : ''}
-        {labels.length ? ` ${labels.join(', ')}.` : ''}{answer.note ? ` “${answer.note}”` : ''}{' '}
+        {answer.reasons.length ? <>{' '}<ReasonList codes={answer.reasons} reasons={offered} />.</> : ''}{answer.note ? ` “${answer.note}”` : ''}{' '}
         <button type="button" className="fr-link" onClick={e => { e.stopPropagation(); setRedo(true); setChanging(!canAccept) }}>Change</button>
       </Notice>
     </>
@@ -77,11 +80,12 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, modes = ['mo
     {changing && (
       <div className="fr-form" onClick={e => e.stopPropagation()}>
         {modes.length > 1 && <div><span className={labelClasses()}>What to change</span>
-          <Segmented label="What to change" value={mode} onChange={m => { setMode(m); setValue(''); setReasons(r => r.filter(c => !REASONS.find(x => x.code === c)?.only)) }}
+          <Segmented label="What to change" value={mode} onChange={m => { setMode(m); setValue(''); setReasons(r => r.filter(c => !offered?.find(x => x.code === c)?.only)) }}
             options={modes.map(m => ({ value: m, label: MODE_LABEL[m] }))} /></div>}
         <div><span className={labelClasses()}>What do you know that Feather Forecast doesn't?</span>
-          <div className="fr-choices">{REASONS.filter(r => !r.only || r.only === scope).map(r => (
-            <ChoiceChip key={r.code} picked={reasons.includes(r.code)} onToggle={() => setReasons(p => p.includes(r.code) ? p.filter(x => x !== r.code) : [...p, r.code])}>{r.label}</ChoiceChip>))}</div></div>
+          {offered && !offered.some(r => !r.retired) ? <Notice tone="caution">No change reasons are set up yet; ask your administrator.</Notice>
+            : <div className="fr-choices">{offeredFor(offered ?? [], scope).map(r => (
+              <ChoiceChip key={r.code} picked={reasons.includes(r.code)} onToggle={() => setReasons(p => p.includes(r.code) ? p.filter(x => x !== r.code) : [...p, r.code])}>{r.label}</ChoiceChip>))}</div>}</div>
         {mode === 'days' && <div className="fr-numrow">
           <label className={labelClasses()} htmlFor={`fr-from-${l.rowId}`}>From</label>
           <input id={`fr-from-${l.rowId}`} className={inputClasses()} type="date" min={first} max={last} value={from} onChange={e => { setFrom(e.target.value); if (!to || to < e.target.value) setTo(e.target.value) }} />

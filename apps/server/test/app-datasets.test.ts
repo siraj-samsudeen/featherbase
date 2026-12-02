@@ -1088,11 +1088,31 @@ describe('what a read may ask of a dataset', () => {
     ['an empty list of filter values', (c: Context) => c.datasets.active('sales', { plant_code: [] }), /must be a value or a list of values/],
     ['a boolean among otherwise valid filter values', (c: Context) => c.datasets.active('sales', { plant_code: ['N1', false] } as never), /Dataset filter plant_code must be a value or a list of values/],
     ['a view of a dataset the app has not declared', (c: Context) => c.recordView({ dataset: 'elsewhere' }), /recordView takes \{ dataset \}/],
+    ['a view naming an empty record', (c: Context) => c.recordView({ record: '' }), /recordView takes \{ dataset \}/],
+    ['a view naming a record and a dataset', (c: Context) => c.recordView({ dataset: 'sales', record: 'r-1' } as never), /recordView takes \{ dataset \}/],
+    ['a record noted in another app\'s Table', (c: Context) => c.noteRecord('otherapp.thing', 'r-1'), /noteRecord takes one of the app's own Tables/],
+    ['a record noted with no row', (c: Context) => c.noteRecord('datasetproof.thing', ''), /noteRecord takes one of the app's own Tables/],
   ] as const)('refuses %s', async ([, ask, message], { admin, createUser }) => {
     const { reader, app } = await setup(admin, createUser)
     await position(admin, reader.user!, 'North / Kids', 'N1', 'kids')
     app.hooks.run = ask
     await expectApiError(reader.post(read + 'inside', { payload: {} }), { status: 417, message: expect.stringMatching(message) })
+  })
+
+  // #1482: Dash names the report a person opened, in both logs.
+  test('a read names the record it opened in the Access Log and the Request Log', async ({ admin, createUser }) => {
+    const { reader, app } = await setup(admin, createUser)
+    await position(admin, reader.user!, 'North / Kids', 'N1', 'kids')
+    app.hooks.run = async (context: Context) => {
+      context.noteRecord('datasetproof.report', 'made-up-report')
+      await context.recordView({ record: 'made-up-report' })
+      return null
+    }
+    await reader.post(read + 'inside', { payload: {} })
+    const views = await sql`select ref_table, reference_name from access_log where "user" = ${reader.user} and operation = 'view_report'`
+    expect(views.map(r => ({ ...r }))).toEqual([{ ref_table: 'datasetproof.inside', reference_name: 'made-up-report' }])
+    const requests = await sql`select ref_table, ref_row, operation from request_log where person = ${reader.user} and kind = 'app_read'`
+    expect(requests.map(r => ({ ...r }))).toEqual([{ ref_table: 'datasetproof.report', ref_row: 'made-up-report', operation: 'datasetproof.inside' }])
   })
 
   test('a view recorded without a dataset names the read', async ({ admin, createUser }) => {

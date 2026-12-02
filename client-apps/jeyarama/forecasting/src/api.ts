@@ -42,12 +42,14 @@ export async function listAll<T>(table: string, fields: string[]): Promise<T[]> 
 export const saveRow = (table: string, row: Record<string, unknown>) => request<Record<string, unknown>>('/api/save_row', 'POST', { table, row })
 
 type Filter = [string, string, unknown]
-/** The rows of a Table that match the filters, page by page (the Team Leader screen reads one section, never a whole Run). */
-export async function listWhere<T>(table: string, fields: string[], filters: Filter[], orderBy = 'row_id asc'): Promise<T[]> {
+/** The rows of a Table that match the filters, page by page (the Team Leader screen reads one section, never a whole Run).
+ *  Retired rows are left out unless `withRetired`. */
+export async function listWhere<T>(table: string, fields: string[], filters: Filter[], orderBy = 'row_id asc', { withRetired = false } = {}): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
     const page = await request<{ data: T[] }>(`/api/table/${encodeURIComponent(table)}?${new URLSearchParams({
-      fields: JSON.stringify(['row_id', 'updated_at', ...fields]), filters: JSON.stringify(filters), limit_page_length: '500', limit_start: String(rows.length), order_by: orderBy })}`)
+      fields: JSON.stringify(['row_id', 'updated_at', ...fields]), filters: JSON.stringify(filters), limit_page_length: '500', limit_start: String(rows.length), order_by: orderBy,
+      ...(withRetired ? { with_retired: 'true' } : {}) })}`)
     rows.push(...page.data)
     if (page.data.length < 500) return rows
   }

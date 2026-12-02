@@ -84,7 +84,9 @@ type Revertable = { migrations: { id: string }[]; tables?: { name: string; decid
  *  role's two columns back on its list, and no setup runs or access decisions. It comes off before all the others. */
 export const RUN_TABLES = ['dash.setup_run', 'dash.access_decision']
 export function revertRolesInFeatherbase(manifest: Revertable) {
-  // #1469's 0.13.52 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off first.
+  // #1483's 0.13.53 (a Dive that never says ready is retried once, and its timeouts told) changes no Table and comes off first.
+  revertDiveRetry(manifest as never)
+  // #1469's 0.13.52 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off next.
   revertActAs(manifest as never)
   // 0.13.51 (a person's jobs listed highest first) changes no Table and comes off next.
   expect(manifest.migrations.pop()).toMatchObject({ id: 'jobs_highest_first', fromVersion: '0.13.50', operations: [] })
@@ -235,7 +237,12 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
   manifest.permissions = manifest.permissions.filter(p => p.role !== TEAM_MANAGER)
 }
 
-/** #1469's role, which the latest step brings: Act As Tester, with View As Tester's one grant. */
+/** #1483's 0.13.53 taken out of a manifest. Its three reads stay declared: the older manifest is served by this build's handlers. */
+export function revertDiveRetry(manifest: { migrations: { id: string }[] }) {
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'dive_retry', fromVersion: '0.13.52', operations: [] })
+}
+
+/** #1469's role, which an earlier step brings: Act As Tester, with View As Tester's one grant. */
 export const ACT_AS_TESTER = 'Act As Tester'
 /** #1469's 0.13.52 taken out of a manifest: no Act As Tester, nor its grant, nor the actions open to acting. */
 export function revertActAs(manifest: { roles: string[]; permissions: { role: string }[]; migrations: { id: string }[]; viewAs?: { actRole?: string }; actAsActions?: string[] }) {

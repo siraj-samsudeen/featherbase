@@ -1,6 +1,6 @@
 // What the report page shows, decided from what its reads answered. Made-up stores.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BAR_STORE_WAIT_MS, DIVE_READY_TIMEOUT_MS, REPORT_TIMEOUT_MS, STORE_CHECK_TIMEOUT_MS, firstStore, pageView, reachMessage, reportAddress, reportLoader } from './page.ts'
+import { BAR_STORE_WAIT_MS, DIVE_EVENTS, DIVE_READY_TIMEOUT_MS, REPORT_TIMEOUT_MS, STORE_CHECK_TIMEOUT_MS, firstStore, pageView, reachMessage, reportAddress, reportLoader } from './page.ts'
 
 describe('the page', () => {
   const report = (state: string) => ({ ok: true as const, value: { state } })
@@ -111,7 +111,7 @@ describe('opening the report (the deadline covers the session request and the fr
     vi.useFakeTimers()
     const { pending, read } = reads()
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) }, undefined, undefined, 0)
     loader.open('9901')
     pending.report[0].resolve(READY)
     await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
@@ -122,7 +122,7 @@ describe('opening the report (the deadline covers the session request and the fr
     vi.useFakeTimers()
     const { pending, read } = reads()
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) }, undefined, undefined, 0)
     loader.open('9901')
     pending.report[0].resolve(READY)
     await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
@@ -135,7 +135,7 @@ describe('opening the report (the deadline covers the session request and the fr
     vi.useFakeTimers()
     const { pending, read } = reads()
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) }, undefined, undefined, 0)
     loader.open('9901')
     loader.open('9902')
     pending.report[1].resolve(READY)
@@ -148,7 +148,7 @@ describe('opening the report (the deadline covers the session request and the fr
     vi.useFakeTimers()
     const { pending, read } = reads()
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) }, undefined, undefined, 0)
     loader.open('9901')
     pending.report[0].resolve(READY)
     pending.embed_session[0].resolve(FRAME)
@@ -160,7 +160,7 @@ describe('opening the report (the deadline covers the session request and the fr
     vi.useFakeTimers()
     const { pending, read } = reads()
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(read, state => { view = pageView(state) }, undefined, undefined, 0)
     loader.open('9901')
     pending.report[0].resolve(READY)
     pending.embed_session[0].resolve(FRAME)
@@ -216,7 +216,7 @@ describe("the Dive's ready signal (required only when the instance's `dive_ready
     const loader = reportLoader<{ state: string }>(name => new Promise(resolve => pending[name].push(resolve)), state => {
       view = pageView(state)
       ready = state.diveReady
-    })
+    }, undefined, undefined, 0)
     loader.open('9901')
     pending.report[0]({ state: 'ready' })
     pending.embed_session[0](SIGNALLED)
@@ -305,7 +305,7 @@ describe('the report read has a deadline too', () => {
     vi.useFakeTimers()
     const pending: Record<string, ((v: unknown) => void)[]> = { report: [], embed_session: [] }
     let view = pageView({ embed: undefined, report: undefined })
-    const loader = reportLoader<{ state: string }>(name => new Promise(resolve => pending[name].push(resolve)), state => { view = pageView(state) })
+    const loader = reportLoader<{ state: string }>(name => new Promise(resolve => pending[name].push(resolve)), state => { view = pageView(state) }, undefined, undefined, 0)
     return { pending, loader, view: () => view }
   }
 
@@ -505,5 +505,114 @@ describe('what a job that reaches nothing is told', () => {
 
   it('a section to fix comes before the rest', () => {
     expect(reachMessage(['departments_not_filled', 'no_section'])?.sectionsLink).toBe(true)
+  })
+})
+
+// #1483: a Dive can stall in its own client and never say it is ready; a fresh one usually opens.
+// Past the first deadline the page tries once more by itself, still opening; only the retry's
+// deadline says the report couldn't open. Each timeout and the retry's outcome is told to the server.
+describe('a Dive that never says it is ready', () => {
+  afterEach(() => vi.useRealTimers())
+  const SIGNALLED = { frame: 'https://embed-motherduck.com/sandbox/#session=s', ready_signal: true }
+  const READY = { origin: 'https://embed-motherduck.com', data: { type: 'dash:dive-ready' } }
+  const frameWindow = {}
+  async function opening(embed: unknown = SIGNALLED) {
+    vi.useFakeTimers()
+    const pending: Record<string, ((v: unknown) => void)[]> = { report: [], embed_session: [] }
+    const told: [string, unknown][] = []
+    let view = pageView({ embed: undefined, report: undefined })
+    const loader = reportLoader<{ state: string }>((name, payload) => {
+      if (!(name in pending)) { told.push([name, payload]); return Promise.resolve({ recorded: true }) }
+      return new Promise(resolve => pending[name].push(resolve))
+    }, state => { view = pageView(state) })
+    /** The attempt now on show answers: its report, its session, and its frame loads. */
+    const answer = async () => {
+      pending.report.at(-1)!({ state: 'ready' })
+      pending.embed_session.at(-1)!(embed)
+      await vi.advanceTimersByTimeAsync(0)
+      loader.frameLoaded()
+    }
+    loader.open('9901', 'last')
+    await answer()
+    return { loader, answer, view: () => view, told, asked: () => [pending.report.length, pending.embed_session.length] }
+  }
+
+  it('tries once more by itself, still opening, and the retry opens the report', async () => {
+    const { loader, answer, view, told, asked } = await opening()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    const retrying = view()
+    await answer()
+    loader.message({ ...READY, source: frameWindow }, frameWindow)
+    await vi.advanceTimersByTimeAsync(0)
+    expect([retrying, view(), asked(), told]).toEqual([{ kind: 'opening' }, { kind: 'dive', src: SIGNALLED.frame }, [2, 2], [
+      [DIVE_EVENTS.timedOut, { store: '9901', month: 'last' }],
+      [DIVE_EVENTS.retryOpened, { store: '9901', month: 'last' }]]])
+  })
+
+  it("says the report couldn't open, with Try again, only once the retry times out too", async () => {
+    const { answer, view, told } = await opening()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    await answer()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    expect([view(), told.map(([event]) => event)]).toEqual([{ kind: 'failed' }, [DIVE_EVENTS.timedOut, DIVE_EVENTS.retryFailed]])
+  })
+
+  it('lets the retried Dive take over when it says it is ready after the error, telling nothing more', async () => {
+    const { loader, answer, view, told } = await opening()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    await answer()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    const failed = view()
+    loader.message({ ...READY, source: frameWindow }, frameWindow)
+    await vi.advanceTimersByTimeAsync(0)
+    expect([failed, view(), told.length]).toEqual([{ kind: 'failed' }, { kind: 'dive', src: SIGNALLED.frame }, 2])
+  })
+
+  it("ignores the first try's frame once the retry has started", async () => {
+    const { loader, view } = await opening()
+    const first = loader.current()
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    loader.message({ ...READY, source: frameWindow }, frameWindow, first)
+    expect(view()).toEqual({ kind: 'opening' })
+  })
+
+  it('retries when the session never answered, and says Dash couldn\'t be reached after the retry', async () => {
+    vi.useFakeTimers()
+    const asked: string[] = []
+    let view = pageView({ embed: undefined, report: undefined })
+    const loader = reportLoader<{ state: string }>(name => {
+      asked.push(name)
+      return name === 'report' ? Promise.resolve({ state: 'ready' }) : name === 'embed_session' ? new Promise(() => {}) : Promise.resolve({})
+    }, state => { view = pageView(state) })
+    loader.open('9901')
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS * 2)
+    // Telling the server waits on nothing: it is asked just after the retry's reads.
+    expect([view, asked]).toEqual([{ kind: 'offline' }, ['report', 'embed_session', 'report', 'embed_session', DIVE_EVENTS.timedOut, DIVE_EVENTS.retryFailed]])
+  })
+
+  it('never retries, nor tells, a report that answered why it is refused', async () => {
+    const { view, told, asked } = await opening({ refused: 'no_reach' })
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS * 2)
+    expect([view(), asked(), told]).toEqual([{ kind: 'refused', why: 'no_reach' }, [1, 1], []])
+  })
+
+  it('tells nothing for a Dive that opened in time', async () => {
+    const { loader, view, told } = await opening()
+    loader.message({ ...READY, source: frameWindow }, frameWindow)
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS * 2)
+    expect([view(), told]).toEqual([{ kind: 'dive', src: SIGNALLED.frame }, []])
+  })
+
+  it('opens the page even when telling the server fails', async () => {
+    vi.useFakeTimers()
+    let view = pageView({ embed: undefined, report: undefined })
+    const loader = reportLoader<{ state: string }>(name => {
+      if (name.startsWith('dive_')) throw new Error('offline')
+      return name === 'report' ? Promise.resolve({ state: 'ready' }) : Promise.resolve({ frame: 'https://embed-motherduck.com/sandbox/#session=s' })
+    }, state => { view = pageView(state) })
+    loader.open('9901')
+    await vi.advanceTimersByTimeAsync(DIVE_READY_TIMEOUT_MS)
+    loader.frameLoaded()
+    expect(view).toEqual({ kind: 'dive', src: 'https://embed-motherduck.com/sandbox/#session=s' })
   })
 })

@@ -6,7 +6,7 @@
 //     draw their buttons by; reviewer(), below);
 //   - a line's figures come from the Run's read-only copy (forecast_line_month), never from the page.
 import { causesProblem, linesOf } from './causes'
-import { orgChart } from './orgChart'
+import { orgChart, orgCharts, type OrgChart } from './orgChart'
 import { noticesFor } from './notices'
 import { livePerson, signedIn } from './signedIn'
 import { roleFor, roleMay, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
@@ -282,28 +282,36 @@ async function prepareQuestion(ctx: Context) {
 export const platformVersion = '2026-10'
 /** Today in India, YYYY-MM-DD. */
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
-/** The app's read operations (/api/app_reads/forecasting/<name>). org_chart: one store's org chart today, from the
- *  instance's own Tables (baseTables.read), so a page knows each subcategory's section without reading them, for a
- *  store within the reader's places only (#1461).
+/** The app's read operations (/api/app_reads/forecasting/<name>). org_chart: several stores' org charts today, by
+ *  store, from the instance's own Tables (baseTables.read), so a page knows each subcategory's section without reading
+ *  them, for stores within the reader's places only (#1461). One read for all of a person's stores (TASK-00017).
  *  signed_in: the signed-in person on that org chart. */
 export const reads = {
   org_chart: async (ctx: { payload: unknown; baseTables: Parameters<typeof orgChart>[0]; authorization: { places?: Parameters<typeof plantsIn>[0] }
-    documents: { list(table: string, args: { fields: string[]; filters?: Filter[]; limit_page_length?: number }): Promise<Row[]> }; reject(message: string): never }) => {
-    const payload = ctx.payload as { store?: unknown; codes?: unknown } | null
-    const store = String(payload?.store ?? '')
-    if (!/^[A-Z0-9]{2,8}$/.test(store)) ctx.reject('Name a store by its site code, such as ATK')
-    // #1465: the subcategory codes the store's forecast lines carry, so one placed in no section keeps its heads
-    const codes = payload?.codes ?? []
-    if (!Array.isArray(codes) || codes.length > 5000 || !codes.every(c => typeof c === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(c)))
-      ctx.reject('Name the subcategories by their codes, at most 5,000')
+    documents: { list(table: string, args: { fields: string[]; filters?: Filter[]; limit_page_length?: number }): Promise<Row[]> }; reject(message: string): never }): Promise<Record<string, OrgChart>> => {
+    const asked = (ctx.payload as { stores?: unknown } | null)?.stores
+    if (!Array.isArray(asked) || !asked.length || asked.length > 500) ctx.reject('Name a store by its site code, such as ATK, at most 500 stores')
+    const asks = (asked as unknown[]).map(a => {
+      const ask = a as { store?: unknown; codes?: unknown } | null
+      const store = String(ask?.store ?? '')
+      if (!/^[A-Z0-9]{2,8}$/.test(store)) ctx.reject('Name a store by its site code, such as ATK')
+      // #1465: the subcategory codes the store's forecast lines carry, so one placed in no section keeps its heads
+      const codes = ask?.codes ?? []
+      if (!Array.isArray(codes) || codes.length > 5000 || !codes.every(c => typeof c === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(c)))
+        ctx.reject('Name the subcategories by their codes, at most 5,000')
+      return { store, sold: codes as string[] }
+    })
     // #1461: a store's sections, Team Leaders and people only to someone whose places include it. The store is named by
     // its site code and a place by its plant codes, so the Run's own lines, which carry both, join them: a line of this
-    // store at one of the reader's plants (the copies are narrowed to the same places again by the platform).
+    // store at one of the reader's plants (the copies are narrowed to the same places again by the platform). Any store
+    // outside them refuses the whole read.
     const plants = plantsIn(ctx.authorization.places)
-    const [line] = plants.length ? await ctx.documents.list('forecasting.forecast_line_month', { fields: ['store_code'], limit_page_length: 1,
-      filters: [['store_short_code', '=', store], ['store_code', 'in', plants]] }) : []
-    if (!line) ctx.reject(`${store} is not one of your stores`)
-    return orgChart(ctx.baseTables, store, todayIST(), codes as string[])
+    for (const store of new Set(asks.map(a => a.store))) {
+      const [line] = plants.length ? await ctx.documents.list('forecasting.forecast_line_month', { fields: ['store_code'], limit_page_length: 1,
+        filters: [['store_short_code', '=', store], ['store_code', 'in', plants]] }) : []
+      if (!line) ctx.reject(`${store} is not one of your stores`)
+    }
+    return orgCharts(ctx.baseTables, asks, todayIST())
   },
   /** Who the signed-in person is on the org chart (#1438): their Employee rows and Chief Executive jobs, so each
    *  manager's page opens for them; an administrator also gets every Chief Executive, to view RB Review as one. */

@@ -20,7 +20,8 @@ import { ChangeForm } from '../shared/ChangeForm'
 import { Questions } from '../shared/Questions'
 import { HelpTab } from '../shared/Help'
 import { aopText, aopTone } from '../shared/Aop'
-import { REASONS } from '../shared/review'
+import { useReasons } from '../shared/reasons'
+import { ReasonList } from '../shared/records'
 import { chainHeader, reviewLines, type ChainPageProps } from '../shared/chainPage'
 import { can, type Action } from '../shared/can'
 import { lineAt, storeSeat } from '../shared/seat'
@@ -37,7 +38,6 @@ const SCREENS = ['store', 'approvals', 'board', 'help']
 const KINDS_ONE: Kind[] = ['floor', 'section', 'division', 'subdivision', 'category', 'subcategory']
 const KINDS_MANY: Kind[] = ['store', ...KINDS_ONE]
 type Pivot = 'layout' | 'merch'
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const toggle = (s: Set<string>, id: string) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }
 
 export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, person, admin, pagesFor, me }: ChainPageProps) {
@@ -61,6 +61,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // every proposal the person may decide, read once; each figure below keeps to the lines the bar leaves
   const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: header.person, role: 'Store Manager' })
   const storeStep = useMemo(() => storeStepOf(all), [all])
+  const reasons = useReasons()
   const arriving = openLine ? all.find(l => l.rowId === openLine) : undefined
 
   const [screen, setScreen] = useView(SCREENS)
@@ -174,7 +175,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
                 <td className={c(false, false, 'sm-num')}>{inr(l.r31)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.ly)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.aop)}</td>
-                <td className={c(false, true, 'sm-wrap')}>{p.reasons.map(reasonLabel).join(', ')}</td>
+                <td className={c(false, true, 'sm-wrap')}><ReasonList codes={p.reasons} reasons={reasons} /></td>
               </tr>
               {isOpen && <tr><td colSpan={HEADINGS.length} className="sm-panelcell">
                 <LinePanel item={l} header={header} storeStep={storeStep} aop onHelp={t => onHelp(t, l.rowId)} answer={answer(l)} />

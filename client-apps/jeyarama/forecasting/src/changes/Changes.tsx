@@ -4,17 +4,17 @@
 // it at the top of this page and answers it there. "Ask a question" is drawn only where the rule says the viewer may
 // ask about that line (shared/can.ts). The page knows only these shapes; who keeps them is the caller's.
 import { Fragment, useState } from 'react'
-import { Button, Chip, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Button, Notice, PageHeader, RecordLink, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
 import { day, inr, pc } from '../shared/model'
-import { REASONS, when } from '../shared/review'
-import { PersonLink, StoreLink } from '../shared/records'
+import { when } from '../shared/review'
+import { useReasons } from '../shared/reasons'
+import { PersonLink, ReasonChips, StoreLink } from '../shared/records'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import { FILTERS, STANDING_WORDS, filtered, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
 import './changes.css'
 
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const TONE: Record<Standing, 'caution' | 'positive' | 'neutral'> = { waiting: 'caution', final: 'positive', approved: 'positive', replaced: 'neutral', sent_back: 'neutral' }
 /** "26-Nov-2026, 11:20" in India. */
 const stamp = (iso: string) => (iso.length > 10 ? `${day(iso.slice(0, 10))}, ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))}` : iso ? day(iso) : '—')
@@ -34,7 +34,7 @@ function Write({ label, placeholder, send, onSend, onCancel }: { label: string; 
   )
 }
 
-export function Changes({ month, who, changes, questions, actor, me, people = {}, hrefFor, onAsk, onAnswer, problem = null }: {
+export function Changes({ month, who, changes, questions, actor, writes = true, me, people = {}, hrefFor, onAsk, onAnswer, problem = null }: {
   /** The Run's month, as people read it ("December 2026"). */
   month: string
   /** Who the page is for, in words ("Selvi · Store Manager · LKS"). */
@@ -42,6 +42,8 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   changes: FeedChange[]; questions: FeedQuestion[]
   /** Whose buttons are drawn (the rule's person), and the name their own changes and questions carry. */
   actor: Person | null; me: string
+  /** False while View as only looks (#1497): no Ask a question, no Answer. */
+  writes?: boolean
   /** The org chart's people → their Employee rows, for their links. */
   people?: Record<string, string>
   /** Where a change's line opens, for the viewer; none when they have no page that shows it. */
@@ -54,6 +56,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const [filter, setFilter] = useState<Filter>('all')
   const [asking, setAsking] = useState<string | null>(null)
   const [answering, setAnswering] = useState<string | null>(null)
+  const reasons = useReasons()
   const byId = new Map(changes.map(c => [c.id, c]))
   const shown = filtered(changes, filter)
   // questions put to the viewer about their own changes, still open: the first thing they see
@@ -70,7 +73,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
         : q.askedOf === me
           ? answering === q.id
             ? <Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} />
-            : <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
+            : writes && <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
           : <div className="fr-waiting">Waiting for {q.askedOf} to answer.</div>}
     </div>)
 
@@ -99,7 +102,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
             // a question put to the viewer and still open is at the top of the page, not here again
             const mine = c.by === me, about = questions.filter(q => q.change === c.id && !forMe.includes(q))
             // one rule for the button, the server's own; nobody asks themselves
-            const mayAsk = !mine && can(actor, 'ask', c.line)
+            const mayAsk = writes && !mine && can(actor, 'ask', c.line)
             return (
               <Fragment key={c.id}>
                 <tr data-key={c.id} data-standing={c.standing}>
@@ -107,7 +110,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
                   <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
                   <td className={cell(false, false, 'cg-num')}><span className="cg-name"><span className="font-normal">{inr(c.from)} → </span>{inr(c.to)}</span>
                     <span className={cx('cg-sub', c.to >= c.from ? 'text-positive' : 'text-negative')}>{pc(c.to, c.from)}</span></td>
-                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons">{c.reasons.map(r => <Chip key={r} hue="grey" compact>{reasonLabel(r)}</Chip>)}</span>}<span>“{c.why}”</span>
+                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}<span>“{c.why}”</span>
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
                   <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c)}</StatusPill>
                     {mayAsk && asking !== c.id && <div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div>}</td>

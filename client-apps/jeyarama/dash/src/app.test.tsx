@@ -421,9 +421,10 @@ describe('a report on the rendered page', () => {
     await unmount()
   })
 
-  // #1143: "couldn't open" stands in at the deadline, and the same frame, kept out of sight, takes
-  // over when the Dive says it is ready (MotherDuck's session start can take longer than the deadline).
-  it('keeps the Dive behind "couldn\'t open" past the deadline, and shows that same frame once it is ready', async () => {
+  // #1143, #1483: past the first deadline the page tries once more by itself, still opening; past the
+  // retry's, "couldn't open" stands in, and the retry's frame, kept out of sight, takes over when the
+  // Dive says it is ready. The server is told of each timeout, naming the report on show.
+  it('retries once, then keeps the Dive behind "couldn\'t open" past the deadline, and shows that same frame once it is ready', async () => {
     const { act } = await import('react')
     const { createRoot } = await import('react-dom/client')
     const { Dash } = await import('./app')
@@ -437,12 +438,23 @@ describe('a report on the rendered page', () => {
       const root = createRoot(container)
       await act(async () => { root.render(<Dash />) })
       await act(async () => { await settle() })
-      for (const c of calls.filter(c => c.store === '9901'))
-        c.answer.resolve(c.name === 'report' ? report('9901', 'Silk')
-          : { frame: 'https://embed-motherduck.com/sandbox/#session=made-up', ready_signal: true })
-      await act(async () => { await settle() })
-      await act(async () => { vi.advanceTimersByTime(DIVE_READY_TIMEOUT_MS); await settle() })
+      const answered = new Set<unknown>()
+      const answerAttempt = async () => {
+        for (const c of calls.filter(c => c.store === '9901' && !answered.has(c))) {
+          answered.add(c)
+          if (c.name === 'report' || c.name === 'embed_session')
+            c.answer.resolve(c.name === 'report' ? report('9901', 'Silk')
+              : { frame: 'https://embed-motherduck.com/sandbox/#session=made-up', ready_signal: true })
+          else c.answer.resolve({ recorded: true })
+        }
+        await act(async () => { await settle() })
+      }
       const view = () => container.querySelector('[data-testid=dash]')?.getAttribute('data-view')
+      await answerAttempt()
+      await act(async () => { vi.advanceTimersByTime(DIVE_READY_TIMEOUT_MS); await settle() })
+      const retrying = [view(), container.querySelector('[data-testid=failed]') !== null]
+      await answerAttempt()
+      await act(async () => { vi.advanceTimersByTime(DIVE_READY_TIMEOUT_MS); await settle() })
       const frame = container.querySelector('[data-testid=report-frame]') as HTMLIFrameElement | null
       const behind = [view(), frame?.closest('[aria-hidden=true]') !== null, container.querySelector('[data-testid=failed]') !== null]
       await act(async () => {
@@ -452,8 +464,10 @@ describe('a report on the rendered page', () => {
         await settle()
       })
       const shown = container.querySelector('[data-testid=report-frame]')
-      expect([behind, [view(), shown === frame, shown?.closest('[aria-hidden=true]') ?? null]])
-        .toEqual([['failed', true, true], ['dive', true, null]])
+      const told = calls.filter(c => c.name.startsWith('dive_')).map(c => [c.name, c.payload])
+      expect([retrying, behind, [view(), shown === frame, shown?.closest('[aria-hidden=true]') ?? null], told])
+        .toEqual([['opening', false], ['failed', true, true], ['dive', true, null],
+          [['dive_timed_out', { store: '9901', month: 'this', report: 'sales' }], ['dive_retry_failed', { store: '9901', month: 'this', report: 'sales' }]]])
       await act(async () => root.unmount())
     } finally {
       vi.useRealTimers()
