@@ -11,6 +11,7 @@ import { discoverPackages } from '../src/runtime-packages'
 import { loadInstalledApps } from '../src/apps'
 import { sql } from '../src/db'
 import { retireDoc } from '../src/document'
+import { registerController, unregisterController, type TableController } from '../src/controllers'
 import { declaredTableSchema, replayForward, sameDeclaration, validateMigrations, type DeclaredTable, type PackageMigration } from '../src/runtime-migrations'
 import { expectRefused } from './fixtures'
 
@@ -129,6 +130,28 @@ describe('declared reference rows: upgrade (#1505)', () => {
     } finally { for (const d of [v1, v2, v3]) await rm(d, { recursive: true, force: true }) }
   })
 
+  test('a preview sets nothing off for a row it would write; the upgrade does, once', async ({ admin }) => {
+    const v1 = await otherAt('0.0.1', [A])
+    const v2 = await otherAt('2.0.0', [A, B], [{ id: 'beta', fromVersion: '0.0.1', toVersion: '2.0.0',
+      operations: [{ kind: 'addRow', table: 'other.reason', row: B }] }])
+    const committed: string[] = []
+    const controller: TableController = { table: 'other.reason', hooks: { after_commit: async ctx => { committed.push(String(ctx.row.row_id)) } } }
+    try {
+      await discoverPackages([v1])
+      await admin.post('/api/install_app', { name: 'other' })
+      registerController(controller)
+      await discoverPackages([v1, v2])
+      await loadInstalledApps()
+      await admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })
+      expect(committed).toEqual([])
+      await upgrade(admin, [v1, v2], '2.0.0')
+      expect(committed).toEqual(['beta'])
+    } finally {
+      unregisterController(controller)
+      for (const d of [v1, v2]) await rm(d, { recursive: true, force: true })
+    }
+  })
+
   test('a declared row the save refuses stops the upgrade at its preview, with nothing changed', async ({ admin }) => {
     const v1 = await otherAt('0.0.1', [A])
     const bad = { row_id: 'odd', label: 'Odd', direction: 'sideways' }
@@ -182,6 +205,7 @@ describe('declared reference rows: the declaration (#1505)', () => {
     expect(() => replayForward('other', [], [{ kind: 'addRow', table: 'Comment', row: { row_id: 'x' } }])).toThrow('Comment is not one of the app\'s Tables')
     expect(() => validate([{ ...reason([A]), decides_scope: true }])).toThrow('decides scope; its rows are the instance\'s to set')
     expect(() => validate([{ ...reason([A]), id_pattern: 'opaque:RSN' }])).toThrow('names its own rows')
+    expect(() => validate([{ ...reason([A]), is_submittable: true }])).toThrow('is submittable')
     expect(() => validate([{ ...reason([A]), kind: 'sub_table' }])).toThrow("rows are declared only on one of the app's own stored Tables")
   })
 
@@ -195,7 +219,7 @@ describe('declared reference rows: the declaration (#1505)', () => {
 
   it('keeps the history honest around rows', () => {
     const v1 = [reason([A])]
-    expect(() => replayForward('other', v1, [{ kind: 'dropColumn', table: 'other.reason', column: REASON.columns[2], destructive: true }]))
+    expect(() => replayForward('other', v1, [{ kind: 'dropColumn', table: 'other.reason', column: reason().columns[2], destructive: true }]))
       .toThrow('the declared rows alpha still set it; take it out of them with alterRow first')
     expect(() => replayForward('other', v1, [{ kind: 'markDecidesScope', table: 'other.reason' }])).toThrow('holds declared rows')
     expect(() => replayForward('other', [], [{ kind: 'addTable', table: reason([A]) }])).toThrow('a new Table declares no rows')
