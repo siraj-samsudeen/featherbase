@@ -4,7 +4,7 @@
 // Board), the store seen as it is laid out (floor › section) or as it is bought (division › … › category).
 // Composed from src/shared; runs on the made-up chain (store LKS) until the copied Run is in the app's tables.
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { ChipButton, RecordLink, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses } from '@featherbase/shop-floor'
+import { ChipButton, RecordLink, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, type ColumnKind } from '@featherbase/shop-floor'
 import { combine, inr, pc, storeStepOf, type HelpTopic, type Line } from '../shared/model'
 import { MERCHANDISE, STORE_LAYOUT, LEVEL, multiCategory, pathTo, valueOnly, type Level, type TreeNode } from '../shared/levels'
 import { KpiTiles, Tile } from '../shared/KpiTiles'
@@ -155,27 +155,27 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const lineOf = (rowId: string) => all.find(l => l.rowId === rowId)!
   const waiting = mine.filter(p => p.state === 'waiting')
   const ordered = [...waiting, ...mine.filter(p => p.state !== 'waiting')]
-  const head = (text: string, i: number, last: boolean, num = true) => <th key={text} className={headCellClasses({ first: i === 0, last, className: num ? 'text-right' : '' })}>{text}</th>
-  const HEADINGS: [string, boolean][] = [['Subcategory', false], ['Section · Sent by', false], ['Feather Forecast', true], ['Proposed', true], ['Change', true], ['Last month (31-day rate)', true], ['Last year', true], ['AOP', true], ['Reasons', false]]
+  const head = (text: string, i: number, last: boolean, kind: ColumnKind) => <th key={text} className={headCellClasses({ kind, first: i === 0, last })}>{text}</th>
+  const HEADINGS: [string, ColumnKind][] = [['Subcategory', 'text'], ['Section · Sent by', 'text'], ['Feather Forecast', 'money'], ['Proposed', 'money'], ['Change', 'percent'], ['Last month (31-day rate)', 'money'], ['Last year', 'money'], ['AOP', 'money'], ['Reasons', 'text']]
   const approvalsTable = <>
     <p className="sm-hint">Click a proposal to see its subcategory and decide.</p>
     <div className="fr-scroll">
       <table className={cx(TABLE_CLASSES, 'sm-approvals')} data-testid="approvals-table">
-        <thead><tr>{HEADINGS.map(([t, num], i) => head(t, i, i === HEADINGS.length - 1, num))}</tr></thead>
+        <thead><tr>{HEADINGS.map(([t, kind], i) => head(t, i, i === HEADINGS.length - 1, kind))}</tr></thead>
         <tbody>{ordered.map(p => {
-          const l = lineOf(p.line), isOpen = pline === p.id, c = (first = false, last = false, className = '') => cellClasses({ first, last, className })
+          const l = lineOf(p.line), isOpen = pline === p.id, c = (first = false, last = false, className = '', kind: ColumnKind = 'text') => cellClasses({ kind, first, last, className })
           return (
             <Fragment key={p.id}>
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
                 <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, may('approve', l))}</span></td>
                 <td className={c()}>{p.section}<span className="fr-dim"> · {p.by}</span></td>
-                <td className={c(false, false, 'sm-num')}>{inr(p.forecast)}</td>
-                <td className={c(false, false, 'sm-num font-semibold')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>
-                <td className={c(false, false, cx('sm-num', p.proposed >= p.forecast ? 'text-positive' : 'text-negative'))}>{pc(p.proposed, p.forecast)}</td>
-                <td className={c(false, false, 'sm-num')}>{inr(l.r31)}</td>
-                <td className={c(false, false, 'sm-num')}>{inr(l.ly)}</td>
-                <td className={c(false, false, 'sm-num')}>{inr(l.aop)}</td>
+                <td className={c(false, false, '', 'money')}>{inr(p.forecast)}</td>
+                <td className={c(false, false, 'font-semibold', 'money')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>
+                <td className={c(false, false, p.proposed >= p.forecast ? 'text-positive' : 'text-negative', 'percent')}>{pc(p.proposed, p.forecast)}</td>
+                <td className={c(false, false, '', 'money')}>{inr(l.r31)}</td>
+                <td className={c(false, false, '', 'money')}>{inr(l.ly)}</td>
+                <td className={c(false, false, '', 'money')}>{inr(l.aop)}</td>
                 <td className={c(false, true, 'sm-wrap')}><ReasonList codes={p.reasons} reasons={reasons} /></td>
               </tr>
               {isOpen && <tr><td colSpan={HEADINGS.length} className="sm-panelcell">

@@ -47,16 +47,16 @@ export function PendingTab({ progress, proposals, lineOf, questions, hrefFor, on
       <h2 className="fr-sec">By store {madeUp && <Sample text="Review progress, oldest waiting and questions are made up until the app records them" />}<span className="fr-dim">click a store to open it</span></h2>
       <div className="fr-scroll">
         <table className={TABLE_CLASSES} data-testid="rb-by-store">
-          <thead><tr>{heads.map((h, i) => <th key={h} className={headCellClasses({ first: i === 0, last: i === heads.length - 1, className: num(i) ? 'text-right' : '' })}>{h}</th>)}</tr></thead>
+          <thead><tr>{heads.map((h, i) => <th key={h} className={headCellClasses({ kind: num(i) ? 'count' : 'text', first: i === 0, last: i === heads.length - 1 })}>{h}</th>)}</tr></thead>
           <tbody>{progress.map(x => (
             <tr key={x.store} className="group cursor-pointer" data-store={x.store} onClick={() => onStore(x.store)}>
               <td className={cellClasses({ first: true })}><button type="button" className="fr-link" onClick={e => { e.stopPropagation(); onStore(x.store) }}><b>{x.store}</b> {x.storeName}</button></td>
               <td className={cellClasses()}>{x.region}</td>
               <td className={cellClasses()}><span className="rb-prog" aria-hidden><i style={{ width: `${x.answered}%` }} /></span>{x.answered}%</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{count(x.lines)}</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{x.waiting || '—'}</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{x.waiting ? `${x.oldest} day${x.oldest === 1 ? '' : 's'}` : '—'}</td>
-              <td className={cellClasses({ last: true, className: 'text-right tabular-nums' })}>{x.questions || '—'}</td>
+              <td className={cellClasses({ kind: 'count' })}>{count(x.lines)}</td>
+              <td className={cellClasses({ kind: 'count' })}>{x.waiting || '—'}</td>
+              <td className={cellClasses({ kind: 'count' })}>{x.waiting ? `${x.oldest} day${x.oldest === 1 ? '' : 's'}` : '—'}</td>
+              <td className={cellClasses({ kind: 'count', last: true })}>{x.questions || '—'}</td>
             </tr>))}</tbody>
         </table>
       </div>

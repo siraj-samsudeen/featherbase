@@ -5,7 +5,7 @@
 // way the day went (fewer sales below the forecast, more above), with those used only in looking back; and a comment. Shared: a Store Manager's or RB's page shows a store's or a region's days the same way, with
 // `levels` above the subcategories (store › section, or section with its floor) to go down one at a time.
 import { Fragment, useState, type ReactNode } from 'react'
-import { Button, ChipButton, RecordLink, Segmented, Select, StatusPill, cx } from '@featherbase/shop-floor'
+import { Button, ChipButton, RecordLink, Segmented, Select, StatusPill, columnAlignClasses, cx } from '@featherbase/shop-floor'
 import { count, inr } from './model'
 import { OFF_POINTS, dayIsOff, daysOf, directionOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type Direction, type SubDays } from './days'
 import { labelOf, offeredFor, useReasons } from './reasons'
@@ -97,14 +97,17 @@ function ExplainCell({ e, wants, onEdit }: { e?: DayExplanation; wants: boolean;
   return <span className="fr-dim">—</span>
 }
 
+// #1501: each column's kind aligns its header and cells and stacks its digits
+const TEXT = columnAlignClasses('text'), MONEY = columnAlignClasses('money'), PERCENT = columnAlignClasses('percent')
 const Head = ({ first }: { first: string }) => (
   <thead>
-    <tr><th /><th colSpan={3} className="fr-day-grp">The day</th><th colSpan={3} className="fr-day-grp fr-mtd">Month to date</th><th /></tr>
-    <tr><th>{first}</th><th>Forecast</th><th>Sold</th><th>vs</th><th className="fr-mtd">Forecast</th><th className="fr-mtd">Sold</th><th className="fr-mtd">vs</th><th className="fr-day-why">Explanation</th></tr>
+    <tr><th /><th colSpan={3} className="fr-day-grp text-center">The day</th><th colSpan={3} className="fr-day-grp fr-mtd text-center">Month to date</th><th /></tr>
+    <tr><th className={TEXT}>{first}</th><th className={MONEY}>Forecast</th><th className={MONEY}>Sold</th><th className={PERCENT}>vs</th>
+      <th className={cx('fr-mtd', MONEY)}>Forecast</th><th className={cx('fr-mtd', MONEY)}>Sold</th><th className={cx('fr-mtd', PERCENT)}>vs</th><th className={cx('fr-day-why', TEXT)}>Explanation</th></tr>
   </thead>)
 const Figures = ({ f }: { f: DayFigures }) => <>
-  <td>{inr(f.fc)}</td><td>{f.sold == null ? '—' : inr(f.sold)}</td><td><Off x={f.off} /></td>
-  <td className="fr-mtd">{inr(f.mtdFc)}</td><td className="fr-mtd">{f.mtdSold == null ? '—' : inr(f.mtdSold)}</td><td className="fr-mtd"><Off x={f.mtdOff} /></td>
+  <td className={MONEY}>{inr(f.fc)}</td><td className={MONEY}>{f.sold == null ? '—' : inr(f.sold)}</td><td className={PERCENT}><Off x={f.off} /></td>
+  <td className={cx('fr-mtd', MONEY)}>{inr(f.mtdFc)}</td><td className={cx('fr-mtd', MONEY)}>{f.mtdSold == null ? '—' : inr(f.mtdSold)}</td><td className={cx('fr-mtd', PERCENT)}><Off x={f.mtdOff} /></td>
 </>
 
 export function DayReview({ section, rootKind = 'section', subs, month, explanations, rowIdOf, onSave, monthLink, initialScope = '', onScope,
@@ -189,9 +192,9 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
         return (
           <Fragment key={f.day}>
             <tr className={cx('fr-day-row', f.sold == null && 'fr-day-future')} data-day={f.day} onClick={() => { setDay(f.day); setMode('one'); setEditing(null) }}>
-              <td className={cx(off && `fr-edge fr-edge-${edgeOf(f.off)}`)}><b className={cx((wd === 'Sat' || wd === 'Sun') && 'fr-weekend')}>{d2(f.day)}</b> <span className="fr-dim">{wd}</span></td>
+              <td className={cx(TEXT, off && `fr-edge fr-edge-${edgeOf(f.off)}`)}><b className={cx((wd === 'Sat' || wd === 'Sun') && 'fr-weekend')}>{d2(f.day)}</b> <span className="fr-dim">{wd}</span></td>
               <Figures f={f} />
-              <td className="fr-day-why">{f.sold != null && why(here, f.day, off)}</td>
+              <td className={cx('fr-day-why', TEXT)}>{f.sold != null && why(here, f.day, off)}</td>
             </tr>
             {editor(here, f.day, f.off ?? 0, `Why was ${scopeName} ${signed(f.off ?? 0)} on ${dayLabel(month, f.day)}?`, 8)}
           </Fragment>)
@@ -242,11 +245,11 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
           return (
             <Fragment key={id}>
               <tr data-row={id}>
-                <td className={cx(off && `fr-edge fr-edge-${edgeOf(Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off : lf.mtdOff)}`)}>
+                <td className={cx(TEXT, off && `fr-edge fr-edge-${edgeOf(Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off : lf.mtdOff)}`)}>
                   {leaf ? (rid ? <RecordLink table="forecasting.forecast_line_month" rowId={rid} name={label} onNavigate={() => {}} /> : label) : <Down p={at.path} label={label} />}
                   {sub && <div className="fr-dim fr-day-small">{sub}</div>}</td>
                 <Figures f={lf} />
-                <td className="fr-day-why">{lf.sold != null && why(at, day, off)}</td>
+                <td className={cx('fr-day-why', TEXT)}>{lf.sold != null && why(at, day, off)}</td>
               </tr>
               {editor(at, day, Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off ?? 0 : lf.mtdOff ?? 0, `Why was ${label} ${signed(lf.off ?? 0)} on ${dayLabel(month, day)}?`, 8)}
             </Fragment>)

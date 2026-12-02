@@ -281,13 +281,12 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-day-controls { display: flex; gap: 8px; align-items: center; }
 .fr-day-card { background: var(--color-surface); border-radius: 12px; padding: 14px; box-shadow: var(--shadow-raised, none); }
 .fr-days { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.fr-days th, .fr-days td { text-align: right; padding: 0 8px; height: 32px; font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+.fr-days th, .fr-days td { padding: 0 8px; height: 32px; font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
 .fr-days th { font-size: 12px; font-weight: 500; color: var(--color-ink-subtle); }
-.fr-days th:first-child, .fr-days td:first-child { text-align: left; }
-.fr-days .fr-day-grp { text-align: center; color: var(--color-ink-muted); border-bottom: 0; }
+.fr-days .fr-day-grp { color: var(--color-ink-muted); border-bottom: 0; }
 .fr-days .fr-mtd { background: var(--fr-mtd); color: var(--fr-mtd-ink); }
 .fr-days .fr-day-grp.fr-mtd { color: var(--fr-mtd-ink); }
-.fr-days .fr-day-why { text-align: left; white-space: normal; min-width: 220px; }
+.fr-days .fr-day-why { white-space: normal; min-width: 220px; }
 .fr-day-row { cursor: pointer; } .fr-day-row:hover > td { background: var(--color-hover); }
 .fr-day-future td { color: var(--color-ink-muted); }
 .fr-edge { box-shadow: inset 3px 0 0 var(--color-negative); } .fr-edge-over { box-shadow: inset 3px 0 0 var(--color-caution); }
@@ -311,7 +310,7 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-day-cardhead h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .fr-day-step { display: flex; gap: 6px; }
 .fr-day-only { display: flex; gap: 6px; align-items: center; font-size: 12.5px; margin: 6px 0 8px; color: var(--color-ink-muted); }
-.fr-day-editor > td { text-align: left; white-space: normal; height: auto; padding: 0 0 10px; border-bottom: 0; }
+.fr-day-editor > td { white-space: normal; height: auto; padding: 0 0 10px; border-bottom: 0; }
 .fr-explain { background: var(--color-subtle); border-radius: 12px; padding: 12px; }
 .fr-explain-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .fr-explain-causes { display: grid; gap: 6px; }

@@ -19,15 +19,12 @@ const HOME = 'packages/shop-floor/src/styles.css'
 const ALLOWED: Record<string, number> = {
   'client-apps/jeyarama/dash/src/my-store-page.tsx': 4,
   'client-apps/jeyarama/equipment/src/style.css': 2,
-  'client-apps/jeyarama/forecasting/src/categoryHead/Furthest.tsx': 8,
+  // the category head's store map: a matrix of coloured cells under store codes, not a table of values
   'client-apps/jeyarama/forecasting/src/categoryHead/categoryHead.css': 2,
   'client-apps/jeyarama/forecasting/src/changes/Changes.tsx': 1,
   'client-apps/jeyarama/forecasting/src/changes/changes.css': 1,
-  'client-apps/jeyarama/forecasting/src/rb/RbParts.tsx': 5,
-  'client-apps/jeyarama/forecasting/src/shared/Attention.tsx': 2,
-  'client-apps/jeyarama/forecasting/src/shared/forecasting.css': 8,
-  'client-apps/jeyarama/forecasting/src/storeManager/StoreManagerReview.tsx': 1,
-  'client-apps/jeyarama/forecasting/src/storeManager/storeManager.css': 1,
+  // the line panel's small tables (Price Bands, how it was built): numbers right, the first column left
+  'client-apps/jeyarama/forecasting/src/shared/forecasting.css': 2,
   // The Grid (#1282) is a matrix of steppable pills under tilted names, not a table of values.
   'packages/shop-floor/src/Grid.tsx': 2,
 }
