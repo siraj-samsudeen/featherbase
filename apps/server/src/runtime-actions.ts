@@ -120,13 +120,14 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     catch (error) { failure = error; throw error }
     finally { pending = undefined }
   }
-  async function metaFor(table: string, appendComment = false, write = false) {
+  async function metaFor(table: string, appendComment = false, write = false, listing = false) {
     if (!allowed.includes(table) && (write || !linked.includes(table))) reject(`Action has not declared Table ${table}`)
     const meta = await getMeta(table)
     // No generic privilege-bearing platform rows. Comment is the only v1
     // shared system relation; its target is separately authorized below.
     if ((meta.system && !(table === 'Comment' && appendComment)) || meta.data_source || meta.kind !== 'table'
-      || meta.columns.some(column => column.column_type === 'Sub-table'))
+      // #1510: a list reads a row's own columns only, never its sub-table rows, so it may read such a Table.
+      || (!listing && meta.columns.some(column => column.column_type === 'Sub-table')))
       reject(`Table ${table} is not supported by transactional actions`)
     if (meta.owner_app && meta.owner_app !== app) reject('Actions cannot access another application’s owned Tables')
     return meta
@@ -173,7 +174,7 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     get: (table, id) => operation(async () => readOnly(table) ? (await metaFor(table), getDoc(table, id, user)) : locked(table, id)),
     members: table => operation(async () => { await metaFor(table); return tableMembers(table, user) }),
     list: (table, args = {}) => operation(async () => {
-      await metaFor(table)
+      await metaFor(table, false, false, true)
       if (args.filters?.some(([, operator]) => operator === 'related' || operator === 'not related')) reject('Action lists do not support cross-table related filters')
       // What the caller may not read of a linked Table reads as nothing.
       if (readOnly(table)) return getList(table, args, user).then(r => r.data, (error: unknown) =>

@@ -26,7 +26,7 @@ import { admittedToTable } from './mandatory-access'
 import { getMeta } from './meta'
 import { tableRelation } from './table-engine'
 import { getSystemSettings } from './settings'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { publishUserEvent } from './realtime'
 import { send as sendToPerson } from './runtime-mail'
 import { NEW_LOAD_PAYLOAD, copyTarget, declaredCopy, loadMoves } from './read-only-copy'
@@ -472,16 +472,19 @@ export function validNote(app: string, note: Readonly<Record<string, unknown>>):
 
 /** #1418 `notify_people`: one bell entry, and an email when asked; recorded
  *  in the Activity Log under the job. Never for someone turned off or built in. */
-export async function notifyPerson(app: string, actor: string, person: string, note: Readonly<Note>): Promise<boolean> {
+export async function notifyPerson(app: string, actor: string, person: string, note: Readonly<Note>, key?: string): Promise<boolean> {
   if (typeof person !== 'string' || !person.trim()) throw new AppError('ValidationError', 'notify needs a person')
   const [row] = await sql`select row_id, enabled, built_in from person
     where row_id = ${person} or (${person.includes('@')} and lower(email) = lower(${person.trim()})) order by row_id = ${person} desc limit 1`
   if (!row || !row.enabled || row.built_in) return false
   const id = String(row.row_id)
+  // #1510: a keyed notice is one row per app, person and key: a later one takes its place, unread again.
+  const rowId = key ? `ntc_${createHash('sha256').update(`${app}\u0000${id}\u0000${key}`).digest('hex').slice(0, 32)}` : randomBytes(5).toString('hex')
   await sql`insert into notification_log ${sql({
-    row_id: randomBytes(5).toString('hex'), created_by: actor, updated_by: actor, for_user: id,
+    row_id: rowId, created_by: actor, updated_by: actor, for_user: id,
     subject: note.subject.slice(0, 140), ref_table: note.ref_table ?? null, ref_name: note.reference_name ?? null, read: false,
-  } as unknown as Record<string, never>)}`
+  } as unknown as Record<string, never>)} on conflict (row_id) do update set subject = excluded.subject, ref_table = excluded.ref_table,
+    ref_name = excluded.ref_name, read = false, created_at = now(), updated_at = now()`
   publishUserEvent(id, 'notification', { subject: note.subject.slice(0, 140) })
   if (note.email) await sendToPerson(app, id, note)
   await logActivity(actor, `notified ${id}: ${note.subject}`.slice(0, 140))

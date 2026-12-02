@@ -1,8 +1,9 @@
 // #1510: an app's after-save hook tells people of a save (`people.notify`). The notice is queued during the save and
 // sent only once the save's outermost transaction commits, so a save that is refused or rolls back tells nobody: each
 // notice is gathered by an effect that runs only if its own write committed (action-transaction.ts), and one flush
-// after every such effect sends what was gathered. A key keeps one notice per person per commit, the last one asked
-// for, so a batch saved in one transaction tells each person once. Recorded in the Notification Log as from the app.
+// after every such effect sends what was gathered. A key keeps one notice per person, the last one asked for: within a
+// commit only the last is sent, and across commits it takes the earlier one's place in the Notification Log, unread
+// again (notifyPerson), so a batch tells each person once however its lines are saved. Recorded as from the app.
 import { AppError } from './errors'
 import { logAccess } from './audit'
 import { actingNames } from './acting-note'
@@ -10,7 +11,7 @@ import { afterDocumentCommit, afterEveryCommitEffect, commitRoot } from './actio
 import { notifyPerson, snapshotNote, validNote, type Note } from './app-jobs'
 import { ACTING_WORD } from 'shared'
 
-interface Queued { app: string; person: string; note: Readonly<Note> }
+interface Queued { app: string; person: string; note: Readonly<Note>; key?: string }
 const gathered = new WeakMap<object, Map<string, Queued>>()
 let unkeyed = 0
 
@@ -36,13 +37,13 @@ export async function queueSaveNotice(app: string, table: string, declared: bool
     const mine = gathered.get(root) ?? new Map<string, Queued>()
     gathered.set(root, mine)
     mine.delete(slot) // the last one asked for takes the place of an earlier one
-    mine.set(slot, { app, person, note: sent })
+    mine.set(slot, { app, person, note: sent, ...(key !== undefined ? { key: key as string } : {}) })
   })
   await afterEveryCommitEffect('app-save-notices', async () => {
     const mine = gathered.get(root)
     gathered.delete(root)
-    for (const { app, person, note } of mine?.values() ?? []) {
-      try { await notifyPerson(app, app, person, note) }
+    for (const { app, person, note, key } of mine?.values() ?? []) {
+      try { await notifyPerson(app, app, person, note, key) }
       catch (error) { console.error(`The app ${app}'s notice to ${person} was not sent`, error) }
     }
   })
