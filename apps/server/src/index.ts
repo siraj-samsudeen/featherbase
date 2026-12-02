@@ -17,6 +17,7 @@ import { runInSession } from './session-context'
 import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { actingAs, runViewingAs } from './view-as-context'
 import { actSession, actingMarks, undoActSession } from './act-as'
+import { rowPeople } from './row-people'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
 import { tableStorageIdentity } from './table-engine'
 import { deleteDoc, getDoc, revokeGrant, rowCapabilities, saveDoc } from './document'
@@ -1388,6 +1389,12 @@ app.get('/api/people/waiting_for_access/count', async (c) => {
 app.post('/api/acting_marks', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { table?: unknown; rows?: unknown } | null
   return c.json(await actingMarks(body?.table, body?.rows, who(c)))
+})
+
+// #1496: who is named on rows (name, label, and the tester when it was done while acting), for every screen.
+app.post('/api/row_people', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { table?: unknown; rows?: unknown; columns?: unknown } | null
+  return c.json(await rowPeople(body?.table, body?.rows, body?.columns, who(c)))
 })
 
 // #955: a page that found the person has no access to it (Featherbase's

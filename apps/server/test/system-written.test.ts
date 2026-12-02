@@ -359,6 +359,7 @@ describe('#432: every write entry point is covered', () => {
     // system-written Table while acting (acting-tables.ts): none is ever among them.
     'POST /api/view_as/sessions/:id/undo': 'internal writer: restores the rows one Act as session changed, logged (#1469)',
     'POST /api/acting_marks': 'read: which rows were changed by a tester acting as someone (#1469)',
+    'POST /api/row_people': 'read: who is named on rows, with the tester where it was done while acting (#1496)',
     'POST /api/saved_views': 'saved views',
     'POST /api/saved_views/:name/share': 'saved views',
     'DELETE /api/saved_views/:name': 'saved views',

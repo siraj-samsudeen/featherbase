@@ -13,11 +13,12 @@ import type { HookContext } from './controllers'
 import { getList } from './query'
 import { getMeta, ROW_KEY, type TableMeta } from './meta'
 import { filterReadFields, isPrivileged, permittedColumns } from './permissions'
-import { retainedDocumentCounts } from './document-activity'
+import { writeRetirement } from './document'
 import { readsRow } from './runtime-mail'
 import { isBound } from './sources/dispatch'
-import { tableRelation } from './table-engine'
-import { actingAs, type ActingMark } from './view-as-context'
+import { canRetire, tableRelation } from './table-engine'
+import { gridRows } from './grid-rows'
+import { actingAs, asOneself, type ActingMark } from './view-as-context'
 import { sessionScope } from './view-as'
 
 type Row = Record<string, unknown>
@@ -47,8 +48,10 @@ export async function recordActingChange(ctx: HookContext, kind: 'created' | 'ch
     ref_table: ctx.meta.name,
     ref_name: rowId,
     kind,
-    before: kind === 'created' ? null : ctx.tx.json(image(ctx.meta, kind === 'deleted' ? ctx.row : ctx.old!)) as never,
-    after: kind === 'deleted' ? null : ctx.tx.json(image(ctx.meta, ctx.row)) as never,
+    // A grid's rows before the change: as the save path kept them before writing the new ones, or as they
+    // are, where the change left the grids alone (a retirement, a change that sent none, a delete).
+    before: kind === 'created' ? null : ctx.tx.json(image(ctx.meta, kind === 'deleted' ? ctx.row : ctx.old!, ctx.oldGrids ?? await gridRows(ctx.meta, rowId, ctx.tx))) as never,
+    after: kind === 'deleted' ? null : ctx.tx.json(image(ctx.meta, ctx.row, await gridRows(ctx.meta, rowId, ctx.tx))) as never,
     shown: ctx.tx.json(shown) as never,
     title: title == null || title === '' ? null : String(title),
   })}`
@@ -67,18 +70,51 @@ export async function recordActingRow(table: string, rowId: string, kind: 'creat
     before: plain(before), after: plain(after), shown: sql.json(shown as never) as never, title })}`
 }
 
-/** A row as stored, without the grids a hook hangs on it: those are saved through their own rows. */
-function image(meta: TableMeta, row: Row): never {
-  const grids = new Set(meta.columns.filter((c) => c.column_type === 'Sub-table').map((c) => c.column_name))
-  return JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !grids.has(key))))) as never
+/** Where a change's snapshot keeps the row's grids (#1498): their rows as stored, by grid column. */
+const GRIDS = '_grids'
+const gridColumns = (meta: TableMeta) => meta.columns.filter((c) => c.column_type === 'Sub-table')
+
+/** A row as stored, its grids' rows beside it under GRIDS rather than as the hook carries them. */
+function image(meta: TableMeta, row: Row, grids: Record<string, Row[]> | null): never {
+  const names = new Set(gridColumns(meta).map((c) => c.column_name))
+  const own = Object.fromEntries(Object.entries(row).filter(([key]) => !names.has(key)))
+  return JSON.parse(JSON.stringify(grids ? { ...own, [GRIDS]: grids } : own)) as never
 }
 
 const sameInstant = (a: unknown, b: unknown) => a != null && b != null && new Date(a as string).getTime() === new Date(b as string).getTime()
 
-/** Names for marks: the tester's and the person's, as anyone who sees the change may read them. */
-async function named<T extends { tester: string; person: string }>(marks: T[]): Promise<(T & { tester_name: string; person_name: string })[]> {
-  const names = await actorNames(marks.flatMap((m) => [m.tester, m.person]))
-  return marks.map((m) => ({ ...m, tester_name: names.get(m.tester) ?? 'Unknown person', person_name: names.get(m.person) ?? 'Unknown person' }))
+export interface ColumnMark { tester: string; person: string }
+
+/**
+ * The one reading of the Act as record for who is named on rows (#1496): for each row (its current
+ * values) and each person column, the change made while acting that put that person there, if any.
+ * - `created_by`: the row was created while acting.
+ * - `updated_by`: the row's last change was made while acting; only while the row is as that change left it.
+ * - any other person column (an app's "decided by"): the latest change made while acting that set the
+ *   column to its value, acting as that very person. A later change by someone else leaves the mark.
+ * A change Undo took back still marks the row: Undo retires a row it made rather than removing it, and a
+ * value it put back is no longer the change's.
+ */
+export async function actingByColumn(table: string, rows: Map<string, Row>, columns: string[]): Promise<Map<string, Record<string, ColumnMark>>> {
+  const out = new Map<string, Record<string, ColumnMark>>()
+  if (!rows.size || !columns.length) return out
+  const changes = await sql`select ref_name, kind, tester, person, before, after from act_as_change
+    where ref_table = ${table} and ref_name in ${sql([...rows.keys()])} and kind <> 'deleted' order by id`
+  for (const change of changes) {
+    const rowId = String(change.ref_name)
+    const row = rows.get(rowId)!
+    const before = (change.before ?? {}) as Row
+    const after = (change.after ?? {}) as Row
+    const mark = { tester: String(change.tester), person: String(change.person) }
+    for (const column of columns) {
+      const hit = column === 'created_by' ? change.kind === 'created'
+        : column === 'updated_by' ? sameInstant(after.updated_at, row.updated_at)
+          : row[column] != null && String(row[column]) === mark.person && String(after[column] ?? '') === mark.person
+            && (change.kind === 'created' || String(before[column] ?? '') !== mark.person)
+      if (hit) (out.get(rowId) ?? out.set(rowId, {}).get(rowId)!)[column] = mark
+    }
+  }
+  return out
 }
 
 /**
@@ -91,16 +127,11 @@ export async function actingMarks(table: unknown, rows: unknown, user: string) {
   if (!rows.length) return {}
   const readable = (await getList(table, { fields: [ROW_KEY, 'updated_at'], filters: [[ROW_KEY, 'in', rows]], limit_page_length: rows.length, with_retired: true }, user)).data
   if (!readable.length) return {}
-  const stamps = new Map(readable.map((r) => [String(r[ROW_KEY]), r.updated_at]))
-  const changes = await sql`select ref_name, kind, tester, person, session, after->>'updated_at' as left_at from act_as_change
-    where ref_table = ${(await getMeta(table)).name} and ref_name in ${sql([...stamps.keys()])} and kind <> 'deleted' and undone_at is null order by id`
+  const marks = await actingByColumn((await getMeta(table)).name, new Map(readable.map((r) => [String(r[ROW_KEY]), r])), ['created_by', 'updated_by'])
+  const names = await actorNames([...marks.values()].flatMap((m) => Object.values(m).flatMap((x) => [x.tester, x.person])))
+  const named = (m: ColumnMark) => ({ tester: m.tester, tester_name: names.get(m.tester) ?? 'Unknown person', person: m.person, person_name: names.get(m.person) ?? 'Unknown person' })
   const out: Record<string, { created?: unknown; updated?: unknown }> = {}
-  for (const change of await named(changes.map((c) => ({ ...c, tester: String(c.tester), person: String(c.person) })))) {
-    const mark = { tester: change.tester, tester_name: change.tester_name, person: change.person, person_name: change.person_name }
-    const row = String((change as Row).ref_name)
-    if ((change as Row).kind === 'created') (out[row] ??= {}).created = mark
-    if (sameInstant((change as Row).left_at, stamps.get(row))) (out[row] ??= {}).updated = mark
-  }
+  for (const [row, m] of marks) out[row] = { ...(m.created_by ? { created: named(m.created_by) } : {}), ...(m.updated_by ? { updated: named(m.updated_by) } : {}) }
   return out
 }
 
@@ -162,25 +193,45 @@ const BETWEEN = 'Someone else changed this row between two of the session\'s cha
 function unrestorable(meta: TableMeta | null): string | null {
   if (!meta || meta.kind !== 'table' || isBound(meta)) return 'Its Table is no longer there, or is kept outside Featherbase.'
   if (meta.name === 'Change Proposal') return 'It is a record the platform keeps (a change proposal and its decision), which Undo does not take back. Withdraw or undo it there.'
-  if (meta.columns.some((c) => c.column_type === 'Sub-table')) return 'It has rows inside it (a grid), which Undo does not put back.'
   return null
 }
 
+/** A row's grids put back as a snapshot holds them: today's rows go, the snapshot's come back. */
+async function restoreGrids(sp: TxSql, meta: TableMeta, rowId: string, grids: Record<string, Row[]> | undefined) {
+  if (!grids) return
+  for (const grid of gridColumns(meta)) {
+    const relation = await tableRelation(grid.row_table!)
+    await sp`delete from ${sp(relation)} where parent = ${rowId} and parenttype = ${meta.name} and parentfield = ${grid.column_name}`
+    for (const line of grids[grid.column_name] ?? [])
+      await sp`insert into ${sp(relation)} select * from jsonb_populate_record(null::${sp(relation)}, ${sp.json(line as never)})`
+  }
+}
+
+/** The reason a retired row reads, so its history says why it went. */
+const undoneReason = (session: string) => `Undone: Act as session ${session}`
+
 /**
  * Undo a session: every row it changed goes back to how it was before, newest change first, in
- * one transaction. A row changed since by anyone outside the session is left as it is and listed
- * with the reason. The rows are written directly: no validation, trigger, script, email, webhook
- * or app code runs, so undoing sends nothing and cannot be refused by a rule the test tripped.
- * That is safe because each value put back is one the row held before, under those same rules.
+ * one transaction. A row the session made is retired, never deleted, so its history and who made
+ * it stay (#1498): through the Table's own rules, told it is an undo, which may refuse it. A row
+ * it changed or deleted is put back with its grids' rows, written directly: no validation, trigger,
+ * script, email, webhook or app code runs for those, so they cannot be refused by a rule the test
+ * tripped. That is safe because each value put back is one the row held before, under those rules.
+ * A row changed since by anyone outside the session is left as it is and listed with the reason.
+ * Undo is the signed-in person's own act, never one made while acting, even from inside a session.
  */
-export async function undoActSession(user: SessionUser, id: string) {
+export function undoActSession(user: SessionUser, id: string) {
+  return asOneself(() => undoAsOneself(user, id))
+}
+
+async function undoAsOneself(user: SessionUser, id: string) {
   await sessionFor(user, id)
   const touched: { table: string; row: string; event: 'updated' | 'deleted' | 'created' }[] = []
   const result = await sql.begin(async (tx) => {
     const [session] = await tx`select id, tester, undone_at from act_as_session where id = ${id} for update`
-    if (session!.undone_at != null) return { restored: 0, skipped: [], already_undone: true }
+    if (session!.undone_at != null) return { retired: 0, restored: 0, skipped: [], already_undone: true }
     const changes = await tx`select id, ref_table, ref_name, kind, before, after, title from act_as_change where session = ${id} order by id desc`
-    // Per row: why it is left alone, or what Undo has put back so far.
+    // Per row: why it is left alone, or what Undo has put back so far (null: retired).
     const rows = new Map<string, { table: string; row: string; title: string; reason?: string; from?: Row | null; to?: Row | null; meta?: TableMeta; stopped?: boolean }>()
     for (const change of changes) {
       const table = String(change.ref_table)
@@ -209,36 +260,42 @@ export async function undoActSession(user: SessionUser, id: string) {
         continue
       }
       if (!state.reason) {
-        // A savepoint: a value the database no longer accepts (a link now gone, an id reused) skips this row only.
+        // A savepoint: a value the database no longer accepts (a link now gone, an id reused), or a
+        // Table's rule refusing to retire, leaves this row only.
         state.reason = await tx.savepoint(async (sp) => {
           const stx = sp as unknown as Db
           if (change.kind === 'created') {
-            const held = await retainedDocumentCounts(stx, table, rowId)
-            if (held.comments || held.files || held.shares || held.references) return 'It has comments, files, shares or rows linking to it now.'
-            await sp`delete from version where ref_table = ${table} and ref_name = ${rowId}`
-            await sp`delete from ${sp(relation!)} where ${sp(key(meta!))} = ${rowId}`
+            if (!canRetire(meta!)) return 'Its Table\'s rows cannot be retired, and Undo never deletes.'
+            const [existing] = await sp`select * from ${sp(relation!)} where ${sp(key(meta!))} = ${rowId} for update`
+            if (existing!.retired_at != null) return 'It was retired since.'
+            await writeRetirement(stx, meta!, existing as Row, user.row_id, undoneReason(id), { session: id })
           } else if (change.kind === 'deleted') {
-            await sp`insert into ${sp(relation!)} select * from jsonb_populate_record(null::${sp(relation!)}, ${sp.json(change.before as never)})`
+            const before = change.before as Row
+            await sp`insert into ${sp(relation!)} select * from jsonb_populate_record(null::${sp(relation!)}, ${sp.json(before as never)})`
+            await restoreGrids(sp, meta!, rowId, before[GRIDS] as Record<string, Row[]> | undefined)
           } else {
             const before = change.before as Row
             const after = change.after as Row
             // updated_by always differs or is restored to itself, so there is always a field to set.
-            const fields = Object.keys(before).filter((f) => f === 'updated_by' || (f !== 'updated_at' && f !== key(meta!) && JSON.stringify(before[f]) !== JSON.stringify(after[f])))
+            const fields = Object.keys(before).filter((f) => f === 'updated_by' || (f !== 'updated_at' && f !== GRIDS && f !== key(meta!) && JSON.stringify(before[f]) !== JSON.stringify(after[f])))
             // Stamped now, so an open form of the row knows it changed under it.
             await sp`update ${sp(relation!)} set (${sp(fields)}) = (select ${sp(fields)} from jsonb_populate_record(null::${sp(relation!)}, ${sp.json(before as never)})),
               updated_at = clock_timestamp() where ${sp(key(meta!))} = ${rowId}`
+            if (JSON.stringify(before[GRIDS] ?? null) !== JSON.stringify(after[GRIDS] ?? null)) await restoreGrids(sp, meta!, rowId, before[GRIDS] as Record<string, Row[]> | undefined)
           }
           return undefined
-        }).catch((error: unknown) => `It could not be put back: ${error instanceof Error ? error.message : 'the database refused it'}`)
+        }).catch((error: unknown) => error instanceof AppError ? error.message : `It could not be put back: ${error instanceof Error ? error.message : 'the database refused it'}`)
         if (!state.reason) state.to = change.kind === 'created' ? null : change.before as Row
       }
       await tx`update act_as_change set undone_at = case when ${state.reason == null} then now() end, skipped = ${state.reason ?? null} where id = ${Number(change.id)}`
     }
-    const restored = [...rows.values()].filter((r) => !r.reason)
+    const done = [...rows.values()].filter((r) => !r.reason)
     const skipped = [...rows.values()].filter((r) => r.reason)
-    for (const r of restored) {
-      touched.push({ table: r.table, row: r.row, event: r.to === null ? 'deleted' : r.from === null ? 'created' : 'updated' })
-      // History says so on the row, once: what Undo put back. A row Undo removed has no history left.
+    const retired = done.filter((r) => r.to === null)
+    const restored = done.filter((r) => r.to !== null)
+    for (const r of done) {
+      touched.push({ table: r.table, row: r.row, event: r.to === null ? 'updated' : r.from === null ? 'created' : 'updated' })
+      // History says so on the row, once: what Undo put back. A retired row's history says it was retired, and why.
       if (r.to && r.meta!.track_changes) {
         const changed = r.from ? r.meta!.columns.map((c) => c.column_name).filter((f) => f in r.to! && JSON.stringify(r.from![f] ?? null) !== JSON.stringify(r.to![f] ?? null))
           .map((f) => [f, r.from![f] ?? null, r.to![f] ?? null]) : []
@@ -258,8 +315,8 @@ export async function undoActSession(user: SessionUser, id: string) {
       await logAccess(String(session!.tester), 'act_as_start', { table: 'Person', row_id: String(row.person), method: 'act_as', scope: sessionScope(next), required: true }, tx)
     }
     await logAccess(user.row_id, 'act_as_undo', { table: 'Person', row_id: String(session!.tester), method: 'undo',
-      scope: `session ${id}; ${restored.length} restored; ${skipped.length} skipped`, required: true }, tx)
-    return { restored: restored.length, skipped: skipped.map((r) => ({ table: r.table, row: r.row, title: r.title, reason: r.reason! })), already_undone: false }
+      scope: `session ${id}; ${retired.length} retired; ${restored.length} restored; ${skipped.length} skipped`, required: true }, tx)
+    return { retired: retired.length, restored: restored.length, skipped: skipped.map((r) => ({ table: r.table, row: r.row, title: r.title, reason: r.reason! })), already_undone: false }
   })
   return { ...result, touched }
 }

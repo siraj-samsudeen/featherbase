@@ -76,7 +76,7 @@ export interface ActSession {
   people: string[]
   changes: ActSessionChange[]
 }
-interface Undone { restored: number; skipped: { table: string; row: string; title: string; reason: string }[]; already_undone: boolean }
+interface Undone { retired: number; restored: number; skipped: { table: string; row: string; title: string; reason: string }[]; already_undone: boolean }
 
 export const actSessionQuery = (session: string) => ({
   queryKey: ['act-session', session],
@@ -112,13 +112,13 @@ function ChangeLine({ change }: { change: ActSessionChange }) {
   )
 }
 
-/** What Undo did: how many rows it put back, and each it left alone with the reason. */
+/** What Undo did: how many rows it retired (made in the session) and put back, and each it left alone with the reason. */
 function UndoResult({ result }: { result: Undone }) {
   if (result.already_undone) return <Notice tone="info">This session was already undone.</Notice>
   return (
     <Notice tone={result.skipped.length ? 'caution' : 'positive'}>
       <span data-testid="act-undo-result">
-        {result.restored === 1 ? '1 row was put back.' : `${fmtCount(result.restored)} rows were put back.`}
+        {`${fmtCount(result.retired)} retired · ${fmtCount(result.restored)} put back.`}
         {result.skipped.length > 0 && ` ${result.skipped.length} ${result.skipped.length === 1 ? 'was' : 'were'} left as ${result.skipped.length === 1 ? 'it is' : 'they are'}, shown below with the reason.`}
       </span>
     </Notice>
@@ -126,7 +126,7 @@ function UndoResult({ result }: { result: Undone }) {
 }
 
 /** What Undo cannot take back, said before it runs. */
-export const UNDO_LIMITS = 'Undo puts each row back as it was before the session. It cannot take back notifications and emails already sent, or anything that left Featherbase. A row someone changed since is left as it is.'
+export const UNDO_LIMITS = 'Undo puts each row back as it was before the session, and retires each row the session made. It cannot take back notifications and emails already sent, or anything that left Featherbase. A row someone changed since is left as it is.'
 
 /**
  * One Act as session: every row it changed, in order, each a link with what changed; and Undo,

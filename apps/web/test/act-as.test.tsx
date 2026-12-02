@@ -99,12 +99,14 @@ test('an Access Log row of the session lists what it changed, each row a link, a
   expect(within(made!).getByRole('link', { name: 'made' })).toHaveAttribute('href', expect.stringContaining('/row/made'))
   await waitFor(() => expect(changed).toHaveTextContent('title: Count the shelf → Count the shelf twice'), WAIT)
   await userEvent.click(within(card).getByTestId('act-undo'))
-  expect(await within(card).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('3 rows were put back.')
-  expect(await sql`select row_id, title from actionproof.work`).toEqual([{ row_id: 'meena-1', title: 'Count the shelf' }])
-  // The row Undo removed is named, no longer a link.
+  // #1498: the row and the comment the session made are retired, the changed row put back.
+  expect(await within(card).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('2 retired · 1 put back.')
+  expect(await sql`select row_id, title, retired_at is not null as retired from actionproof.work order by row_id`).toEqual([
+    { row_id: 'made', title: 'Made while acting', retired: true }, { row_id: 'meena-1', title: 'Count the shelf', retired: false }])
+  // The row Undo retired is kept, so it is still a link.
   await waitFor(() => expect(within(card).getAllByTestId('act-change-undone')).toHaveLength(3), WAIT)
-  expect(within(within(card).getAllByTestId('act-change')[0]!).queryByRole('link', { name: 'made' })).toBeNull()
-  expect((await sql`select scope from access_log where operation = 'act_as_undo'`)[0]!.scope).toBe(`session ${actSession}; 3 restored; 0 skipped`)
+  expect(within(within(card).getAllByTestId('act-change')[0]!).getByRole('link', { name: 'made' })).toBeInTheDocument()
+  expect((await sql`select scope from access_log where operation = 'act_as_undo'`)[0]!.scope).toBe(`session ${actSession}; 2 retired; 1 restored; 0 skipped`)
 })
 
 test('any other Access Log row shows no session', () => {

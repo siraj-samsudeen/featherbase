@@ -19,6 +19,7 @@ import { EVERYONE_ROLES_FIELD, checkEveryoneRoles, parseEveryoneRoles } from './
 import { ROW_KEY, defaultValueFor, getMeta, physicalRowKey, type TableMeta } from './meta'
 import { RESERVED_COLUMNS, canRetire, seriesKey, tableName, tableRelation } from './table-engine'
 import { runHooks, type HookContext } from './controllers'
+import { gridRows } from './grid-rows'
 import { holdBeforeRowLock } from './row-lock-order'
 import { evaluateEmailRules, type LifecycleEvent } from './email-rules'
 import { evaluateAssignmentRules } from './assignment-rules'
@@ -1413,6 +1414,8 @@ async function updateDoc(
       // sent it or a hook set it.
       const childInputs = pickChildInputs(meta, row)
       const accessBefore = await accessChildSummaries(stx, meta, name, childInputs)
+      // #1498: a change made while acting keeps the grid rows it replaces, so Undo can put them back.
+      if (childInputs.length && actingMark()) ctx.oldGrids = await gridRows(meta, name, stx)
       for (const input of childInputs)
         await saveChildren(stx, meta, name, input, user, writeTiers, 'write', String(existing.created_by), !sharedWrite)
       const accessChanges = await accessChildChanges(stx, meta, name, childInputs, accessBefore)
@@ -1921,48 +1924,7 @@ async function setRetirement(
     }
     if (ROW_ATTACHED_TABLES.has(meta.name)) await assertAttachedRowReadable(meta.name, existing as RowValues, user)
     await assertRowNotManaged(stx, meta, name, user)
-    if (retire && existing.retired_at != null)
-      throw new AppError('ValidationError', `${table} ${name} is already retired`)
-    if (!retire && existing.retired_at == null)
-      throw new AppError('ValidationError', `${table} ${name} is not retired`)
-    // The database's clock, as for history (#432).
-    const [{ at }] = await tx<{ at: Date }[]>`select clock_timestamp() as at`
-    // The whole update trigger chain (AGENTS.md invariant 2): the pre-save
-    // hooks and scripts see the row as it will be, and may refuse it (a
-    // Table whose controller refuses generic writes refuses this too). Only
-    // the retirement columns are written, whatever a hook changes.
-    // Hooks see the whole document, its lines included, as on any save.
-    const whole = await loadChildren(meta, { table: meta.name, ...(existing as RowValues) })
-    const pre: HookContext = {
-      row: { ...whole, retired_at: retire ? at : null, retired_by: retire ? user : null, retired_reason: reason },
-      old: whole, meta, user, isNew: false, tx: stx,
-    }
-    await runHooks('before_validate', pre)
-    await runHooks('validate', pre)
-    await runDocEventScripts('validate', meta.name, pre.row, stx)
-    await runHooks('before_save', pre)
-    await runDocEventScripts('before_save', meta.name, pre.row, stx)
-    const [updated] = await tx`
-      update ${tx(tbl)} set retired_at = ${retire ? at : null}, retired_by = ${retire ? user : null},
-        retired_reason = ${reason}, updated_at = ${at}, updated_by = ${user}
-      where ${tx(meta.row_key)} = ${name} returning *`
-    await tx`insert into version ${tx({
-      [ROW_KEY]: hashRowId(),
-      created_by: user,
-      updated_by: user,
-      created_at: at,
-      updated_at: at,
-      submission_status: 'draft',
-      position: 0,
-      ref_table: meta.name,
-      ref_name: name,
-      data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' }, ...(actingMark() ? { acting: actingMark() } : {}) } as unknown as string,
-    })}`
-    const ctx: HookContext = { row: { ...whole, ...(updated as RowValues) }, old: whole, meta, user, isNew: false, tx: stx }
-    await runHooks('after_save', ctx)
-    await runHooks('on_update', ctx)
-    await runDocEventScripts('after_save', meta.name, ctx.row, ctx.tx)
-    return [updated]
+    return [await writeRetirement(stx, meta, existing as RowValues, user, retire ? reason : null)]
   }))
   const result = await loadChildren(meta, { table: meta.name, ...(saved as RowValues) })
   await afterDocumentCommit(async () => {
@@ -1971,6 +1933,61 @@ async function setRetirement(
     await runHooks('after_commit', { row: result, old: previous, meta, user, isNew: false, tx: sql })
   })
   return opts.skipPermissions ? result : getDoc(table, name, user)
+}
+
+
+/**
+ * Retire (with a reason) or reactivate (null) a row already locked in `stx`, through the whole update
+ * trigger chain. Shared by Retire and by Act as Undo (#1498), which passes `undo` so an app's rules
+ * know it is the platform taking back a tester's change.
+ */
+export async function writeRetirement(tx: typeof sql, meta: TableMeta, existing: RowValues, user: string, reason: string | null, undo?: { session: string }): Promise<RowValues> {
+  const retire = reason != null
+  const table = meta.name
+  const name = String(existing[meta.row_key])
+  const tbl = await tableRelation(table)
+  if (retire && existing.retired_at != null)
+    throw new AppError('ValidationError', `${table} ${name} is already retired`)
+  if (!retire && existing.retired_at == null)
+    throw new AppError('ValidationError', `${table} ${name} is not retired`)
+  // The database's clock, as for history (#432).
+  const [{ at }] = await tx<{ at: Date }[]>`select clock_timestamp() as at`
+  // The whole update trigger chain (AGENTS.md invariant 2): the pre-save
+  // hooks and scripts see the row as it will be, and may refuse it (a
+  // Table whose controller refuses generic writes refuses this too). Only
+  // the retirement columns are written, whatever a hook changes.
+  // Hooks see the whole document, its lines included, as on any save.
+  const whole = await loadChildren(meta, { table: meta.name, ...(existing as RowValues) })
+  const pre: HookContext = {
+    row: { ...whole, retired_at: retire ? at : null, retired_by: retire ? user : null, retired_reason: reason },
+    old: whole, meta, user, isNew: false, tx, ...(undo ? { undo } : {}),
+  }
+  await runHooks('before_validate', pre)
+  await runHooks('validate', pre)
+  await runDocEventScripts('validate', meta.name, pre.row, tx)
+  await runHooks('before_save', pre)
+  await runDocEventScripts('before_save', meta.name, pre.row, tx)
+  const [updated] = await tx`
+    update ${tx(tbl)} set retired_at = ${retire ? at : null}, retired_by = ${retire ? user : null},
+      retired_reason = ${reason}, updated_at = ${at}, updated_by = ${user}
+    where ${tx(meta.row_key)} = ${name} returning *`
+  await tx`insert into version ${tx({
+    [ROW_KEY]: hashRowId(),
+    created_by: user,
+    updated_by: user,
+    created_at: at,
+    updated_at: at,
+    submission_status: 'draft',
+    position: 0,
+    ref_table: meta.name,
+    ref_name: name,
+    data: { changed: [], retirement: retire ? { action: 'retired', reason } : { action: 'reactivated' }, ...(actingMark() ? { acting: actingMark() } : {}) } as unknown as string,
+  })}`
+  const ctx: HookContext = { row: { ...whole, ...(updated as RowValues) }, old: whole, meta, user, isNew: false, tx, ...(undo ? { undo } : {}) }
+  await runHooks('after_save', ctx)
+  await runHooks('on_update', ctx)
+  await runDocEventScripts('after_save', meta.name, ctx.row, ctx.tx)
+  return updated as RowValues
 }
 
 // DOC-012: rename a row's primary key and update every Reference that
