@@ -115,6 +115,7 @@ function ActionForm({
   reason,
   button,
   close,
+  danger,
 }: {
   title: string
   name: string
@@ -124,6 +125,8 @@ function ActionForm({
   reason?: string
   button?: string
   close?: () => void
+  /** #1492: an act that closes the ticket without doing its work, drawn red. */
+  danger?: boolean
 }) {
   return (
     <section className="card" id={`action-${name}`}>
@@ -141,7 +144,7 @@ function ActionForm({
           {close ? (
             <div className="actions">
               <button type="button" onClick={close}>Close</button>
-              <button className="primary" type="submit">{button ?? title}</button>
+              <button className={danger ? 'danger' : 'primary'} type="submit">{danger && <span aria-hidden="true">✕ </span>}{button ?? title}</button>
             </div>
           ) : (
             <button className="secondary" type="submit">
@@ -1028,7 +1031,7 @@ export function CaseFile({
             {handOverTo && moveForm === 'hand_over' && <HandOver people={handOverTo} mutate={mutate} busy={busy} close={() => setMoveForm('')} />}
             {/* #1492: a ticket raised by accident or no longer needed closes as Cancelled, not Resolved. */}
             {moves?.cancel && moveForm === 'cancel' && (
-              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy} close={() => setMoveForm('')}
+              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy} close={() => setMoveForm('')} danger
                 reason="For a ticket raised by accident or no longer needed. It closes as Cancelled and can be reopened.">
                 <Field name="reason" title="Why it is cancelled" />
               </ActionForm>
