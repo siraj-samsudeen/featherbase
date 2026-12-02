@@ -184,6 +184,9 @@ function availableActions(now: {
   // #918: the moves this ticket's type allows the viewer now (null when the
   // type declares none); the server decides which, for requesters too.
   transitions: TicketAction[] | null
+  // #1492: the moves the server lets this viewer make on a plain ticket, and whether they may hand it over.
+  moves: Moves | undefined
+  handOver: boolean
 }): HeaderAction[] {
   const actions: HeaderAction[] = (now.transitions ?? []).map((transition) => ({
     key: `transition:${transition.action}`,
@@ -195,13 +198,18 @@ function availableActions(now: {
   const wording: HeaderAction[] = now.rewordable
     ? [{ key: 'wording', label: 'Correct the wording', tab: 'Request', target: 'action-wording' }]
     : []
-  if (!now.support) return [...actions, ...wording]
   const workflow = (key: string, label: string): HeaderAction => ({
     key,
     label,
     tab: 'Workflow',
     target: `action-${key}`,
   })
+  // One next state in the header: Start while the ticket is new (it may still be resolved from the Workflow tab).
+  if (now.moves?.start) actions.push(workflow('start', 'Start'))
+  else if (now.moves?.resolve) actions.push(workflow('resolve', 'Resolve ticket'))
+  if (now.moves?.reopen) actions.push(workflow('reopen', 'Reopen ticket'))
+  if (now.handOver) actions.push(workflow('hand_over', 'Hand over'))
+  if (!now.support) return [...actions, ...wording]
   if (now.access) {
     if (now.capabilities.verify && !now.resolved)
       actions.push(workflow('verify', 'Record verification'))
@@ -209,12 +217,7 @@ function availableActions(now: {
       actions.push(workflow('decide', 'Decide'))
     if (now.capabilities.fulfill && now.state === 'approved')
       actions.push(workflow('fulfill', 'Record fulfillment'))
-  } else if (!now.transitions)
-    actions.push(
-      now.resolved
-        ? workflow('reopen', 'Reopen ticket')
-        : workflow('resolve', 'Resolve ticket'),
-    )
+  }
   if (now.editable)
     actions.push({ key: 'edit', label: 'Edit request', tab: 'Request', target: 'action-edit' })
   actions.push(
@@ -288,7 +291,23 @@ export function fitCount(widths: number[], more: number, available: number, gap:
   return Math.max(1, count)
 }
 // What any ticket offers beside its next state: working on it rather than moving it.
-const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note']
+const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note', 'hand_over']
+type Moves = { start: boolean; resolve: boolean; reopen: boolean }
+type Person = { row_id: string; full_name: string }
+// #1492: the assignee hands the ticket to someone Tickets assigns work to; the server emails them.
+function HandOver({ people, mutate, busy }: { people: Person[]; mutate: Mutate; busy: boolean }) {
+  return (
+    <ActionForm title="Hand over" name="hand_over" mutate={mutate} disabled={busy}
+      reason="The new assignee is emailed. You will no longer be assigned this ticket.">
+      <Label title="New assignee">
+        <select name="to" required defaultValue="">
+          <option value="" disabled>Choose a person</option>
+          {people.map((p) => <option key={p.row_id} value={p.row_id}>{p.full_name}</option>)}
+        </select>
+      </Label>
+    </ActionForm>
+  )
+}
 function MoreActions({ actions, choose }: { actions: HeaderAction[]; choose: (action: HeaderAction) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -447,7 +466,12 @@ export function CaseFile({
   const [changing, setChanging] = useState(false)
   useEffect(() => setChanging(false), [current, ticket.updated_at, ticket.row_id])
   const rules = detail.rules as Rule[]
+  const moves = detail.moves as Moves | undefined
+  // Support assigns from the header; an assignee who is not support hands the ticket over here.
+  const handOverTo = support ? undefined : (detail.handOver as Person[] | undefined)
   const actions = availableActions({
+    moves,
+    handOver: !!handOverTo,
     support,
     rewordable: canReword,
     capabilities: session.capabilities,
@@ -589,6 +613,7 @@ export function CaseFile({
             const move = chosen.transition
             // A move that asks for nothing is taken at once, as in the Workflow tab.
             if (move && !move.fields.length) return void mutate('transition', { action: move.action })
+            if (chosen.key === 'start') return void mutate('start', {})
             if (move) setTypeOpen(move.action)
             setTab(chosen.tab)
             if (chosen.key === 'edit') setEditing(true)
@@ -929,16 +954,24 @@ export function CaseFile({
                 <section className="card">
                   <h3>Investigation Workflow</h3>
                   <p>
-                    Support records findings and references, then resolves the
-                    request with a reason and supporting evidence. No automated
-                    investigation runs in stage one.
+                    Support records findings and references. The person who
+                    raised the ticket, the person it is assigned to and support
+                    may start it, resolve it with a reason and reopen it. No
+                    automated investigation runs in stage one.
                   </p>
                 </section>
-                {support && (
+                {moves?.start && (
+                  <section className="card" id="action-start">
+                    <h3>Start</h3>
+                    <p className="fine">Moves this ticket to {configured ? configured.states[1] : 'In progress'}.</p>
+                    <button type="button" className="secondary" disabled={busy} onClick={() => void mutate('start', {})}>Start</button>
+                  </section>
+                )}
+                {(moves?.resolve || moves?.reopen) && (
                   <ActionForm
                     title={resolved ? 'Reopen ticket' : 'Resolve ticket'}
                     name={resolved ? 'reopen' : 'resolve'}
-                    mutate={mutate}
+                    mutate={(name, values) => mutate(name, Object.fromEntries(Object.entries(values).filter(([key, value]) => key !== 'reference' || value !== '')))}
                     disabled={busy}
                   >
                     <Field
@@ -950,7 +983,8 @@ export function CaseFile({
                     {!resolved && (
                       <Field
                         name="reference"
-                        title="Resolution evidence reference"
+                        title={support ? 'Resolution evidence reference' : 'Resolution evidence reference (optional)'}
+                        required={support}
                       />
                     )}
                     {!resolved && configured && (
@@ -966,6 +1000,7 @@ export function CaseFile({
                 )}
               </>
             )}
+            {handOverTo && <HandOver people={handOverTo} mutate={mutate} busy={busy} />}
           </>
         )}
         {tab === 'Evidence' &&
@@ -1059,6 +1094,13 @@ export function CaseFile({
               <>
                 <div className="section-label">Ticket history</div>
                 <History events={detail.privateEvents} privacy="Everyone who can see this ticket" />
+              </>
+            )}
+            {/* #1492: a private ticket's starts, resolutions, reopenings and hand-overs, for its raiser and assignee. */}
+            {!support && Array.isArray(detail.moveHistory) && (
+              <>
+                <div className="section-label">Status changes</div>
+                <History events={detail.moveHistory as RecordData[]} privacy="Raiser, assignee and support" />
               </>
             )}
             {support && (

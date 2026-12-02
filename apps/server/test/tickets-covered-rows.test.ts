@@ -119,8 +119,8 @@ describe('Tickets declares Data Quality Row as a base Table (#1230)', () => {
     const step = manifest.migrations.find((m: any) => m.id === 'covered_rows')
     expect(step).toMatchObject({ fromVersion: '0.2.9', toVersion: '0.2.10', operations: [] })
     const later = manifest.migrations.slice(manifest.migrations.indexOf(step))
-    // Later steps add no Table and no grant: they relabel one (#1256) and add the parent column (#1397).
-    expect(later.flatMap((m: any) => m.operations).map((op: any) => op.kind)).toEqual(['relabelTable', 'addColumn'])
+    // Later steps add no Table and no grant: they relabel one (#1256) and add the parent column (#1397) and the moves column (#1492).
+    expect(later.flatMap((m: any) => m.operations).map((op: any) => op.kind)).toEqual(['relabelTable', 'addColumn', 'addColumn'])
     const prior = await mkdtemp(resolve('test/.upgrade-tickets-1230-'))
     try {
       await cp(TICKETS_DIRECTORY, prior, { recursive: true, filter: source => !source.includes('node_modules') })

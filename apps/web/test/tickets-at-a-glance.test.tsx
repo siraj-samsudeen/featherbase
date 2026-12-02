@@ -37,18 +37,18 @@ const shownActions = () => within(actions()).getAllByRole('button').filter(b => 
 describe('the ticket page reads at a glance (#1233)', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-  // Resolve ticket 132, Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92,
-  // More ▾ 68, 6px between: all six need 766.
+  // Start 60 (#1492: a new ticket starts first), Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92,
+  // More ▾ 68, 6px between: all six need 694.
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     const { resize } = layout(800)
     await open(t, 'Support')
     resize(800)
-    expect(shownActions()).toEqual(['Resolve ticket', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work'])
+    expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work'])
     expect(within(actions()).queryByRole('button', { name: 'More ▾' })).toBeNull()
     resize(500)
-    expect(shownActions()).toEqual(['Resolve ticket', 'Add note', 'Edit request', 'More ▾'])
+    expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'More ▾'])
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const menu = within(actions()).getByRole('menu', { name: 'More actions' })
     expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work'])
@@ -67,7 +67,7 @@ describe('the ticket page reads at a glance (#1233)', () => {
     await open(t, 'Support')
     resize(300)
     const shown = within(actions()).getAllByRole('button').filter(b => !b.closest('[role=menu]'))
-    expect(shown[0]).toHaveTextContent('Resolve ticket')
+    expect(shown[0]).toHaveTextContent('Start')
     expect(shown[0]).toHaveClass('primary')
     expect(shown.slice(1).every(b => b.classList.contains('secondary'))).toBe(true)
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))

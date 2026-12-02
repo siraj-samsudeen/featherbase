@@ -322,11 +322,18 @@ async function keepReaders(ctx: Context, ticket: Row, structured: Row, type: Tic
   const people = [ticket.assigned_to, raisedFor].filter((p): p is string => typeof p === 'string' && !!p && p !== ticket.owner)
   await ctx.documents.setReaders(PRIVATE.request, String(ticket.row_id), people)
 }
-async function current(ctx: Context, p: Row, supportOnly = true) {
+/** Who may take an action on a ticket: support, unless the action says otherwise. */
+type May = (ticket: Row, support: boolean) => boolean
+const supportOnly: May = (_, support) => support
+const isAssignee = (ctx: ReadContext, ticket: Row) => !!ticket.assigned_to && ticket.assigned_to === ctx.user
+/** #1492: a plain ticket's raiser and assignee move it as support does; an access request keeps its gates. */
+const mover = (ctx: ReadContext): May => (ticket, support) =>
+  support || (ticket.kind !== 'access' && (ticket.owner === ctx.user || isAssignee(ctx, ticket)))
+async function current(ctx: Context, p: Row, may: May = supportOnly, refusal = 'Not authorized to change this request') {
   const ticket = await ctx.documents.get('tickets.ticket', text(ctx, p.row_id, 'Ticket'))
   if (String(ticket.updated_at) !== text(ctx, p.updated_at, 'Revision')) ctx.reject('This ticket changed; reload before trying again')
   const support = capabilities(ctx).support
-  if (supportOnly ? !support : !support && ticket.owner !== ctx.user) ctx.reject('Not authorized to change this request')
+  if (!may(ticket, support)) ctx.reject(refusal)
   // Do not try a denied private read and catch it: host context failures are sticky.
   const where = await place(ctx, ticket.row_id)
   const request = await ctx.documents.get(where.request, String(ticket.row_id))
@@ -335,6 +342,52 @@ async function current(ctx: Context, p: Row, supportOnly = true) {
 async function event(ctx: Context, ticket: Row, operation: string, data: Row) {
   return ctx.documents.create((await place(ctx, ticket.row_id)).event, { ticket: ticket.row_id, operation,
     text: JSON.stringify(data), by: ctx.user, at: new Date().toISOString() })
+}
+// #1492: a ticket's moves (its state changes and hand-overs). A private ticket's raiser and current
+// assignee read them as support does, never its internal notes or evidence. A shared row is opened
+// by its id, never listed, so the ticket keeps the ids of its moves (from 0.2.26).
+function moveIds(ticket: Row): string[] {
+  try { const ids = JSON.parse(String(ticket.moves ?? '[]')); return Array.isArray(ids) ? ids.map(String) : [] } catch { return [] }
+}
+const readersOf = (ticket: Row) => [ticket.owner, ticket.assigned_to].filter((p): p is string => typeof p === 'string' && !!p)
+/** When a private ticket's raiser or assignee changes: its moves are theirs to read now, and no longer the earlier ones'.
+ *  Only those who read every move change them: support, a System Manager, or the assignee handing over. */
+async function shareMoves(ctx: Context, ticket: Row) {
+  if ((await place(ctx, ticket.row_id)).open) return
+  for (const id of moveIds(ticket)) await ctx.documents.setReaders(PRIVATE.event, id, readersOf(ticket))
+}
+/** Records a move in the ticket's history and saves the ticket; a private ticket's raiser and assignee read the move. */
+async function recordMove(ctx: Context, ticket: Row, operation: string, data: Row, values: Row) {
+  const where = await place(ctx, ticket.row_id)
+  const recorded = await event(ctx, ticket, operation, data)
+  const saved = await bump(ctx, ticket, { ...values, ...(where.open ? {} : { moves: JSON.stringify([...moveIds(ticket), String(recorded.row_id)]) }) })
+  if (where.open) return saved
+  // A move that changes who is assigned shares every move anew; any other shares only itself, which its maker reads.
+  if (saved.assigned_to !== ticket.assigned_to) await shareMoves(ctx, saved)
+  else await ctx.documents.setReaders(PRIVATE.event, String(recorded.row_id), readersOf(saved))
+  return saved
+}
+/** A private ticket's moves this viewer reads by their share (the raiser and the assignee are always shared them). */
+async function sharedMoves(ctx: ReadContext, ticket: Row): Promise<Row[]> {
+  const rows: Row[] = []
+  for (const id of moveIds(ticket)) if (await ctx.documents.isReader(PRIVATE.event, id)) {
+    const row = await ctx.documents.get(PRIVATE.event, id)
+    rows.push(Object.fromEntries(eventFields.map(key => [key, row[key]])))
+  }
+  return rows.sort((a, b) => String(a.row_id).localeCompare(String(b.row_id)))
+}
+/** #1492: a type with actions moves only through them, whoever asks. */
+async function plainType(ctx: Context, ticket: Row) {
+  const types = await configuredTypes(ctx)
+  const type = types.get(String(ticket.kind))
+  if (type?.transitions.length) ctx.reject(`${type.label} moves only through its actions`)
+  return { types, type }
+}
+/** The state a plain ticket starts in and the one Start moves it to; none when its next state is already done. */
+function startStep(ticket: Row, type: TicketType | undefined): { from: string; to: string } | null {
+  if (ticket.kind === 'access') return null
+  const [from, to] = type ? type.states : ['New', 'In progress']
+  return ticket.ticket_state === from && to && !type?.done.includes(to) ? { from, to } : null
 }
 /** #1463: a link to where a ticket's work is done, on the same site: a label and a relative /… path. */
 function openLink(ctx: ReadContext, value: unknown): Row {
@@ -416,7 +469,7 @@ function idsIn(value: unknown, out: Set<string>) {
   if (typeof value === 'string') out.add(value)
   else if (Array.isArray(value)) for (const item of value) idsIn(item, out)
   else if (value && typeof value === 'object') for (const [key, item] of Object.entries(value))
-    if (['owner', 'by', 'assigned_to', 'replaced_by', 'old_raiser', 'new_raiser', 'raiser'].includes(key)) idsIn(item, out)
+    if (['owner', 'by', 'assigned_to', 'replaced_by', 'old_raiser', 'new_raiser', 'raiser', 'handed_from', 'handed_to'].includes(key)) idsIn(item, out)
     else if (key === 'text' && typeof item === 'string') idsIn(parse(item), out)
     else if (item && typeof item === 'object') idsIn(item, out)
 }
@@ -591,7 +644,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
   async edit(ctx) {
     // A copy: the payload is frozen, and the open link is taken out of its details below.
     const p = { ...input(ctx, ['row_id', 'updated_at', 'title', 'kind', 'details', 'assigned_to', 'public_update', 'state', 'original', 'parent_ticket']) }
-    const { ticket, request, structured: stored, support, where } = await current(ctx, p, false)
+    const { ticket, request, structured: stored, support, where } = await current(ctx, p, (t, s) => s || t.owner === ctx.user)
     // #1463: the open link is set or kept apart from the type's own details, which never know it.
     const { open: kept, ...structured } = stored
     const given = takeLink(ctx, p.details)
@@ -672,6 +725,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     }
     const saved = await bump(ctx, ticket, values)
     if (!where.open) await keepReaders(ctx, saved, next, type)
+    if (values.assigned_to !== undefined && values.assigned_to !== ticket.assigned_to) await shareMoves(ctx, saved)
     // Only here, never in `create`: a load through `create` stays quiet.
     const assignee = values.assigned_to
     if (typeof assignee === 'string' && assignee !== ticket.assigned_to && assignee !== ctx.user)
@@ -751,16 +805,42 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     await event(ctx, ticket, 'link', { url: url.href })
     return { ticket: await bump(ctx, ticket) }
   },
+  // #1492: a plain ticket's raiser and assignee start it as support may.
+  async start(ctx) {
+    const p = input(ctx, ['row_id', 'updated_at'])
+    const { ticket } = await current(ctx, p, mover(ctx))
+    if (ticket.kind === 'access') ctx.reject('Access moves through verification, approval and fulfillment')
+    const { type } = await plainType(ctx, ticket)
+    const step = startStep(ticket, type)
+    if (!step) return ctx.reject('Only a new ticket can be started')
+    return { ticket: await recordMove(ctx, ticket, 'start', step, { ticket_state: step.to }) }
+  },
   async resolve(ctx) {
     const p = input(ctx, ['row_id', 'updated_at', 'reason', 'reference', 'state'])
-    const { ticket } = await current(ctx, p)
+    const { ticket, support } = await current(ctx, p, mover(ctx))
     if (ticket.kind === 'access') ctx.reject('Access must be completed through authorized fulfillment')
-    const type = (await configuredTypes(ctx)).get(String(ticket.kind))
-    if (type?.transitions.length) ctx.reject(`${type.label} moves only through its actions`)
+    const { types, type } = await plainType(ctx, ticket)
+    if (isDone(ticket, types)) ctx.reject('This ticket is already resolved')
     const state = type ? String(p.state ?? type.done[0] ?? '') : 'Resolved'
     if (type ? !type.done.includes(state) : p.state !== undefined) ctx.reject(type ? 'Choose one of this type\'s done states' : 'This type resolves as Resolved')
-    await event(ctx, ticket, 'resolve', { reason: text(ctx, p.reason, 'Resolution reason'), reference: text(ctx, p.reference, 'Resolution evidence'), ...(type ? { state } : {}) })
-    return { ticket: await bump(ctx, ticket, { ticket_state: state }) }
+    const reason = text(ctx, p.reason, 'Resolution reason')
+    // Support cites its evidence; the raiser or the assignee may (#1492).
+    const reference = support || (p.reference !== undefined && p.reference !== '') ? text(ctx, p.reference, 'Resolution evidence') : undefined
+    return { ticket: await recordMove(ctx, ticket, 'resolve', { reason, ...(reference ? { reference } : {}), ...(type ? { state } : {}), from: ticket.ticket_state, to: state },
+      { ticket_state: state }) }
+  },
+  // #1492: the assignee hands the ticket to someone Tickets assigns work to, and keeps nothing of it.
+  async hand_over(ctx) {
+    const p = input(ctx, ['row_id', 'updated_at', 'to'])
+    const { ticket, request, structured, where } = await current(ctx, p, (t, support) => support || isAssignee(ctx, t),
+      'Only the ticket\'s assignee or Tickets support may hand it over')
+    const to = text(ctx, p.to, 'New assignee')
+    if (to === ticket.assigned_to) ctx.reject('That person is already assigned this ticket')
+    if (!staffOf(ctx).has(to)) ctx.reject('The new assignee must be one of the people Tickets assigns work to')
+    const saved = await recordMove(ctx, ticket, 'hand_over', { handed_from: ticket.assigned_to ?? null, handed_to: to }, { assigned_to: to })
+    if (!where.open) await keepReaders(ctx, saved, structured, (await configuredTypes(ctx)).get(String(ticket.kind)))
+    if (to !== ctx.user) await tellAssignee(ctx, saved, to, request.original, where)
+    return { ticket: saved }
   },
   async transition(ctx) {
     const p = input(ctx, ['row_id', 'updated_at', 'action', 'values'])
@@ -791,10 +871,9 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
       if (!where.open) await keepReaders(ctx, ticket, { ...parse(request.details_json), ...recorded }, type)
     }
     const from = String(ticket.ticket_state), to = transition.next_state
-    await event(ctx, ticket, 'transition', { action, from, to, values: recorded })
     // The shared progress names the action, never the private values.
     await ctx.documents.create('tickets.progress', { ticket: ticket.row_id, text: `${action}: ${from} → ${to}`, by: ctx.user, at: new Date().toISOString() })
-    return { ticket: await bump(ctx, ticket, { ticket_state: to }) }
+    return { ticket: await recordMove(ctx, ticket, 'transition', { action, from, to, values: recorded }, { ticket_state: to }) }
   },
   // A ticket raised before its type's details were open to everyone keeps them
   // private until support opens them: copied, with its history, into the open
@@ -830,6 +909,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     await event(ctx, ticket, 'change_raiser', { old_raiser: ticket.owner, new_raiser: raiser, reason })
     const saved = await bump(ctx, ticket, { owner: raiser })
     if (kept) await keepReaders(ctx, saved, parse((await ctx.documents.get(PRIVATE.request, String(ticket.row_id))).details_json), (await configuredTypes(ctx)).get(String(ticket.kind)))
+    await shareMoves(ctx, saved)
     return { ticket: saved }
   },
   async add_rule(ctx) {
@@ -869,17 +949,16 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
   },
   async reopen(ctx) {
     const p = input(ctx, ['row_id', 'updated_at', 'reason'])
-    const { ticket, request } = await current(ctx, p)
-    const types = await configuredTypes(ctx)
-    const configuredType = types.get(String(ticket.kind))
-    if (configuredType?.transitions.length) ctx.reject(`${configuredType.label} moves only through its actions`)
+    // #1492: a plain ticket's raiser and assignee reopen it too; an access request only support.
+    const { ticket, request } = await current(ctx, p, mover(ctx))
+    const { types, type } = await plainType(ctx, ticket)
     if (!isDone(ticket, types)) ctx.reject('Only a resolved ticket can be reopened')
-    await event(ctx, ticket, 'reopen', { reason: text(ctx, p.reason, 'Reopening reason') })
+    const state = ticket.kind === 'access' ? 'Needs verification' : type ? type.reopen : 'In progress'
+    const reason = text(ctx, p.reason, 'Reopening reason')
     if (ticket.kind === 'access') await ctx.documents.update('tickets.request', {
       row_id: request.row_id, updated_at: request.updated_at, approval_key: randomUUID(),
     })
-    const type = types.get(String(ticket.kind))
-    return { ticket: await bump(ctx, ticket, { ticket_state: ticket.kind === 'access' ? 'Needs verification' : type ? type.reopen : 'In progress' }) }
+    return { ticket: await recordMove(ctx, ticket, 'reopen', { reason, from: ticket.ticket_state, to: state }, { ticket_state: state }) }
   },
 }
 export const actions = Object.fromEntries(Object.entries(handlers).map(([operation, handler]) =>
@@ -986,6 +1065,9 @@ export const reads = {
         if (state.approval) answer.approval = state.approval
         answer.capabilities = { decide: ticket.kind === 'access' && state.verification?.active === true &&
           !restricted(ctx, parse(request.details_json)) && (routes(ctx)[String(state.verification?.region)]?.includes(ctx.user) ?? false) }
+      } else if (ticket.owner === ctx.user || isAssignee(ctx, ticket)) {
+        // #1492: the raiser and the assignee read a private ticket's moves; support's own log stays with support.
+        answer.moveHistory = await sharedMoves(ctx, ticket)
       }
     }
     const type = (await configuredTypes(ctx)).get(String(ticket.kind))
@@ -1014,12 +1096,22 @@ export const reads = {
       }
       answer.actions = actions
     }
+    const allTypes = await configuredTypes(ctx)
+    // #1492: the moves this viewer may make on a plain ticket now, as the actions check them.
+    if (!type?.transitions.length && mover(ctx)(ticket, support) && ticket.kind !== 'access') {
+      const done = isDone(ticket, allTypes)
+      answer.moves = { start: !!startStep(ticket, type), resolve: !done, reopen: done }
+    }
+    // The people the assignee may hand the ticket to: those Tickets assigns work to, by name.
+    if (isAssignee(ctx, ticket)) {
+      const known = await names(ctx, [...staffOf(ctx)].filter(id => id !== ticket.assigned_to))
+      answer.handOver = Object.entries(known).map(([row_id, full_name]) => ({ row_id, full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name))
+    }
     // #1397: its parent, or its sub-tickets, open ones first.
     if (ticket.parent_ticket) {
       const [parent] = await ctx.documents.list('tickets.ticket', { fields: ticketFields, filters: [['row_id', '=', String(ticket.parent_ticket)]], limit_page_length: 1 })
       if (parent) answer.parent = parent
     }
-    const allTypes = await configuredTypes(ctx)
     answer.children = (await all(ctx, 'tickets.ticket', ticketFields, [['parent_ticket', '=', id]]))
       .sort((a, b) => Number(isDone(a, allTypes)) - Number(isDone(b, allTypes)) || String(a.row_id).localeCompare(String(b.row_id)))
     answer.rules = await rulesOf(ctx, id)
@@ -1029,7 +1121,7 @@ export const reads = {
     if (covered === null && support && type) answer.coveredRowsSetup = COVERED_SETUP
     // #1196: who may add a rule here, and the Tables a rule may check.
     if (involved(ctx, ticket)) answer.ruleTables = members(configured(ctx, 'linked_tables'))
-    answer.names = await names(ctx, { owner: ticket.owner, assigned_to: ticket.assigned_to }, answer.events, answer.privateEvents ?? [], answer.rules,
+    answer.names = await names(ctx, { owner: ticket.owner, assigned_to: ticket.assigned_to }, answer.events, answer.privateEvents ?? [], answer.moveHistory ?? [], answer.rules,
       answer.verification ?? {}, answer.approval ?? {}, answer.originalHistory ?? [], personValues)
     return { answer }
   },
