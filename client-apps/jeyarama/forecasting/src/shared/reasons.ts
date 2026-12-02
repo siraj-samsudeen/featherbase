@@ -82,6 +82,10 @@ export const labelOf = (reasons: Reason[] | null, code: string) => { const at = 
 /** The words a person wrote, as a proposed reason's label: trimmed, single-spaced, at most 80 characters. */
 export const proposedLabel = (text: string) => text.trim().replace(/\s+/g, ' ').slice(0, 80)
 
+/** The row a person's words make: a proposed reason. Its status is sent, because the platform checks a required
+ *  column before the app's own rule runs (the server still makes it proposed, whatever is sent). */
+export const proposedReasonRow = (text: string) => ({ label: proposedLabel(text), status: 'proposed' as const })
+
 // One read per page load, shared by every form and card on the page.
 let read: Promise<Reason[]> | null = null
 const listeners = new Set<(r: Reason[]) => void>()

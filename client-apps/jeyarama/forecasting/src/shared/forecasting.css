@@ -341,7 +341,7 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-filter { flex: 1 1 9rem; max-width: 13rem; min-width: 8rem; }
 
 /* #1500: the change form, one question per step */
-.fr-change { display: flex; flex-direction: column; gap: 18px; }
+.fr-change-form { display: flex; flex-direction: column; gap: 18px; }
 .fr-change-head { display: flex; flex-direction: column; gap: 2px; }
 .fr-step { display: flex; flex-direction: column; gap: 8px; }
 .fr-step > h5, .fr-step-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); }

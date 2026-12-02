@@ -140,7 +140,7 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
       {(canAccept || !changing) && <Button variant={changing ? 'primary' : 'secondary'} onClick={stop(() => setChanging(true))}>I want to change the forecast</Button>}
     </div>
     {changing && (
-      <div className="fr-form fr-change" onClick={e => e.stopPropagation()} data-testid="change-form">
+      <div className="fr-form fr-change-form" onClick={e => e.stopPropagation()} data-testid="change-form">
         <div className="fr-change-head">
           <b>{l.name} · {month.name}</b>
           <span className="fr-dim">Feather Forecast {inr(l.fc)} · your number now {inr(now)}</span>
