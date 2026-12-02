@@ -979,7 +979,8 @@ export const actions = Object.fromEntries(Object.entries(handlers).map(([operati
 export const reads = {
   async session(ctx: ReadContext) {
     input(ctx, [])
-    const can = capabilities(ctx)
+    // #1492: whether work can be assigned to this person (support or the assignees setting), so their Assigned To Me shows.
+    const can = { ...capabilities(ctx), assignable: staffOf(ctx).has(ctx.user) }
     const answer: Row = { user: { row_id: ctx.user, full_name: ctx.userName }, capabilities: can, connections: {
       employee: 'unconfigured', email: 'unconfigured', investigation: 'unconfigured',
     } }

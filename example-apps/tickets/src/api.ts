@@ -14,7 +14,7 @@ export type Ticket = {
 }
 export type Session = {
   user: string | { row_id: string; full_name?: string; email?: string }
-  capabilities: { support: boolean; verify: boolean; fulfill: boolean }
+  capabilities: { support: boolean; verify: boolean; fulfill: boolean; assignable?: boolean }
   connections: unknown
   people?: { row_id: string; full_name: string }[]
   // From the platform's whoami: this person can open Tickets' settings in Admin.

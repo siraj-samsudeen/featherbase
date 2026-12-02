@@ -221,7 +221,8 @@ function App() {
   const views = [
     ['all', 'All Tickets'],
     ['mine', 'My Requests'],
-    ...(session?.capabilities.support ? [['assigned', 'Assigned To Me']] : []),
+    // #1492: anyone work can be assigned to (support or the assignees setting) sees what is assigned to them.
+    ...(session?.capabilities.support || session?.capabilities.assignable ? [['assigned', 'Assigned To Me']] : []),
   ] as const
   const viewName = views.find(([key]) => key === view)?.[1] ?? 'All Tickets'
   const typeCounts = new Map<string, number>()
