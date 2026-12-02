@@ -216,6 +216,36 @@ describe('a change on the managers\' pages (#1442)', () => {
     })
   })
 
+  // #1509: one line of a change to a total, sharing the batch that names the total (shared/totals.ts)
+  describe('a line of a change to a total (#1509)', () => {
+    const line = (batch: unknown, more: Record<string, unknown> = {}) => ({ ...ask, change_status: 'approved', change_batch: batch, ...more })
+    it('is final for a Store Manager changing their store, floor or section, never a category', async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Store=North'))).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Store Manager', change_batch: 'T~ab12cd~Store=North' })
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Store=North/Section=Kids'))).resolves.toMatchObject({ change_status: 'approved' })
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Category=Kids%20Bottom'))).rejects.toThrow(/A Store Manager does not change a Category total/)
+    })
+    it("is a category head's for their category only, and RB's for any total", async () => {
+      await expect(call('forecasting.forecast_change', 'u_priya', line('T~ab12cd~Category=Kids%20Bottom'))).resolves.toMatchObject({ proposed_by_role: 'Category Head' })
+      await expect(call('forecasting.forecast_change', 'u_priya', line('T~ab12cd~Store=North'))).rejects.toThrow(/does not change a Store total/)
+      await expect(call('forecasting.forecast_change', 'u_lena', line('T~ab12cd~Region=R', { subcategory_name: 'Kids Shirt' }))).resolves.toMatchObject({ proposed_by_role: 'Chief Executive' })
+    })
+    it('is refused to anyone else, though they may change the line on its own', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', line('T~ab12cd~Section=Kids'))).rejects.toThrow(/A Team Leader does not change a Section total/)
+      await expect(call('forecasting.forecast_change', 'u_tara', ask)).resolves.toMatchObject({ change_status: 'sent' })
+    })
+    it('names a total the batch can be read as; a batch that is not one is refused', async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Planet=Earth'))).rejects.toThrow(/does not name a total/)
+      await expect(call('forecasting.forecast_change', 'u_omar', line('some-batch'))).rejects.toThrow(/does not name a total/)
+      // no batch: an ordinary change, as before
+      await expect(call('forecasting.forecast_change', 'u_omar', line(null))).resolves.toMatchObject({ change_batch: null })
+    })
+    it('keeps the reasons by direction and the comment rule (#1500), one reason set for the whole batch', async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Store=North', { explanation: '' }))).rejects.toThrow(/Tick a reason, or write a comment/)
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Store=North', { explanation: '', reasons: given('new_stock_arriving') }))).rejects.toThrow(/is a reason for more sales/)
+      await expect(call('forecasting.forecast_change', 'u_omar', line('T~ab12cd~Store=North', { explanation: '', reasons: given('stock_out_or_short') }))).resolves.toBeTruthy()
+    })
+  })
+
   describe("a sent change's status", () => {
     it("is approved or rejected by the store's Store Manager, who is stamped as deciding by Person", async () => {
       await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved' }, sent)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'u_omar', decided_at: expect.any(String) })
