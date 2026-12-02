@@ -100,7 +100,6 @@ export interface ColumnMark { tester: string; person: string }
  */
 export async function actingByColumn(table: string, rows: Map<string, Row>, columns: string[]): Promise<Map<string, Record<string, ColumnMark>>> {
   const out = new Map<string, Record<string, ColumnMark>>()
-  if (!rows.size || !columns.length) return out
   const changes = await sql`select ref_name, kind, tester, person, before, after, created_at, undone_at from act_as_change
     where ref_table = ${table} and ref_name in ${sql([...rows.keys()])} and kind <> 'deleted' order by id`
   const found = new Map<string, { mark: ColumnMark; at: Date }>()
@@ -311,7 +310,6 @@ async function undoAsOneself(user: SessionUser, id: string) {
           if (change.kind === 'created') {
             if (!canRetire(meta!)) return 'Its Table\'s rows cannot be retired, and Undo never deletes.'
             const [existing] = await sp`select * from ${sp(relation!)} where ${sp(key(meta!))} = ${rowId} for update`
-            if (existing!.retired_at != null) return 'It was retired since.'
             await writeRetirement(sp as unknown as Db, meta!, existing as Row, user.row_id, undoneReason(id), { session: id })
           } else if (change.kind === 'deleted') {
             const before = change.before as Row
