@@ -11,7 +11,9 @@ interface BaseTables { list(table: string, args: { fields: string[]; filters?: [
 
 export interface OrgSection { id: string; name: string; floor: string; floorOrder: number; teamLeaders: string[]
   /** The Team Leaders' Employee rows, in the order of teamLeaders. */
-  teamLeaderIds: string[] }
+  teamLeaderIds: string[]
+  /** #1498: their Persons (who they sign in as), in the same order; null for one whose Employee row names none. */
+  teamLeaderPersons: (string | null)[] }
 export interface OrgSubcategory { section: string | null; buyer: string | null
   /** The head whose subcategory it is today (#1467): of the category, subdivision, division and merchandising heads'
    *  Merchandise Assignments that cover it, the most specific row's (one naming the subcategory, then its category,
@@ -115,8 +117,12 @@ export async function orgCharts(base: BaseTables, asks: { store: string; sold?: 
   })
   const everyone = [...new Set(parts.flatMap(p => [...p.people]))]
   const allNames = new Map<string, string>()
+  const personOf = new Map<string, string>()
   for (let i = 0; i < everyone.length; i += PAGE)
-    for (const e of await all(base, 'Employee', { fields: ['row_id', 'name'], filters: [['row_id', 'in', everyone.slice(i, i + PAGE)]] })) allNames.set(String(e.row_id), String(e.name ?? e.row_id))
+    for (const e of await all(base, 'Employee', { fields: ['row_id', 'name', 'person'], filters: [['row_id', 'in', everyone.slice(i, i + PAGE)]] })) {
+      allNames.set(String(e.row_id), String(e.name ?? e.row_id))
+      if (e.person) personOf.set(String(e.row_id), String(e.person))
+    }
   // each code's place in the merchandise tree; a code the instance doesn't know is left out (#1465)
   const everyCode = [...new Set(parts.flatMap(p => p.named))]
   const above = new Map<string, Row>()
@@ -133,7 +139,8 @@ export async function orgCharts(base: BaseTables, asks: { store: string; sold?: 
     const orgSections: OrgSection[] = (sectionsOf.get(store) ?? []).filter(s => String(s.status ?? 'Active') !== 'Closed').map(s => {
       const f = floorOf.get(String(s.floor ?? ''))
       return { id: String(s.row_id), name: String(s.name), floor: f ? String(f.name) : 'No floor', floorOrder: f?.floor_order == null ? 99 : Number(f.floor_order),
-        ...(tls => ({ teamLeaders: tls.map(j => nameOf(j.employee)!), teamLeaderIds: tls.map(j => String(j.employee)) }))(
+        ...(tls => ({ teamLeaders: tls.map(j => nameOf(j.employee)!), teamLeaderIds: tls.map(j => String(j.employee)),
+          teamLeaderPersons: tls.map(j => personOf.get(String(j.employee)) ?? null) }))(
           todays.filter(j => j.job === 'Team Leader' && j.employee && String(j.section ?? '') === String(s.row_id))) }
     })
     const codes = named.filter(c => above.has(c) || bySub.has(c))

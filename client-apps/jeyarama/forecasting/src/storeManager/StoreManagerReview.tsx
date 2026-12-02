@@ -4,7 +4,7 @@
 // Board), the store seen as it is laid out (floor › section) or as it is bought (division › … › category).
 // Composed from src/shared; runs on the made-up chain (store LKS) until the copied Run is in the app's tables.
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { ChipButton, RecordLink, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, type ColumnKind } from '@featherbase/shop-floor'
+import { ChipButton, RecordLink, RowPersonLabel, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, type ColumnKind } from '@featherbase/shop-floor'
 import { combine, inr, pc, storeStepOf, type HelpTopic, type Line } from '../shared/model'
 import { MERCHANDISE, STORE_LAYOUT, LEVEL, multiCategory, pathTo, valueOnly, type Level, type TreeNode } from '../shared/levels'
 import { KpiTiles, Tile } from '../shared/KpiTiles'
@@ -60,7 +60,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // a button is drawn only where the rule says this person may (#1467), for each line's own store (shared/seat.ts)
   const may = (action: Action, l: Line) => can(storeSeat(me, person, chain.people, l.store), action, lineAt(l))
   // every proposal the person may decide, read once; each figure below keeps to the lines the bar leaves
-  const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: header.person, role: 'Store Manager' })
+  const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: me?.id ?? '', role: 'Store Manager' })
   const storeStep = useMemo(() => storeStepOf(all), [all])
   const reasons = useReasons()
   const arriving = openLine ? all.find(l => l.rowId === openLine) : undefined
@@ -169,7 +169,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
                 <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, may('approve', l))}</span></td>
-                <td className={c()}>{p.section}<span className="fr-dim"> · {p.by}</span></td>
+                <td className={c()}>{p.section}<span className="fr-dim"> · {p.byPerson ? <RowPersonLabel person={p.byPerson} /> : p.by}</span></td>
                 <td className={c(false, false, '', 'money')}>{inr(p.forecast)}</td>
                 <td className={c(false, false, 'font-semibold', 'money')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>
                 <td className={c(false, false, p.proposed >= p.forecast ? 'text-positive' : 'text-negative', 'percent')}>{pc(p.proposed, p.forecast)}</td>

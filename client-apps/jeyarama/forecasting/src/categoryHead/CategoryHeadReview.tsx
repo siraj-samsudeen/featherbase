@@ -29,7 +29,7 @@ import { Furthest, type Side } from './Furthest'
 import '../shared/forecasting.css'
 import './categoryHead.css'
 import { can, type Action } from '../shared/can'
-import { actorOf, asItsHead, lineAt } from '../shared/seat'
+import { actorOf, lineAt } from '../shared/seat'
 import { Writes } from '../shared/LookOnly'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
@@ -61,8 +61,8 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
   // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the head's;
   // an administrator naming no head sees each line as its own head would (#1465)
   const actor = actorOf(me, head)
-  const may = (action: Action, l: Line) => (!head && me?.admin ? (s => can(s.actor, action, s.at))(asItsHead(l)) : can(actor, action, lineAt(l)))
-  const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Category Head' })
+  const may = (action: Action, l: Line) => can(actor, action, lineAt(l))
+  const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Category Head' })
   const mine = review.proposals.filter(p => byId.has(p.line))
   const waiting = mine.filter(p => p.state === 'waiting')
   const steps = useMemo(() => new Map([...new Set(all.map(l => l.store))].map(s => [s, storeStepOf(all.filter(l => l.store === s))])), [all])

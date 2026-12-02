@@ -1994,9 +1994,139 @@
       "operations": []
     },
     {
-      "id": "one_reason_list",
+      "id": "people_by_person",
       "fromVersion": "0.18.0",
       "toVersion": "0.19.0",
+      "operations": [
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_change",
+          "position": 21,
+          "destructive": true,
+          "column": {
+            "column_name": "proposed_by",
+            "label": "Proposed By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_change",
+          "position": 22,
+          "destructive": true,
+          "column": {
+            "column_name": "decided_by",
+            "label": "Decided By",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_change",
+          "position": 22,
+          "column": {
+            "column_name": "decided_by",
+            "label": "Decided By",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who decided it (approved, sent back or replaced it), filled by the server from who is signed in."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_line_review",
+          "position": 7,
+          "destructive": true,
+          "column": {
+            "column_name": "reviewer",
+            "label": "Reviewer",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 10,
+          "destructive": true,
+          "column": {
+            "column_name": "asked_by",
+            "label": "Asked By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 17,
+          "destructive": true,
+          "column": {
+            "column_name": "asked_of",
+            "label": "Asked Of",
+            "column_type": "Data",
+            "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "position": 17,
+          "column": {
+            "column_name": "asked_of",
+            "label": "Asked Of",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 11,
+          "destructive": true,
+          "column": {
+            "column_name": "answered_by",
+            "label": "Answered By",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "position": 11,
+          "column": {
+            "column_name": "answered_by",
+            "label": "Answered By",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who answered it, filled by the server from who is signed in."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.day_explanation",
+          "position": 11,
+          "destructive": true,
+          "column": {
+            "column_name": "explained_by",
+            "label": "Explained By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true,
+            "description": "Who explained it."
+          }
+        }
+      ]
+    },
+    {
+      "id": "one_reason_list",
+      "fromVersion": "0.19.0",
+      "toVersion": "0.20.0",
       "operations": [
         {
           "kind": "renameTable",
@@ -2054,8 +2184,8 @@
             },
             "description": "Where it is offered."
           },
-          "backfill": "both",
-          "position": 5
+          "position": 5,
+          "backfill": "both"
         },
         {
           "kind": "addColumn",
@@ -2084,8 +2214,8 @@
             "in_list_view": true,
             "description": "Official reasons are offered as tiles; proposed ones were written by people in a comment, and are suggested to the next person until promoted, merged or retired."
           },
-          "backfill": "official",
-          "position": 7
+          "position": 7,
+          "backfill": "official"
         },
         {
           "kind": "addColumn",
@@ -2110,8 +2240,8 @@
             "unique": true,
             "in_list_view": true
           },
-          "destructive": true,
-          "position": 1
+          "position": 1,
+          "destructive": true
         },
         {
           "kind": "dropColumn",
@@ -2123,8 +2253,8 @@
             "choices": "both\nmonth\nday",
             "description": "A month change, a day change, or both."
           },
-          "destructive": true,
-          "position": 8
+          "position": 8,
+          "destructive": true
         },
         {
           "kind": "alterColumn",
@@ -2182,8 +2312,8 @@
             "reqd": true,
             "description": "One or more of the causes for the day's direction, one a line (src/causes.ts)."
           },
-          "destructive": true,
-          "position": 9
+          "position": 9,
+          "destructive": true
         },
         {
           "kind": "dropColumn",
@@ -2194,8 +2324,8 @@
             "column_type": "Text",
             "description": "The detail under each cause, one a line, as Cause › Tag."
           },
-          "destructive": true,
-          "position": 9
+          "position": 9,
+          "destructive": true
         },
         {
           "kind": "alterColumn",
@@ -2317,14 +2447,6 @@
           "label": "What Happened",
           "column_type": "Long Text",
           "description": "What happened, and whether it carries into the coming days."
-        },
-        {
-          "column_name": "explained_by",
-          "label": "Explained By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true,
-          "description": "Who explained it."
         },
         {
           "column_name": "explained_by_role",
@@ -2575,13 +2697,6 @@
           "in_list_view": true
         },
         {
-          "column_name": "proposed_by",
-          "label": "Proposed By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
           "column_name": "proposed_by_role",
           "label": "Proposed As",
           "column_type": "Data"
@@ -2589,7 +2704,9 @@
         {
           "column_name": "decided_by",
           "label": "Decided By",
-          "column_type": "Data"
+          "column_type": "Reference",
+          "reference_table": "Person",
+          "description": "Who decided it (approved, sent back or replaced it), filled by the server from who is signed in."
         },
         {
           "column_name": "decided_at",
@@ -2650,13 +2767,6 @@
         {
           "column_name": "subcategory_name",
           "label": "Subcategory",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "reviewer",
-          "label": "Reviewer",
           "column_type": "Data",
           "reqd": true,
           "in_list_view": true
@@ -2769,13 +2879,6 @@
           "in_list_view": true
         },
         {
-          "column_name": "asked_by",
-          "label": "Asked By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
           "column_name": "question_status",
           "label": "Status",
           "column_type": "Choice",
@@ -2786,7 +2889,9 @@
         {
           "column_name": "answered_by",
           "label": "Answered By",
-          "column_type": "Data"
+          "column_type": "Reference",
+          "reference_table": "Person",
+          "description": "Who answered it, filled by the server from who is signed in."
         },
         {
           "column_name": "answered_by_role",
@@ -2819,7 +2924,8 @@
         {
           "column_name": "asked_of",
           "label": "Asked Of",
-          "column_type": "Data",
+          "column_type": "Reference",
+          "reference_table": "Person",
           "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
         }
       ],
@@ -4584,7 +4690,6 @@
         "store_code",
         "subcategory_name",
         "subcategory_code",
-        "proposed_by",
         "change_status"
       ],
       "filters": {
@@ -4599,7 +4704,6 @@
         "store_code",
         "subcategory_name",
         "subcategory_code",
-        "reviewer",
         "forecast_month"
       ],
       "filters": {
@@ -4613,8 +4717,7 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "subcategory_code",
-        "asked_by"
+        "subcategory_code"
       ],
       "filters": {
         "store": "store_code",

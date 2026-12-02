@@ -36,7 +36,7 @@ describe('the day review (#1425)', () => {
 
   it("keeps the newest explanation of a day, for the section's day apart from a subcategory's", () => {
     const row = (id: string, at: string, sub: string | null) => explanationOf({ row_id: id, updated_at: at, subcategory_name: sub, explained_date: '2026-11-03', direction: 'below',
-      note: 'Rain', explained_by: 'Anisha' }, ['store_execution_gap'])
+      note: 'Rain', created_by: 'u_anisha' }, ['store_execution_gap'])
     const all = [row('1', '2026-11-04T10:00', null), row('2', '2026-11-05T10:00', null), row('3', '2026-11-05T11:00', 'A')]
     expect(explanationFor(all, 3, null)?.id).toBe('2')
     expect(explanationFor(all, 3, 'A')).toMatchObject({ id: '3', reasons: ['store_execution_gap'] })
