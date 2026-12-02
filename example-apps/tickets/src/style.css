@@ -347,18 +347,19 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .pill[class*="status-"] { gap: 6px; background: var(--status-fill); color: var(--status-ink); }
 .pill[class*="status-"]::before, .status-dot { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .pill.status-closed::before { opacity: 0.6; }
-/* #1492: the status control shows the ticket's state in its colour with a ▾; every move a person may make is in its
-   menu, each marked with the colour of the state it leads to. */
+/* #1492: the status control is a solid button in the colour of the ticket's state ("Status: Resolved ▾");
+   its menu lists every move a person may make, each with a bar in the colour of the state it leads to and where it goes. */
 .status-menu { position: relative; display: flex; flex: none; }
-/* It reads as a status: a "Status" label, the state in its colour, and a clear arrow, each set apart. */
-.header-actions button.status-trigger { display: inline-flex; align-items: stretch; gap: 0; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--status-ink) 40%, transparent); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
-.header-actions button.status-trigger:hover:not(:disabled) { border-color: var(--status-ink); background: var(--color-surface); }
-.status-trigger > span { display: inline-flex; align-items: center; padding: 5px 10px; }
-.status-label { color: var(--color-ink-muted); font-weight: 500; }
-.status-value { gap: 7px; background: var(--status-fill); color: var(--status-ink); border-left: 1px solid color-mix(in srgb, var(--status-ink) 25%, transparent); }
-.status-arrow { padding: 5px 9px !important; background: var(--status-fill); color: var(--status-ink); font-size: 13px; border-left: 1px solid color-mix(in srgb, var(--status-ink) 25%, transparent); }
-.header-actions button.status-trigger:hover:not(:disabled) .status-arrow { background: color-mix(in srgb, var(--status-ink) 14%, var(--status-fill)); }
-.status-menu .status-options { left: 0; right: auto; }
-.move-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
-.move-dot.move-start, .move-dot.move-reopen { background: #b45309; }
-.move-dot.move-resolve { background: #15803d; }
+.header-actions button.status-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--status-ink); background: var(--status-ink); color: #fff; font-weight: 600; }
+.header-actions button.status-trigger:hover:not(:disabled) { border-color: var(--status-ink); background: var(--status-ink); filter: brightness(0.92); }
+.status-label { opacity: 0.85; font-weight: 500; }
+.status-arrow { margin-left: 4px; transition: transform 120ms ease; }
+.status-trigger[aria-expanded="true"] .status-arrow { transform: rotate(180deg); }
+.status-menu .status-options { left: 0; right: auto; min-width: 250px; padding: 4px; }
+.status-options button { display: flex; align-items: stretch; gap: 10px; padding: 8px 12px; }
+.move-bar { flex: none; width: 3px; border-radius: 2px; }
+.move-bar.move-start, .move-bar.move-reopen { background: #b45309; }
+.move-bar.move-resolve { background: #15803d; }
+.move-text { display: grid; gap: 2px; }
+.move-name { color: var(--color-ink); font-weight: 600; }
+.move-text small { color: var(--color-ink-muted); font-size: 12px; font-weight: 400; }
