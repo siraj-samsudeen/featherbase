@@ -312,12 +312,14 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['jobs_highest_first', '0.13.50', '0.13.51', 0],
       // #1469: Act As Tester, with View As Tester's one grant
       ['act_as', '0.13.51', '0.13.52', 0],
+      // #1483: a Dive that never says it is ready is retried once, and the page tells the server; no Table change.
+      ['dive_retry', '0.13.52', '0.13.53', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.52')
+    expect(pkg.version).toBe('0.13.53')
   })
 })

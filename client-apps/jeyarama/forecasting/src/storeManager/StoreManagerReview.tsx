@@ -4,7 +4,7 @@
 // Board), the store seen as it is laid out (floor › section) or as it is bought (division › … › category).
 // Composed from src/shared; runs on the made-up chain (store LKS) until the copied Run is in the app's tables.
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { ChipButton, RecordLink, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses } from '@featherbase/shop-floor'
+import { ChipButton, RecordLink, RowPersonLabel, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses } from '@featherbase/shop-floor'
 import { combine, inr, pc, storeStepOf, type HelpTopic, type Line } from '../shared/model'
 import { MERCHANDISE, STORE_LAYOUT, LEVEL, multiCategory, pathTo, valueOnly, type Level, type TreeNode } from '../shared/levels'
 import { KpiTiles, Tile } from '../shared/KpiTiles'
@@ -20,7 +20,8 @@ import { ChangeForm } from '../shared/ChangeForm'
 import { Questions } from '../shared/Questions'
 import { HelpTab } from '../shared/Help'
 import { aopText, aopTone } from '../shared/Aop'
-import { REASONS } from '../shared/review'
+import { useReasons } from '../shared/reasons'
+import { ReasonList } from '../shared/records'
 import { chainHeader, reviewLines, type ChainPageProps } from '../shared/chainPage'
 import { can, type Action } from '../shared/can'
 import { lineAt, storeSeat } from '../shared/seat'
@@ -30,6 +31,7 @@ import { useFilters } from '../shared/FilterBar'
 import { chosenWords } from '../shared/filters'
 import '../shared/forecasting.css'
 import './storeManager.css'
+import { Writes } from '../shared/LookOnly'
 
 /** One row of views, Help last (the prototype's views()): The Store, Approvals, the Section Board. */
 const SCREENS = ['store', 'approvals', 'board', 'help']
@@ -37,7 +39,6 @@ const SCREENS = ['store', 'approvals', 'board', 'help']
 const KINDS_ONE: Kind[] = ['floor', 'section', 'division', 'subdivision', 'category', 'subcategory']
 const KINDS_MANY: Kind[] = ['store', ...KINDS_ONE]
 type Pivot = 'layout' | 'merch'
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const toggle = (s: Set<string>, id: string) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }
 
 export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, person, admin, pagesFor, me }: ChainPageProps) {
@@ -59,8 +60,9 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // a button is drawn only where the rule says this person may (#1467), for each line's own store (shared/seat.ts)
   const may = (action: Action, l: Line) => can(storeSeat(me, person, chain.people, l.store), action, lineAt(l))
   // every proposal the person may decide, read once; each figure below keeps to the lines the bar leaves
-  const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: header.person, role: 'Store Manager' })
+  const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: me?.id ?? '', role: 'Store Manager' })
   const storeStep = useMemo(() => storeStepOf(all), [all])
+  const reasons = useReasons()
   const arriving = openLine ? all.find(l => l.rowId === openLine) : undefined
 
   const [screen, setScreen] = useView(SCREENS)
@@ -114,7 +116,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // ---- an opened subcategory: the Team Leader's proposal, the Store Manager's own change, questions ----
   const answer = (l: Line): ReactNode => {
     const p = review.proposalOf(l)
-    return <>
+    return <Writes>
       {p && <><h4>{p.role}'s proposal</h4><ProposalCard p={p} line={l} actions={may('approve', l) || may('send_back', l) ? review.proposalActions : null}
         may={{ approve: may('approve', l), sendBack: may('send_back', l) }} hrefFor={hrefFor} title={false} /></>}
       {p?.state !== 'waiting' && may('change', l) && (
@@ -122,7 +124,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
           onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent', 'days']} aop
           title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />)}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? t => void review.actions.ask(l, t) : undefined} />
-    </>
+    </Writes>
   }
 
   // ---- the tiles: the store's totals and the Team Leaders' review ----
@@ -167,14 +169,14 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
                 <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, may('approve', l))}</span></td>
-                <td className={c()}>{p.section}<span className="fr-dim"> · {p.by}</span></td>
+                <td className={c()}>{p.section}<span className="fr-dim"> · {p.byPerson ? <RowPersonLabel person={p.byPerson} /> : p.by}</span></td>
                 <td className={c(false, false, 'sm-num')}>{inr(p.forecast)}</td>
                 <td className={c(false, false, 'sm-num font-semibold')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>
                 <td className={c(false, false, cx('sm-num', p.proposed >= p.forecast ? 'text-positive' : 'text-negative'))}>{pc(p.proposed, p.forecast)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.r31)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.ly)}</td>
                 <td className={c(false, false, 'sm-num')}>{inr(l.aop)}</td>
-                <td className={c(false, true, 'sm-wrap')}>{p.reasons.map(reasonLabel).join(', ')}</td>
+                <td className={c(false, true, 'sm-wrap')}><ReasonList codes={p.reasons} reasons={reasons} /></td>
               </tr>
               {isOpen && <tr><td colSpan={HEADINGS.length} className="sm-panelcell">
                 <LinePanel item={l} header={header} storeStep={storeStep} aop onHelp={t => onHelp(t, l.rowId)} answer={answer(l)} />

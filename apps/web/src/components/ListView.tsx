@@ -4,7 +4,7 @@ import { ModuleCrumb } from './ModuleCrumb'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { rowDisplayTitle, type ListLayout } from 'shared'
+import { rowDisplayTitle, type ListLayout, PERSON_STAMPS } from 'shared'
 import { ApiError, api, getToken, listResource } from '../lib/api'
 import { useNavigation } from '../lib/navigation'
 import { TreeOfAll } from './RelationTree'
@@ -23,7 +23,7 @@ import { formatValue, useSettings } from '../lib/settings'
 import { useCapabilities, useIsSystemManager } from '../lib/session'
 import { ChecklistSwitch } from './ChecklistView'
 import { MoreColumnsHint, OneLine, useMoreToTheRight } from './list-one-line'
-import { Button, EmptyState, NARROW_QUERY, Notice, PageHeader, ProblemPage, Select, buttonClasses, cardClasses, inputClasses, pillClasses, touchRowClasses, useMediaQuery, raisedClasses, headCellClasses, RowDensityContext, Segmented, TABLE_CLASSES } from '@featherbase/shop-floor'
+import { Button, EmptyState, NARROW_QUERY, Notice, PageHeader, ProblemPage, Select, buttonClasses, cardClasses, inputClasses, pillClasses, touchRowClasses, useMediaQuery, raisedClasses, headCellClasses, columnJustifyClasses, RowDensityContext, Segmented, TABLE_CLASSES } from '@featherbase/shop-floor'
 import { ChevronDown, PanelLeft } from '@featherbase/shop-floor'
 import { Columns3, ListTree } from 'lucide-react'
 import { tableCanRetire } from './RowRetirement'
@@ -45,7 +45,7 @@ import { setPick, splitPicks } from '../lib/narrow'
 import { LayoutSwitch } from './LayoutSwitch'
 import { RecordCards } from './RecordCards'
 import { RecentStrip } from './RecentStrip'
-import { LinkCellFilter, ListRow, NAME_CLIP, PhoneList, cell, isFigure } from './ListRows'
+import { LinkCellFilter, ListRow, NAME_CLIP, PhoneList, cell, columnKind } from './ListRows'
 import { usePageTitle } from '../lib/page-title'
 import { summableColumn } from '../lib/column-kinds'
 
@@ -444,7 +444,7 @@ export function ListView({
 
   const rows = list.isError ? [] : list.data?.data ?? []
   // #1469: asked only when the list shows who created or changed a row.
-  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => c.column_name === 'created_by' || c.column_name === 'updated_by'), list.dataUpdatedAt)
+  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => (PERSON_STAMPS as readonly string[]).includes(c.column_name)), list.dataUpdatedAt)
   // #1340: what the app describing this Table says about the rows shown: its columns after the Table's own, and its
   // Record actions. Nothing when no app describes it, or not to this viewer.
   const listFacts = useListFacts(table, rows.map((r) => String(r.row_id)), Boolean(meta.data) && !list.isPending)
@@ -1270,6 +1270,8 @@ export function ListView({
           {recordPanel && <div className="w-[min(430px,45%)] shrink-0">{recordPanel}</div>}
         </div>
       ) : narrow ? (
+        // #1496: the phone list's cells carry the Act as mark too, as the table's do.
+        <ActingMarksContext.Provider value={actingMarks}>
         <PhoneList
           table={table}
           titleColumn={meta.data?.title_column}
@@ -1298,13 +1300,16 @@ export function ListView({
             </div>
           }
         />
+        </ActingMarksContext.Provider>
       ) : layout === 'split' ? (
         // #1259: List And Record: the cards on the left, the open record beside them.
         <div className="flex min-h-0 items-stretch gap-3" data-testid="list-split">
           <div className="flex w-[330px] shrink-0 flex-col rounded-xl bg-surface p-1.5 shadow-sm" ref={setTableScroll}>
             {rows.length ? (
-              <RecordCards table={table} titleColumn={meta.data?.title_column} rows={rows} columns={columns} settings={settings}
-                open={paneRow} onOpen={(row) => openPane?.({ table, row })} />
+              <ActingMarksContext.Provider value={actingMarks}>
+                <RecordCards table={table} titleColumn={meta.data?.title_column} rows={rows} columns={columns} settings={settings}
+                  open={paneRow} onOpen={(row) => openPane?.({ table, row })} />
+              </ActingMarksContext.Provider>
             ) : <p className="px-3 py-6 text-center text-sm text-ink-subtle">{noRows}</p>}
           </div>
           <div className="min-w-0 flex-1">
@@ -1329,7 +1334,7 @@ export function ListView({
         <LinkCellFilter.Provider value={cellFilter}>
         <table className={`${TABLE_CLASSES} text-sm`}>
           {/* #1249: the header row stays in view while the rows scroll under it. */}
-          <thead className="sticky top-0 z-[2] text-left">
+          <thead className="sticky top-0 z-[2]">
             <tr>
               {/* Selection exists only to feed the bulk bar — a read-only
                   source has neither (EDS-13: absent, not disabled). */}
@@ -1352,9 +1357,9 @@ export function ListView({
                 </th>
               )}
               {columns.map((col, i) => (
-                <th key={col.column_name} className={headCellClasses({ first: i === 0 && !expandable && isRowsReadOnly(meta.data), className: `px-0 ${i === 0 ? 'sticky left-0 z-[3]' : ''}` })}>
+                <th key={col.column_name} className={headCellClasses({ kind: columnKind(col), first: i === 0 && !expandable && isRowsReadOnly(meta.data), className: `p-0 ${i === 0 ? 'sticky left-0 z-[3]' : ''}` })}>
                   <button
-                    className={`flex h-9 w-full items-center px-3 font-medium text-ink-subtle hover:text-ink ${isFigure(col) ? 'justify-end text-right' : 'text-left'}`}
+                    className={`flex h-9 w-full items-center px-3 font-medium text-ink-subtle hover:text-ink ${columnJustifyClasses(columnKind(col))}`}
                     data-testid={`col-${col.column_name}`}
                     onClick={() => toggleSort(col.column_name)}
                   >
@@ -1366,7 +1371,7 @@ export function ListView({
               ))}
               {/* #1340: the app's columns, after the Table's own; worked out, so not sortable. */}
               {factColumns.map((c) => (
-                <th key={`fact-${c.key}`} className={headCellClasses({ className: 'text-left' })} data-testid={`fact-col-${c.key}`}>
+                <th key={`fact-${c.key}`} className={headCellClasses()} data-testid={`fact-col-${c.key}`}>
                   <OneLine className="max-w-80">{c.label}</OneLine>
                 </th>
               ))}

@@ -1,3 +1,4 @@
+import { columnAlignClasses, kindOfValues } from '@featherbase/shop-floor'
 import { excelRow, isBlankRow, type ParsedSheet } from '../lib/parse-file'
 
 // Named import threshold (packages/shared/src/import.ts): preview cap — enough to spot trouble, cheap to render. Failed
@@ -34,6 +35,8 @@ export function SheetPreview({
   const tailFailed = rows.slice(PREVIEW_ROWS).filter((r) => byRow.has(r.si))
   const hidden = rows.length - head.length - tailFailed.length
   const problemCol = byRow.size > 0
+  // #1501: a sheet column of numbers is right-aligned, header and cells alike; the row numbers are a count.
+  const kinds = sheet.headers.map((_, c) => kindOfValues(sheet.rows.map((cells) => cells[c])))
 
   function previewRow({ cells, si }: { cells: unknown[]; si: number }) {
     const message = byRow.get(si)
@@ -45,15 +48,15 @@ export function SheetPreview({
         data-failed={message ? 'true' : undefined}
         className={message ? 'bg-negative-tint' : blank ? 'text-ink-subtle' : undefined}
       >
-        <td className="px-2 py-0.5 text-right text-ink-subtle">
+        <td className={`px-2 py-0.5 text-ink-subtle ${columnAlignClasses('count')}`}>
           {excelRow(si, sheet.headerExcelRow)}
         </td>
         {sheet.headers.map((_, c) => (
-          <td key={c} className="whitespace-nowrap px-2 py-0.5">
+          <td key={c} className={`whitespace-nowrap px-2 py-0.5 ${columnAlignClasses(kinds[c])}`}>
             {blank ? (c === 0 ? '—' : '') : previewCell(cells[c])}
           </td>
         ))}
-        {problemCol && <td className="px-2 py-0.5 text-negative">{message ?? ''}</td>}
+        {problemCol && <td className={`px-2 py-0.5 text-negative ${columnAlignClasses()}`}>{message ?? ''}</td>}
       </tr>
     )
   }
@@ -65,18 +68,18 @@ export function SheetPreview({
       </summary>
       <div className="mt-1 max-h-64 overflow-auto rounded border border-border">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 bg-subtle text-left text-ink-muted">
+          <thead className="sticky top-0 bg-subtle text-ink-muted">
             <tr>
               {/* The header's own Excel row number sits in the corner. */}
-              <th className="w-10 px-2 py-1 text-right font-normal text-ink-subtle">
+              <th className={`w-10 px-2 py-1 font-normal text-ink-subtle ${columnAlignClasses('count')}`}>
                 {sheet.headerExcelRow}
               </th>
               {sheet.headers.map((h, c) => (
-                <th key={c} className="px-2 py-1 font-medium">
+                <th key={c} className={`px-2 py-1 font-medium ${columnAlignClasses(kinds[c])}`}>
                   {h}
                 </th>
               ))}
-              {problemCol && <th className="px-2 py-1 font-medium text-negative">Problem</th>}
+              {problemCol && <th className={`px-2 py-1 font-medium text-negative ${columnAlignClasses()}`}>Problem</th>}
             </tr>
           </thead>
           <tbody>

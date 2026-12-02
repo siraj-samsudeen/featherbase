@@ -186,7 +186,7 @@ const runs: Run[] = [
 const columns: DataColumn<Run>[] = [
   { key: 'name', header: 'Checklist', cell: (r) => r.name, phone: 'title' },
   { key: 'day', header: 'Date', cell: (r) => r.day, phone: 'meta' },
-  { key: 'done', header: 'Done', cell: (r) => `${r.done} of ${r.total}`, align: 'end', phone: 'value' },
+  { key: 'done', header: 'Done', cell: (r) => `${r.done} of ${r.total}`, kind: 'count', phone: 'value' },
   { key: 'status', header: 'Status', cell: (r) => r.status, phone: 'status' },
   { key: 'id', header: 'Row ID', cell: (r) => r.id, phone: 'hidden' },
 ]

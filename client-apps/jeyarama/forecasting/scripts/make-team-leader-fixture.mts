@@ -75,15 +75,18 @@ SEEDS.forEach(([name, category, l28, asp, ly28, ly, aspLy, growth, step, w, reba
     others.push({ row_id: `${model}:${STORE}:${codeOf(i)}:2026-12-01`, official_run_id: RUN, model_run_id: `${RUN}_${model.toLowerCase()}`, model, ...line,
       forecast_date: '2026-12-01', forecast_value_before_tax: r(fc * f), forecast_qty: null })
 
-  // By Price Band: three bands around the line's selling price, the middle one selling most; stock that lasts
-  // between 8 and 77 days at December's pace (so some bands run short and some hold too much); every third line also holds stock in a
-  // band that sold nothing for 90 days. Items are invented styles.
+  // By Price Band: three approved bands around the line's selling price (data-warehouse #5045: one per segment,
+  // Entry, Value and Premium), the middle one selling most; stock that lasts between 8 and 77 days at December's pace
+  // (so some bands run short and some hold too much); every third line also holds offer-priced stock (Offer, order 90)
+  // that sold nothing in 90 days. Items are invented styles.
   const lo = Math.round(asp * 0.6 / 10) * 10, hi = Math.round(asp * 1.3 / 10) * 10, fq = fc / (asp * 0.97)
   const valueShare = [[0.18, 0.47, 0.35], [0.3, 0.5, 0.2], [0.1, 0.55, 0.35]][i % 3]
   const perPiece = [0.5, 1, 1.6], pieces = valueShare.map((v, b) => v / perPiece[b]), total = pieces.reduce((t, x) => t + x, 0)
-  const bandNames = [`≤₹${lo}`, `₹${lo}–${hi}`, `₹${hi}+`]
+  const bandNames = [`Up to ₹${lo}`, `₹${lo + 1}–${hi}`, `₹${hi + 1}+`], segments = ['Entry', 'Value', 'Premium']
+  // as the feed gives them: Offer is its own segment (4); the rows that are not bands are Unbanded (9)
+  const segmentOf = (order: number) => (order === 90 ? { price_segment: 'Offer', price_segment_order: 4 } : { price_segment: 'Unbanded', price_segment_order: 9 })
   bandNames.forEach((price_band, b) => {
-    const at = { ...line, price_band, price_band_order: b + 1 }, qtyShare = pieces[b] / total
+    const at = { ...line, price_segment: segments[b], price_segment_order: b + 1, price_band, price_band_order: b + 1 }, qtyShare = pieces[b] / total
     const v28 = l28 * valueShare[b], q28 = l28 / asp * qtyShare, sold = 4 + (i + b * 3) % 9, n50 = 1 + (i + b) % 2
     const stock = r(fq * qtyShare * (8 + (i * 7 + b * 11) % 70) / 31)
     mixes.push({ row_id: `${RUN}:${STORE}:${codeOf(i)}:${price_band}`, run_id: RUN, ...at, date_from: '2026-10-30', date_to: '2026-11-26', sales_value_before_tax: r(v28), sales_qty: r(q28), items_sold: sold,
@@ -98,32 +101,37 @@ SEEDS.forEach(([name, category, l28, asp, ly28, ly, aspLy, growth, step, w, reba
       const itemName = `${name} ${['Classic', 'Everyday', 'Print', 'Plain', 'Festive'][k]} Style`
       health.push({ row_id: `${STORE}:${code}`, ...at, item_code: code, item_name: itemName,
         stock_qty: itemStock, warehouse_stock_qty: (i + b + k) % 4 === 0 ? 12 : 0, last_sold_date: '2026-11-25', days_since_stock_movement: 2, is_dead_stock: false,
-        sales_qty_7d: q7, sales_value_before_tax_7d: r(v * q7 / Math.max(q, 1)), sales_qty_14d: r(q * 0.5), sales_qty_28d: q, sales_value_before_tax_28d: v, selling_price_90d_incl_tax: Math.round(v / Math.max(q, 1)),
-        other_stores_selling: other, other_stores_sales_qty_28d: q * other, other_stores_sales_qty_14d: r(q * other * 0.5),
+        sales_qty_7d: q7, sales_value_before_tax_7d: r(v * q7 / Math.max(q, 1)), sales_qty_14d: r(q * 0.5), sales_qty_28d: q, sales_value_before_tax_28d: v, sales_qty_90d: r(q * 3.2), selling_price_90d_incl_tax: Math.round(v / Math.max(q, 1)),
+        band_price: Math.round(v / Math.max(q, 1) * 1.05), band_price_basis: 'tag', other_stores_selling: other, other_stores_sales_qty_28d: q * other, other_stores_sales_qty_14d: r(q * other * 0.5),
         best_other_store_code: '9002', best_other_store_short_code: 'HLT', best_other_store_name: 'Hilltop', best_other_store_sales_qty_28d: k === 0 ? q * 3 : q, stock_as_of: '2026-11-27', sales_as_of_date: '2026-11-27' })
       // the same item at two invented stores of the region: Hilltop holds plenty and sells little (it can spare),
       // Riverside sells well and holds little (it will run out)
       // (the feed's own rows for those stores: the same item, keyed by their plant code)
       for (const [plant, short, stockThere, soldThere] of [['9002', 'HLT', (k + 2) * 12, Math.round(q / 4)], ['9003', 'RVS', k % 2, q + 6]] as const)
         health.push({ row_id: `${plant}:${code}`, ...at, store_code: plant, store_short_code: short, item_code: code, item_name: itemName, stock_qty: stockThere,
-          sales_qty_28d: soldThere, sales_qty_14d: r(soldThere / 2), stock_as_of: '2026-11-28', sales_as_of_date: '2026-11-27' })
+          sales_qty_28d: soldThere, sales_qty_14d: r(soldThere / 2), sales_qty_90d: r(soldThere * 3), stock_as_of: '2026-11-28', sales_as_of_date: '2026-11-27' })
       items.push({ row_id: `${RUN}:${STORE}:${codeOf(i)}:${price_band}:${k + 1}`, run_id: RUN, ...at, item_rank: k + 1,
       item_code: `MU${String(i).padStart(2, '0')}${b}${k}`, item_name: `${name} ${['Classic', 'Everyday', 'Print', 'Plain', 'Festive'][k]} Style`,
       sales_qty: q, sales_value_before_tax: v, stock_qty: itemStock })
     })
   })
-  // items that sold nothing in the 28 days: dead in Never sold (every third line), slow for 40 days (every fourth),
-  // in stock here and selling at other stores (every third, from the second), and one with no price band (the sixth)
-  const idle = (code: string, price_band: string, price_band_order: number, stock_qty: number, days: number, extra: Record<string, unknown> = {}) =>
-    health.push({ row_id: `${STORE}:${code}`, ...line, price_band, price_band_order, item_code: code, item_name: `${name} ${code.slice(-2)} Old Style`,
+  // items that sold nothing in the 28 days: dead, offer-priced and unsold in 90 days (every third line), slow for 40
+  // days (every fourth), in stock here and selling at other stores (every third, from the second), and one with no
+  // price band (the sixth). Only the dead ones sold nothing in 90 days.
+  const idle = (code: string, band: number | [string, number], stock_qty: number, days: number, extra: Record<string, unknown> = {}) => {
+    const [price_band, price_band_order] = typeof band === 'number' ? [bandNames[band], band + 1] : band
+    const segment = typeof band === 'number' ? { price_segment: segments[band], price_segment_order: band + 1 } : segmentOf(price_band_order)
+    health.push({ row_id: `${STORE}:${code}`, ...line, ...segment, price_band, price_band_order, item_code: code, item_name: `${name} ${code.slice(-2)} Old Style`,
       stock_qty, warehouse_stock_qty: 0, last_sold_date: '2026-08-10', days_since_stock_movement: days, is_dead_stock: days >= 90, sales_qty_7d: 0, sales_value_before_tax_7d: 0,
-      sales_qty_14d: 0, sales_qty_28d: 0, sales_value_before_tax_28d: 0, selling_price_90d_incl_tax: r(asp * 0.9), other_stores_selling: 0, other_stores_sales_qty_28d: 0, other_stores_sales_qty_14d: 0,
+      sales_qty_14d: 0, sales_qty_28d: 0, sales_value_before_tax_28d: 0, sales_qty_90d: days >= 90 ? 0 : 3, selling_price_90d_incl_tax: r(asp * 0.9),
+      band_price: price_band_order >= 97 ? null : r(asp * 0.9), band_price_basis: price_band_order >= 97 ? null : 'tag', other_stores_selling: 0, other_stores_sales_qty_28d: 0, other_stores_sales_qty_14d: 0,
       best_other_store_code: null, best_other_store_short_code: null, best_other_store_name: null, best_other_store_sales_qty_28d: null, stock_as_of: '2026-11-27', sales_as_of_date: '2026-11-27', ...extra })
-  if (i % 3 === 0) idle(`MU${String(i).padStart(2, '0')}D1`, 'Never sold (90 d)', 98, 40 + i * 5, 120)
-  if (i % 4 === 1) idle(`MU${String(i).padStart(2, '0')}S1`, bandNames[1], 2, 18 + i, 40)
-  if (i % 3 === 1) idle(`MU${String(i).padStart(2, '0')}H1`, bandNames[2], 3, 9, 20, { other_stores_selling: 3, other_stores_sales_qty_28d: 30, other_stores_sales_qty_14d: 14 })
-  if (i === 5) idle('MU05N1', 'No band', 99, 6, 10, { sales_qty_28d: 4, sales_value_before_tax_28d: r(asp * 4), sales_qty_14d: 2 })
-  if (i % 3 === 0) stocks.push({ row_id: `${STORE}:${codeOf(i)}:Never sold (90 d)`, ...line, price_band: 'Never sold (90 d)', price_band_order: 98,
+  }
+  if (i % 3 === 0) idle(`MU${String(i).padStart(2, '0')}D1`, ['Offer', 90], 40 + i * 5, 120)
+  if (i % 4 === 1) idle(`MU${String(i).padStart(2, '0')}S1`, 1, 18 + i, 40)
+  if (i % 3 === 1) idle(`MU${String(i).padStart(2, '0')}H1`, 2, 9, 20, { other_stores_selling: 3, other_stores_sales_qty_28d: 30, other_stores_sales_qty_14d: 14 })
+  if (i === 5) idle('MU05N1', ['No band', 99], 6, 10, { sales_qty_28d: 4, sales_value_before_tax_28d: r(asp * 4), sales_qty_14d: 2, sales_qty_90d: 12 })
+  if (i % 3 === 0) stocks.push({ row_id: `${STORE}:${codeOf(i)}:Offer`, ...line, ...segmentOf(90), price_band: 'Offer', price_band_order: 90,
     stock_qty: 40 + i * 5, stock_value_at_cost: r((40 + i * 5) * asp * 0.55), items_in_stock: 3, stock_as_of: '2026-11-27' })
 })
 

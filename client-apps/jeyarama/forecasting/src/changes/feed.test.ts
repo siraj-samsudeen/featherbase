@@ -5,31 +5,40 @@ import { can } from '../shared/can'
 import type { ChangeRow } from '../shared/chainWrites'
 import { madeUpChain } from '../shared/madeUpChain'
 import { personOf } from '../shared/seat'
+import type { RowPeople } from '../api'
 import { feedFrom, feedKey, filtered, madeUpFeed, seenBy, type FeedLine } from './feed'
 
 const row = (o: Partial<ChangeRow>): ChangeRow => ({ row_id: 'C', updated_at: '', created_at: '2026-11-26T10:00:00Z', run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', change_scope: 'month',
   change_method: 'set_value', change_percent: null, set_value_before_tax: 80000, engine_value_before_tax: 100000, changed_value_before_tax: 80000, explanation: 'Stock is late',
-  change_status: 'sent', proposed_by: 'Tara', proposed_by_role: 'Team Leader', decided_by: null, decision_note: null, replaces_change: null, ...o })
+  change_status: 'sent', created_by: 'u_tara', proposed_by_role: 'Team Leader', decided_by: null, decision_note: null, replaces_change: null, ...o })
+// who is named on each row, as POST /api/row_people answers (#1498): Tara made the changes, Omar decided them
+const tara = { id: 'u_tara', name: 'Tara', can_open: true }, omar = { id: 'u_omar', name: 'Omar', can_open: true }
+const people = (ids: string[]): RowPeople => Object.fromEntries(ids.map(id => [id, { created_by: id === 'b' ? omar : tara, decided_by: omar }]))
 const lines = new Map<string, FeedLine>([[feedKey('r', '9001', 'Kids Jean'), { rowId: 'L1', store: 'North', storeName: 'North Gate', section: 'Kids', category: 'Kids Bottom', at: { store: 'North', section: 'N-Kids', head: 'E3' } }]])
 
 describe('the Changes feed (#1467)', () => {
   it('lists every change that stands or waits, newest first, with who, when, the line, from what to what, and why', () => {
     const feed = feedFrom([
       row({ row_id: 'a', created_at: '2026-11-25T09:00:00Z' }),
-      row({ row_id: 'b', created_at: '2026-11-27T09:00:00Z', change_status: 'approved', proposed_by: 'Omar', proposed_by_role: 'Store Manager', reasons: [{ reason_code: 'stock_short' }] } as Partial<ChangeRow>),
-    ], lines)
+      row({ row_id: 'b', created_at: '2026-11-27T09:00:00Z', change_status: 'approved', created_by: 'u_omar', proposed_by_role: 'Store Manager', reasons: [{ reason_code: 'stock_short' }] } as Partial<ChangeRow>),
+    ], lines, people(['a', 'b']))
     expect(feed.map(c => c.id)).toEqual(['b', 'a'])
     expect(feed[0]).toMatchObject({ by: 'Omar', role: 'Store Manager', at: '2026-11-27T09:00:00Z', subcategory: 'Kids Jean', store: 'North', storeName: 'North Gate', section: 'Kids', lineRowId: 'L1',
       from: 100000, to: 80000, why: 'Stock is late', reasons: ['stock_short'], standing: 'final', line: { store: 'North', section: 'N-Kids', head: 'E3' } })
     expect(feed[1]).toMatchObject({ by: 'Tara', role: 'Team Leader', standing: 'waiting' })
   })
+  it('names who made a change and who decided it by Person, with the label the platform gives them (#1498)', () => {
+    const marked = { ...tara, acting: { tester: { id: 'u_sam', name: 'Sam', can_open: true } } }
+    const [c] = feedFrom([row({ row_id: 'a', change_status: 'approved', decided_by: 'u_omar' })], lines, { a: { created_by: marked, decided_by: omar } })
+    expect(c).toMatchObject({ by: 'Tara', byId: 'u_tara', byPerson: marked, decidedBy: 'Omar', decidedByPerson: omar })
+  })
   it('says where each stands: waiting, final, approved, replaced by the Store Manager\'s number, or sent back; a withdrawn one is gone', () => {
     const standing = (o: Partial<ChangeRow>) => feedFrom([row(o)], lines)[0]?.standing ?? null
     expect(standing({ change_status: 'sent' })).toBe('waiting')
     expect(standing({ change_status: 'approved' })).toBe('final')
-    expect(standing({ change_status: 'approved', decided_by: 'Omar' })).toBe('approved')
-    expect(standing({ change_status: 'replaced', decided_by: 'Omar' })).toBe('replaced')
-    expect(standing({ change_status: 'rejected', decided_by: 'Omar', decision_note: 'No' })).toBe('sent_back')
+    expect(standing({ change_status: 'approved', decided_by: 'u_omar' })).toBe('approved')
+    expect(standing({ change_status: 'replaced', decided_by: 'u_omar' })).toBe('replaced')
+    expect(standing({ change_status: 'rejected', decided_by: 'u_omar', decision_note: 'No' })).toBe('sent_back')
     // its sender's own next change replaced it, or they took it back, or it was never sent
     for (const change_status of ['replaced', 'withdrawn', 'draft']) expect(standing({ change_status })).toBeNull()
   })
@@ -38,7 +47,7 @@ describe('the Changes feed (#1467)', () => {
     expect(c).toMatchObject({ subcategory: 'Gone', lineRowId: null, line: { store: '9001', section: null, head: null } })
   })
   it('filters to the waiting ones, or to what now stands', () => {
-    const feed = feedFrom([row({ row_id: 'a' }), row({ row_id: 'b', change_status: 'approved' }), row({ row_id: 'c', change_status: 'approved', decided_by: 'Omar' }), row({ row_id: 'd', change_status: 'rejected', decided_by: 'Omar' })], lines)
+    const feed = feedFrom([row({ row_id: 'a' }), row({ row_id: 'b', change_status: 'approved' }), row({ row_id: 'c', change_status: 'approved', decided_by: 'u_omar' }), row({ row_id: 'd', change_status: 'rejected', decided_by: 'u_omar' })], lines)
     expect(filtered(feed, 'all')).toHaveLength(4)
     expect(filtered(feed, 'waiting').map(c => c.id)).toEqual(['a'])
     expect(filtered(feed, 'final').map(c => c.id).sort()).toEqual(['b', 'c'])

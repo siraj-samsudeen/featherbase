@@ -693,14 +693,16 @@ export function appDatasets({ app, operation, user, title, declarations, places,
   /** One Access Log row for the viewing person (#441): who looked at what,
    *  under which places, served from which snapshot or live. */
   async function recordView(details: unknown = {}): Promise<void> {
-    const dataset = (details as { dataset?: unknown } | null)?.dataset
-    if (!details || typeof details !== 'object' || Object.keys(details).some((key) => key !== 'dataset') ||
-        (dataset !== undefined && !declarations.some((d) => d.name === dataset)))
-      throw new AppError('ValidationError', "recordView takes { dataset } naming one of the app's datasets")
+    const { dataset, record } = (details ?? {}) as { dataset?: unknown; record?: unknown }
+    // #1482: a view of no dataset may name the record it opened (Dash: the report's key).
+    if (!details || typeof details !== 'object' || Object.keys(details).some((key) => key !== 'dataset' && key !== 'record') ||
+        (dataset !== undefined && !declarations.some((d) => d.name === dataset)) ||
+        (record !== undefined && (dataset !== undefined || typeof record !== 'string' || !record || record.length > 140)))
+      throw new AppError('ValidationError', "recordView takes { dataset } naming one of the app's datasets, or { record } naming what was opened")
     const what = typeof dataset === 'string' ? served.get(dataset) : undefined
     const write = () => logAccess(user, 'view_report', {
       table: datasetKey(app, typeof dataset === 'string' ? dataset : operation),
-      row_id: what?.snapshot,
+      row_id: typeof record === 'string' ? record : what?.snapshot,
       method: what?.served,
       scope: places ? places.map((place) => place.label).join('; ').slice(0, 140) : undefined,
       required: true,

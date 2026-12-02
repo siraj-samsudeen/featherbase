@@ -1154,6 +1154,30 @@
           "kind": "generic"
         }
       },
+      "dive_timed_out": {
+        "policy": {
+          "kind": "table"
+        },
+        "authorization": {
+          "kind": "generic"
+        }
+      },
+      "dive_retry_opened": {
+        "policy": {
+          "kind": "table"
+        },
+        "authorization": {
+          "kind": "generic"
+        }
+      },
+      "dive_retry_failed": {
+        "policy": {
+          "kind": "table"
+        },
+        "authorization": {
+          "kind": "generic"
+        }
+      },
       "stores": {
         "policy": {
           "kind": "person_scope",
@@ -3691,6 +3715,12 @@
       "id": "act_as",
       "fromVersion": "0.13.51",
       "toVersion": "0.13.52",
+      "operations": []
+    },
+    {
+      "id": "dive_retry",
+      "fromVersion": "0.13.52",
+      "toVersion": "0.13.53",
       "operations": []
     }
   ],

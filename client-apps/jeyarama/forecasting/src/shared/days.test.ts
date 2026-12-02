@@ -37,7 +37,7 @@ describe('the day review (#1425)', () => {
 
   it("keeps the newest explanation of a day, for the section's day apart from a subcategory's", () => {
     const row = (id: string, at: string, sub: string | null) => explanationOf({ row_id: id, updated_at: at, subcategory_name: sub, explained_date: '2026-11-03', direction: 'below',
-      causes: 'Weak store execution', tags: tagOf('Weak store execution', 'Low footfall'), note: 'Rain', explained_by: 'Anisha' })
+      causes: 'Weak store execution', tags: tagOf('Weak store execution', 'Low footfall'), note: 'Rain', created_by: 'u_anisha' })
     const all = [row('1', '2026-11-04T10:00', null), row('2', '2026-11-05T10:00', null), row('3', '2026-11-05T11:00', 'A')]
     expect(explanationFor(all, 3, null)?.id).toBe('2')
     expect(explanationFor(all, 3, 'A')).toMatchObject({ id: '3', causes: ['Weak store execution'], tags: ['Weak store execution › Low footfall'] })

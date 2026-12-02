@@ -10,7 +10,8 @@ import type { Chain } from './chainData'
 import { proposalPills } from './Proposals'
 import { chainWrites, loadViewerState, type ChangeRow } from './chainWrites'
 
-/** Who is acting on a real Run's page: the person (whose name the server checks) and the role the page is for. */
+/** Who is acting on a real Run's page: the signed-in person's Person id (their own changes and questions are the rows
+ *  they created, #1498) and the role the page is for. */
 export interface Live { chain: Chain; person: string; role: string }
 
 export function useChainReview(initial: ProposalItem[], live?: Live) {

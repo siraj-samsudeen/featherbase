@@ -69,12 +69,12 @@ export const lineIsOff = (d: Pick<DayFigures, 'off' | 'mtdOff'>) => shown(d.off)
 /** The day's own % off decides its edge: under (red) or over (amber); none within 10%. */
 export const edgeOf = (off: number | null) => (off == null || Math.abs(off) <= OFF_POINTS ? null : off < 0 ? 'under' : 'over')
 
-/** A saved explanation, as the page reads it. */
+/** A saved explanation, as the page reads it. `by`: who wrote it, their Person id (the row's created_by, #1498). */
 export interface DayExplanation { id: string; updatedAt: string; subcategory: string | null; day: number; direction: Direction; causes: string[]; tags: string[]; note: string; by: string }
-export interface DayExplanationRow { row_id: string; updated_at: string; subcategory_name: string | null; explained_date: string; direction: Direction; causes: string; tags: string | null; note: string | null; explained_by: string }
-export const DAY_EXPLANATION_FIELDS = ['subcategory_name', 'explained_date', 'direction', 'causes', 'tags', 'note', 'explained_by']
+export interface DayExplanationRow { row_id: string; updated_at: string; subcategory_name: string | null; explained_date: string; direction: Direction; causes: string; tags: string | null; note: string | null; created_by: string }
+export const DAY_EXPLANATION_FIELDS = ['subcategory_name', 'explained_date', 'direction', 'causes', 'tags', 'note', 'created_by']
 export const explanationOf = (r: DayExplanationRow): DayExplanation => ({ id: r.row_id, updatedAt: r.updated_at, subcategory: r.subcategory_name || null,
-  day: Number(r.explained_date.slice(8, 10)), direction: r.direction, causes: linesOf(r.causes), tags: linesOf(r.tags), note: r.note ?? '', by: r.explained_by })
+  day: Number(r.explained_date.slice(8, 10)), direction: r.direction, causes: linesOf(r.causes), tags: linesOf(r.tags), note: r.note ?? '', by: r.created_by })
 /** The newest explanation of a day, for the section (subcategory null) or one subcategory. */
 export const explanationFor = (all: DayExplanation[], day: number, subcategory: string | null) =>
   all.filter(e => e.day === day && e.subcategory === subcategory).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]

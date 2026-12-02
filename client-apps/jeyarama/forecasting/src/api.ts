@@ -1,5 +1,12 @@
+import type { RowPersonLabel } from '@featherbase/shop-floor'
 import { version } from '../package.json'
 import { NO_PLACES } from './scoped'
+
+/** A person named on a row, as POST /api/row_people answers (#1496): name, label, whether the viewer may open them,
+ *  and the tester when a tester acting as them put them there. Drawn with RowPersonLabel. */
+export type RowPerson = Parameters<typeof RowPersonLabel>[0]['person']
+/** POST /api/row_people's answer: row id → person column → who. */
+export type RowPeople = Record<string, Record<string, RowPerson>>
 
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) { super(message) }
@@ -39,15 +46,26 @@ export async function listAll<T>(table: string, fields: string[]): Promise<T[]> 
   return rows
 }
 
+/** Who is named on rows of a Table (#1498): for each row, each of `columns` (created_by, or a Link to Person) as the
+ *  platform labels them, with the Act as mark. One call per Table per page load; the platform answers 500 rows at a
+ *  time, so a longer list goes in parts. Rows or columns the viewer may not read are left out. */
+export async function rowPeople(table: string, rows: string[], columns: string[]): Promise<RowPeople> {
+  const out: RowPeople = {}
+  for (let i = 0; i < rows.length; i += 500) Object.assign(out, await request<RowPeople>('/api/row_people', 'POST', { table, rows: rows.slice(i, i + 500), columns }))
+  return out
+}
+
 export const saveRow = (table: string, row: Record<string, unknown>) => request<Record<string, unknown>>('/api/save_row', 'POST', { table, row })
 
 type Filter = [string, string, unknown]
-/** The rows of a Table that match the filters, page by page (the Team Leader screen reads one section, never a whole Run). */
-export async function listWhere<T>(table: string, fields: string[], filters: Filter[], orderBy = 'row_id asc'): Promise<T[]> {
+/** The rows of a Table that match the filters, page by page (the Team Leader screen reads one section, never a whole Run).
+ *  Retired rows are left out unless `withRetired`. */
+export async function listWhere<T>(table: string, fields: string[], filters: Filter[], orderBy = 'row_id asc', { withRetired = false } = {}): Promise<T[]> {
   const rows: T[] = []
   for (;;) {
     const page = await request<{ data: T[] }>(`/api/table/${encodeURIComponent(table)}?${new URLSearchParams({
-      fields: JSON.stringify(['row_id', 'updated_at', ...fields]), filters: JSON.stringify(filters), limit_page_length: '500', limit_start: String(rows.length), order_by: orderBy })}`)
+      fields: JSON.stringify(['row_id', 'updated_at', ...fields]), filters: JSON.stringify(filters), limit_page_length: '500', limit_start: String(rows.length), order_by: orderBy,
+      ...(withRetired ? { with_retired: 'true' } : {}) })}`)
     rows.push(...page.data)
     if (page.data.length < 500) return rows
   }

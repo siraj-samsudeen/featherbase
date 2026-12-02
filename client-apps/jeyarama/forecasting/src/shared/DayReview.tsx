@@ -9,6 +9,7 @@ import { Button, ChipButton, ChoiceChip, RecordLink, Segmented, Select, StatusPi
 import { causeOf, causesFor, directionOf, tagOf, TAG_JOIN, type Direction } from '../causes'
 import { count, inr } from './model'
 import { OFF_POINTS, dayIsOff, daysOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type SubDays } from './days'
+import { Writes } from './LookOnly'
 
 export interface DayMonth { name: string; days: number; year: number; index: number }
 /** A level above the subcategories on a store's or a region's page: the store, or the section (its floor beneath). */
@@ -89,8 +90,8 @@ export function ExplainForm({ title, direction, initial, onSave, onCancel }: {
 
 /** An explanation cell: its tags and Edit, Explain when the day wants a reason, or a dash. */
 function ExplainCell({ e, wants, onEdit }: { e?: DayExplanation; wants: boolean; onEdit: () => void }) {
-  if (e) return <><Tags e={e} /> <button type="button" className="fr-link" onClick={ev => { ev.stopPropagation(); onEdit() }}>Edit</button></>
-  if (wants) return <ChipButton className="fr-day-explain" onClick={ev => { ev.stopPropagation(); onEdit() }}>Explain</ChipButton>
+  if (e) return <><Tags e={e} /> <Writes><button type="button" className="fr-link" onClick={ev => { ev.stopPropagation(); onEdit() }}>Edit</button></Writes></>
+  if (wants) return <Writes><ChipButton className="fr-day-explain" onClick={ev => { ev.stopPropagation(); onEdit() }}>Explain</ChipButton></Writes>
   return <span className="fr-dim">—</span>
 }
 
@@ -165,8 +166,8 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
   const editor = (at: DayAt, d: number, off: number, title: string, cols: number) => {
     if (editing !== key(at, d)) return null
     const was = explained(d, at), direction = was?.direction ?? directionOf(off)
-    return <tr className="fr-day-editor"><td colSpan={cols}><ExplainForm title={title} direction={direction} initial={was?.direction === direction ? was : undefined}
-      onSave={save(at, d, direction)} onCancel={() => setEditing(null)} /></td></tr>
+    return <tr className="fr-day-editor"><td colSpan={cols}><Writes><ExplainForm title={title} direction={direction} initial={was?.direction === direction ? was : undefined}
+      onSave={save(at, d, direction)} onCancel={() => setEditing(null)} /></Writes></td></tr>
   }
   /** The explanation cell where the page stands: the day's explanation, Explain, or above that how many there are. */
   const why = (at: DayAt, d: number, wants: boolean) => {

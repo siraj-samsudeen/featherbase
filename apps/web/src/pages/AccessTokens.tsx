@@ -302,7 +302,7 @@ function OwnAccessTokens() {
         </span>
       ),
     },
-    { key: 'tokens', header: 'Active tokens', align: 'end', cell: (a) => a.token_count },
+    { key: 'tokens', header: 'Active tokens', kind: 'count', cell: (a) => a.token_count },
     {
       key: 'status',
       header: 'Status',

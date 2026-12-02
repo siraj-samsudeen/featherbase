@@ -1986,6 +1986,142 @@
       "fromVersion": "0.17.0",
       "toVersion": "0.17.1",
       "operations": []
+    },
+    {
+      "id": "approved_price_bands",
+      "fromVersion": "0.17.1",
+      "toVersion": "0.18.0",
+      "operations": []
+    },
+    {
+      "id": "people_by_person",
+      "fromVersion": "0.18.0",
+      "toVersion": "0.19.0",
+      "operations": [
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_change",
+          "position": 21,
+          "destructive": true,
+          "column": {
+            "column_name": "proposed_by",
+            "label": "Proposed By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_change",
+          "position": 22,
+          "destructive": true,
+          "column": {
+            "column_name": "decided_by",
+            "label": "Decided By",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_change",
+          "position": 22,
+          "column": {
+            "column_name": "decided_by",
+            "label": "Decided By",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who decided it (approved, sent back or replaced it), filled by the server from who is signed in."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_line_review",
+          "position": 7,
+          "destructive": true,
+          "column": {
+            "column_name": "reviewer",
+            "label": "Reviewer",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 10,
+          "destructive": true,
+          "column": {
+            "column_name": "asked_by",
+            "label": "Asked By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 17,
+          "destructive": true,
+          "column": {
+            "column_name": "asked_of",
+            "label": "Asked Of",
+            "column_type": "Data",
+            "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "position": 17,
+          "column": {
+            "column_name": "asked_of",
+            "label": "Asked Of",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.forecast_question",
+          "position": 11,
+          "destructive": true,
+          "column": {
+            "column_name": "answered_by",
+            "label": "Answered By",
+            "column_type": "Data"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.forecast_question",
+          "position": 11,
+          "column": {
+            "column_name": "answered_by",
+            "label": "Answered By",
+            "column_type": "Reference",
+            "reference_table": "Person",
+            "description": "Who answered it, filled by the server from who is signed in."
+          }
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.day_explanation",
+          "position": 11,
+          "destructive": true,
+          "column": {
+            "column_name": "explained_by",
+            "label": "Explained By",
+            "column_type": "Data",
+            "reqd": true,
+            "in_list_view": true,
+            "description": "Who explained it."
+          }
+        }
+      ]
     }
   ],
   "tables": [
@@ -2084,14 +2220,6 @@
           "label": "What Happened",
           "column_type": "Long Text",
           "description": "What happened, and whether it carries into the coming days."
-        },
-        {
-          "column_name": "explained_by",
-          "label": "Explained By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true,
-          "description": "Who explained it."
         },
         {
           "column_name": "explained_by_role",
@@ -2300,13 +2428,6 @@
           "in_list_view": true
         },
         {
-          "column_name": "proposed_by",
-          "label": "Proposed By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
           "column_name": "proposed_by_role",
           "label": "Proposed As",
           "column_type": "Data"
@@ -2314,7 +2435,9 @@
         {
           "column_name": "decided_by",
           "label": "Decided By",
-          "column_type": "Data"
+          "column_type": "Reference",
+          "reference_table": "Person",
+          "description": "Who decided it (approved, sent back or replaced it), filled by the server from who is signed in."
         },
         {
           "column_name": "decided_at",
@@ -2375,13 +2498,6 @@
         {
           "column_name": "subcategory_name",
           "label": "Subcategory",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
-          "column_name": "reviewer",
-          "label": "Reviewer",
           "column_type": "Data",
           "reqd": true,
           "in_list_view": true
@@ -2494,13 +2610,6 @@
           "in_list_view": true
         },
         {
-          "column_name": "asked_by",
-          "label": "Asked By",
-          "column_type": "Data",
-          "reqd": true,
-          "in_list_view": true
-        },
-        {
           "column_name": "question_status",
           "label": "Status",
           "column_type": "Choice",
@@ -2511,7 +2620,9 @@
         {
           "column_name": "answered_by",
           "label": "Answered By",
-          "column_type": "Data"
+          "column_type": "Reference",
+          "reference_table": "Person",
+          "description": "Who answered it, filled by the server from who is signed in."
         },
         {
           "column_name": "answered_by_role",
@@ -2544,7 +2655,8 @@
         {
           "column_name": "asked_of",
           "label": "Asked Of",
-          "column_type": "Data",
+          "column_type": "Reference",
+          "reference_table": "Person",
           "description": "Who the question is put to: the person who made the change. They answer it in a Comment."
         }
       ],
@@ -4054,7 +4166,7 @@
     {
       "name": "item_stock",
       "source": "warehouse",
-      "query": "select store_code, store_short_code, subcategory_code, price_band, item_code, item_name, stock_qty, warehouse_stock_qty, days_since_stock_movement, is_dead_stock, sales_qty_7d, sales_qty_14d, sales_qty_28d, sales_value_before_tax_28d, selling_price_90d_incl_tax, other_stores_selling, other_stores_sales_qty_14d, stock_as_of, sales_as_of_date from marts_forecasting.main.fb_item_health",
+      "query": "select store_code, store_short_code, subcategory_code, price_band, price_band_order, item_code, item_name, stock_qty, warehouse_stock_qty, days_since_stock_movement, is_dead_stock, sales_qty_7d, sales_qty_14d, sales_qty_28d, sales_qty_90d, sales_value_before_tax_28d, selling_price_90d_incl_tax, other_stores_selling, other_stores_sales_qty_14d, stock_as_of, sales_as_of_date from marts_forecasting.main.fb_item_health",
       "columns": [
         {
           "name": "store_code",
@@ -4071,6 +4183,10 @@
         {
           "name": "price_band",
           "type": "text"
+        },
+        {
+          "name": "price_band_order",
+          "type": "integer"
         },
         {
           "name": "item_code",
@@ -4106,6 +4222,10 @@
         },
         {
           "name": "sales_qty_28d",
+          "type": "number"
+        },
+        {
+          "name": "sales_qty_90d",
           "type": "number"
         },
         {
@@ -4293,7 +4413,6 @@
         "store_code",
         "subcategory_name",
         "subcategory_code",
-        "proposed_by",
         "change_status"
       ],
       "filters": {
@@ -4308,7 +4427,6 @@
         "store_code",
         "subcategory_name",
         "subcategory_code",
-        "reviewer",
         "forecast_month"
       ],
       "filters": {
@@ -4322,8 +4440,7 @@
         "run_id",
         "store_code",
         "subcategory_name",
-        "subcategory_code",
-        "asked_by"
+        "subcategory_code"
       ],
       "filters": {
         "store": "store_code",

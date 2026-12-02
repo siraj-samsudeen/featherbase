@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ACTING_WORD, actingTitle } from 'shared'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { api, getSessionUser } from '../lib/api'
@@ -16,6 +17,8 @@ interface FeedItem {
   who_name: string
   /** Their main role, absent when they hold none. */
   who_role?: string
+  /** #1496: a change a tester made while acting as them: the tester, by name. */
+  acting?: { tester_name: string }
   /** Lists only: was a filter actually applied? */
   filtered?: boolean
   kind: string
@@ -135,6 +138,11 @@ export function ActivityFeed() {
                 <span className="max-w-[45%] shrink-0 truncate font-medium" data-testid="feed-who">
                   {scope === 'team' ? item.who_name : 'You'}
                 </span>
+                {scope === 'team' && item.acting && (
+                  <span className="shrink-0 text-ink-muted" data-testid="acting-by" title={actingTitle(item.acting.tester_name, item.who_name)}>
+                    · by {item.acting.tester_name} {ACTING_WORD}
+                  </span>
+                )}
                 {scope === 'team' && item.who_role && (
                   <span className="hidden shrink-0 text-xs text-ink-subtle sm:inline" data-testid="feed-role">
                     {item.who_role}

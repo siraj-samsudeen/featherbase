@@ -3,12 +3,13 @@
 // explanation — and, for the one who decides (the Store Manager), Approve · Edit the number · Send back, with Undo.
 // Anyone else sees it waiting. The row pills say where each subcategory's change stands.
 import { useState, type ReactNode } from 'react'
-import { Button, Chip, Notice, RecordLink, StatusPill, inputClasses } from '@featherbase/shop-floor'
+import { Button, Notice, RecordLink, RowPersonLabel, StatusPill, inputClasses } from '@featherbase/shop-floor'
 import { count, day, inr, pc, type Line } from './model'
-import { REASONS, changeWords, type ProposalActions, type ProposalItem } from './review'
+import { changeWords, type ProposalActions, type ProposalItem } from './review'
+import { useReasons } from './reasons'
+import { ReasonChips } from './records'
 import { LINE_TABLE } from './ReviewTree'
 
-const reasonLabel = (c: string) => REASONS.find(r => r.code === c)?.label ?? c
 const signed = (a: number, b: number) => <span className={a >= b ? 'text-positive' : 'text-negative'}>{pc(a, b)}</span>
 
 /** One proposal. `actions` null: the viewer only sees it (it waits for the Store Manager at `store`). `may`: which
@@ -24,12 +25,15 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, 
 }) {
   const [ui, setUi] = useState<null | 'edit' | 'back'>(null)
   const [edit, setEdit] = useState(''), [back, setBack] = useState('')
+  const reasons = useReasons()
   const l = line, unit = l.fq ? l.fc / l.fq : 0
   const stop = (f: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); f() }
+  // who sent it: the platform's label on a real Run (#1498), the made-up chain's name otherwise
+  const sender = p.byPerson ? <RowPersonLabel person={p.byPerson} /> : p.by
   let act: ReactNode
   if (p.state === 'approved') act = <Notice tone="positive">{actions ? 'You approved' : 'Approved'} {inr(p.final)}{p.final !== p.proposed ? ` (in place of ${inr(p.proposed)})` : ''}.{' '}
     {actions && <button type="button" className="fr-link" onClick={stop(() => actions.undo(p))}>Undo</button>}</Notice>
-  else if (p.state === 'sent_back') act = <Notice>Sent back to {p.by}: “{p.backReason}”{' '}{actions && <button type="button" className="fr-link" onClick={stop(() => actions.undo(p))}>Undo</button>}</Notice>
+  else if (p.state === 'sent_back') act = <Notice>Sent back to {sender}: “{p.backReason}”{' '}{actions && <button type="button" className="fr-link" onClick={stop(() => actions.undo(p))}>Undo</button>}</Notice>
   else if (!actions) act = <div className="fr-live">Waiting for the Store Manager at {l.store}.</div>
   else if (ui === 'edit') act = <div className="fr-numrow" onClick={e => e.stopPropagation()}>
     <input className={inputClasses()} type="number" step="0.01" aria-label="Your number in ₹ lakh" value={edit} onChange={e => setEdit(e.target.value)} /><span className="fr-dim">₹ lakh</span>
@@ -47,11 +51,11 @@ export function ProposalCard({ p, line, actions, hrefFor, title = true, onOpen, 
     <div className="fr-pcard" data-testid="proposal-card" data-state={p.state}>
       {title && <div className="fr-ptitle"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={onOpen ? () => onOpen() : undefined} />
         <span className="fr-dim">{l.storeName} · {p.section}</span></div>}
-      <div className="fr-pwho"><span className="fr-avatar">{p.by.slice(0, 1)}</span><span><b>{p.by}</b> · {p.role} · {p.section} · {day(p.sentOn)}</span></div>
+      <div className="fr-pwho"><span className="fr-avatar">{p.by.slice(0, 1)}</span><span><b>{sender}</b> · {p.role} · {p.section} · {day(p.sentOn)}</span></div>
       <div className="fr-pnums"><span className="fr-dim">Feather Forecast</span> <b>{inr(p.forecast)}</b> <span className="fr-dim">→ proposes</span> <b>{inr(p.proposed)}</b> {signed(p.proposed, p.forecast)}
         {p.change.scope === 'day' || p.change.method === 'percent' ? <span className="fr-dim"> · {changeWords(p.change, inr, day)}</span> : null}</div>
       <div className="fr-live">{unit ? `= ${count(p.proposed / unit)} pcs at ASP ₹${count(unit)} · ` : ''}{pc(p.proposed, l.r31)} on last month · {pc(p.proposed, l.ly)} on last year · {pc(p.proposed, l.aop)} on AOP ({inr(l.aop)})</div>
-      <div className="fr-pwhy">{p.reasons.map(r => <Chip key={r} hue="grey" compact>{reasonLabel(r)}</Chip>)}<span>“{p.note}”</span></div>
+      <div className="fr-pwhy"><ReasonChips codes={p.reasons} reasons={reasons} /><span>“{p.note}”</span></div>
       {act}
     </div>
   )

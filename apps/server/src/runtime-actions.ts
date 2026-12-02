@@ -9,6 +9,7 @@ import { withStablePermissionReads } from './permission-reads'
 import { appOperation, assertAppAvailable, assertStillServing, servingIdentity } from './app-lifecycle'
 import { canonicalJson, recordAppAccessRefusal, withAppAuthorization, type DeclaredAppOperation } from './app-access'
 import { AppError } from './errors'
+import { noteTarget } from './request-context'
 import { PLATFORM_ROLES, assertSystemManager, getRoles, getRolesMany } from './permissions'
 import { getMeta } from './meta'
 import { tableRelation } from './table-engine'
@@ -380,6 +381,15 @@ const CLOSED_DOCUMENTS: RuntimeReadContext['documents'] = Object.freeze({ get: c
 const CLOSED_BASE_TABLES: RuntimeReadContext['baseTables'] = Object.freeze({ list: closedDocuments, available: closedDocuments, changedBy: closedDocuments })
 const CLOSED_PROPOSALS: RuntimeReadContext['changeProposals'] = Object.freeze({ list: closedDocuments, mayDecide: closedDocuments, mayDecideMany: closedDocuments, routeFor: closedDocuments, modeOf: closedDocuments })
 
+/** #1482: the Request Log names the row of the app's own Table that a read is about. */
+function recordNoter(app: string) {
+  return (table: unknown, row: unknown): void => {
+    if (typeof table !== 'string' || !table.startsWith(`${app}.`) || typeof row !== 'string' || !row)
+      throw new AppError('ValidationError', "noteRecord takes one of the app's own Tables and a row")
+    noteTarget(table, row)
+  }
+}
+
 interface Frozen { authorization: AppAuthorizationContext; payload: unknown; setup: ReadySetup; provenance?: DropProvenance; prepared?: unknown }
 
 // The app's installed version and the scope provider that answered, as they
@@ -401,7 +411,7 @@ async function runRead(app: string, name: string, user: string, handler: Runtime
     places: authorization.places, outbound: !inAppTransaction(), deferWrite, provenance })
   const json = await withSecretsKept(kept, async () => {
     try {
-      return canonicalJson(await handler(Object.freeze({ user, userName: await ownDisplayName(user), roles: await callerRoles(user), people: callerPeople(user, app, settings), payload, prepared, authorization, settings, secrets, reject, documents, baseTables, changeProposals, datasets, recordView })))
+      return canonicalJson(await handler(Object.freeze({ user, userName: await ownDisplayName(user), roles: await callerRoles(user), people: callerPeople(user, app, settings), payload, prepared, authorization, settings, secrets, reject, documents, baseTables, changeProposals, datasets, recordView, noteRecord: recordNoter(app) })))
     } finally { await close() }
   })
   assertNoSecret(kept, JSON.parse(json))

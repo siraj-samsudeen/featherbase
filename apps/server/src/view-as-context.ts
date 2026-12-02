@@ -27,6 +27,11 @@ export function runViewingAs<T>(as: ViewingAs, fn: () => Promise<T>): Promise<T>
   return viewing.run(as, fn)
 }
 
+/** #1498: run `fn` as the signed-in person themself, outside any View as or Act as: Act as Undo is the tester's own act, never recorded as one made while acting. */
+export function asOneself<T>(fn: () => Promise<T>): Promise<T> {
+  return viewing.exit(fn)
+}
+
 /** The View as the request runs under, or null for an ordinary request. */
 export function viewingAs(): ViewingAs | null {
   return viewing.getStore() ?? null

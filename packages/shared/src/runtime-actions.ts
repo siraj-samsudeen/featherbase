@@ -219,8 +219,12 @@ export interface RuntimeReadContext extends Omit<RuntimeActionContext, 'document
     live(name: string, filters?: DatasetFilters): Promise<DatasetAnswer>
   }
   /** #625 (E5): write one Access Log row for the viewing person. The platform
-   *  fills in who, the places, and what this read served for `dataset`. */
-  recordView(details?: { dataset?: string }): Promise<void>
+   *  fills in who, the places, and what this read served for `dataset`.
+   *  #1482: a view of no dataset may name the `record` it opened instead. */
+  recordView(details?: { dataset?: string } | { record: string }): Promise<void>
+  /** #1482: the row of one of the app's own Tables this read is about, for
+   *  the Request Log. The first one named is the read's. */
+  noteRecord(table: string, row: string): void
 }
 export type RuntimeReadHandler = ((context: RuntimeReadContext) => unknown | Promise<unknown>) & {
   /** #967: an outbound read's first step, run in its transaction, where documents can be read.

@@ -13,6 +13,7 @@ import { DuckDBInstance } from '@duckdb/node-api'
 import { sql } from 'server/src/db'
 import { invalidateSources } from 'server/src/sources/registry'
 import { test, expect, renderApp } from './pg-test'
+import { columnAlignments } from './table-alignment'
 
 type Admin = Parameters<typeof renderApp>[1]
 const T = 'Rpt Totals Sale'
@@ -73,6 +74,12 @@ test('the grand total covers every matching row, and the page says only the firs
   await openReport(admin)
   await waitFor(() => expect(screen.getByTestId('grand-sum-amount')).toHaveTextContent('1,203'))
   expect(screen.getByTestId('report-grand-total')).toHaveTextContent('Total (501)')
+  // #1501: every header lines up with its values, the total too: the name and region left, the amount right.
+  expect(columnAlignments(screen.getByTestId('report-table') as HTMLTableElement)).toEqual([
+    { header: 'left', cells: ['left'] },
+    { header: 'left', cells: ['left'] },
+    { header: 'right', cells: ['right'] },
+  ])
   expect(screen.getByTestId('report-shown-note')).toHaveTextContent(
     'Showing the first 500 of 501 rows. The counts, totals, chart and export cover all 501.',
   )

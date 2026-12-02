@@ -279,9 +279,33 @@ describe('the report reads on the platform', () => {
       await leader.post('/api/app_reads/dash/embed_session', { payload: { report: 'vendor_sales' } })
       await leader.post('/api/app_reads/dash/embed_session', { payload: { report: 'store_target' } })
       await headOffice.post('/api/app_reads/dash/embed_open', { payload: { report: 'open' } })
-      const opened = { ref_table: 'dash.embed_session', reference_name: null, method: null, scope: expect.stringContaining('Sarees') }
+      // #1482: each row names the report opened.
+      const opened = (report: string) => ({ ref_table: 'dash.embed_session', reference_name: report, method: null, scope: expect.stringContaining('Sarees') })
       expect([await views(leader), await views(headOffice)])
-        .toEqual([[opened, opened], [{ ref_table: 'dash.embed_open', reference_name: null, method: null, scope: null }]])
+        .toEqual([[opened('sales'), opened('vendor_sales')], [{ ref_table: 'dash.embed_open', reference_name: 'open', method: null, scope: null }]])
+    })
+
+    // #1482: the Request Log row of each Dive read names the report, opened or refused.
+    test('name the report in the Request Log row of each Dive read', async ({ admin, createUser }) => {
+      const { leader } = await setup(admin, createUser)
+      await opening(admin)
+      await leader.post('/api/app_reads/dash/embed_session', { payload: { report: 'sales', store: '9901' } })
+      await leader.post('/api/app_reads/dash/embed_session', { payload: { report: 'store_target' } })
+      const rows = await sql`select operation, ref_table, ref_row from request_log where person = ${leader.user} and kind = 'app_read' order by started_at, created_at`
+      expect(rows.map(r => ({ ...r }))).toEqual([
+        { operation: 'dash.embed_session', ref_table: 'dash.report', ref_row: 'sales' },
+        { operation: 'dash.embed_session', ref_table: 'dash.report', ref_row: 'store_target' },
+      ])
+    })
+
+    // #1483: the page's word that a Dive never said it was ready, as any Dash reader sends it.
+    test('record a Dive that timed out, and what its retry came to, naming the report', async ({ admin, createUser }) => {
+      const { leader } = await setup(admin, createUser)
+      for (const read of ['dive_timed_out', 'dive_retry_opened', 'dive_retry_failed'])
+        expect(await leader.post(`/api/app_reads/dash/${read}`, { payload: { report: 'sales', store: '9901' } })).toEqual({ result: { recorded: true } })
+      const rows = await sql`select operation, ref_table, ref_row, outcome from request_log where person = ${leader.user} and kind = 'app_read' order by started_at, created_at`
+      expect(rows.map(r => ({ ...r }))).toEqual(['dive_timed_out', 'dive_retry_opened', 'dive_retry_failed']
+        .map(read => ({ operation: `dash.${read}`, ref_table: 'dash.report', ref_row: 'sales', outcome: 'ok' })))
     })
 
     test('never calls MotherDuck for a refused report', async ({ admin, createUser }) => {

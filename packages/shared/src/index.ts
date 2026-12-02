@@ -62,7 +62,7 @@ export { WHY_DEFAULT_LABEL, WHY_LABEL, WHY_LIMITS, whyAnswerSchema, whyBoxSchema
 export { RECORD_FACTS_LIMITS, RECORD_FACT_TONES, actionDoneSchema, actionPreviewSchema, recordActionSchema, recordFactSchema, recordFactsSchema, recordGroupSchema, recordLineSchema, sentencePartSchema, type ActionDone, type ActionPreview, type ActionPreviewAnswer, type RecordAction, type RecordFact, type RecordFacts, type RecordFactsAnswer, type RecordGroup, type RecordLine } from './record-facts'
 export { WORKED_OUT_LIMITS, workedOutRowSchema, workedOutSchema, type WorkedOut, type WorkedOutAnswer, type WorkedOutRow } from './worked-out'
 export { ADDRESS_MAX, UNAVAILABLE_PATH, askedAddress, unavailableHref } from './unavailable-address'
-export { needsEmail, personMeta, personMetaShort, personMetaText, type PersonLabel, type PersonMetaPart } from './person-label'
+export { ACTING_WORD, PERSON_STAMPS, actingTitle, needsEmail, personMeta, personMetaShort, personMetaText, type NamedPerson, type PersonLabel, type PersonMetaPart, type RowPeople, type RowPerson } from './person-label'
 export {
   PAGE_ACTIONS, PAGE_EXAMPLE, PAGE_FILTER_OPERATORS, PAGE_FUNCTIONS, PAGE_NAME, PAGE_PARTS, PAGE_ROW_CAP, PAGE_ROW_COLUMNS, PAGE_SPEC_VERSION, PAGE_STATUSES,
   checkPage, pageCatalog, pageHref,

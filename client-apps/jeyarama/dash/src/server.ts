@@ -57,8 +57,10 @@ interface ReadContext {
   datasets?: {
     live(name: string, filters?: unknown): Promise<{ at: string; rows: unknown[] }>
   }
-  /** One Access Log row for this reader (`view_report`); with no dataset it names the read. */
-  recordView?(details?: { dataset?: string }): Promise<void>
+  /** One Access Log row for this reader (`view_report`); with no dataset it names the read, and the `record` opened. */
+  recordView?(details?: { dataset?: string } | { record: string }): Promise<void>
+  /** #1482: the row of a Dash Table this read is about, for the Request Log. */
+  noteRecord?(table: string, row: string): void
 }
 type ScopedContext = Required<ReadContext>
 
@@ -264,13 +266,40 @@ async function everySubcategoryCode(ctx: ScopedContext): Promise<string[] | unde
  * (the one asked for when it isn't theirs) and why. Nothing else, so never a secret.
  */
 function logRefusal(ctx: ScopedContext, report: string | null, reason: string) {
+  noteReport(ctx, report)
   console.warn(JSON.stringify({ event: 'dash_report_refused', person: ctx.user, report, reason }))
+}
+
+/** #1482: the Request Log row of this read names the report it is about. */
+function noteReport(ctx: ScopedContext, report: string | null) {
+  // A key as the page sends one; anything else a reader typed is not named.
+  if (report && REPORT_KEY.test(report)) ctx.noteRecord?.('dash.report', report)
 }
 
 /** The report key the read names, for the refusal log; null when it names none. */
 const namedReport = (ctx: ScopedContext) => {
   const named = (ctx.payload as { report?: unknown } | undefined)?.report
   return typeof named === 'string' && named ? named : null
+}
+
+/** A report key as the page sends it; anything else is logged as none. */
+const REPORT_KEY = /^[A-Za-z0-9_-]{1,140}$/
+
+/**
+ * #1483: one event of a Dive that never said it was ready, from the page: the first timeout (the
+ * page retries by itself), then the retry opening or timing out too. Logged with the report and
+ * the attempt, and the read's Request Log row names the report.
+ */
+function diveEvent(ctx: ScopedContext, what: 'timed_out' | 'opened_on_retry' | 'failed_twice') {
+  const named = namedReport(ctx)
+  const report = named && REPORT_KEY.test(named) ? named : null
+  noteReport(ctx, report)
+  if (what !== 'opened_on_retry') {
+    const retry = what === 'failed_twice'
+    console.warn(JSON.stringify({ event: 'dash_dive_timed_out', person: ctx.user, report, attempt: retry ? 2 : 1, auto_retry: retry }))
+  }
+  if (what !== 'timed_out') console.info(JSON.stringify({ event: 'dash_dive_retry_outcome', person: ctx.user, report, outcome: what }))
+  return { recorded: true }
 }
 
 /** #1391: how much of MotherDuck's answer to a refused session the log keeps. */
@@ -289,6 +318,7 @@ const TOO_LARGE = 413
 
 async function openDive(ctx: ScopedContext, report: ReportRecord | null, everyCode?: readonly string[]) {
   if (!report) { logRefusal(ctx, namedReport(ctx), 'no_access'); return { refused: 'no_access' } }
+  noteReport(ctx, report.report_key)
   const { embed_service_account: account } = ctx.settings
   // #1139: its own token. The warehouse token (MOTHERDUCK_TOKEN) is a read-only account's, which
   // can't create embed sessions; the platform hands this one only to the two reads opening a Dive.
@@ -331,10 +361,10 @@ async function openDive(ctx: ScopedContext, report: ReportRecord | null, everyCo
   if (session !== undefined) {
     // `ready_signal`: the Dive posts { type: 'dash:dive-ready' } once it has drawn, and the
     // page waits for it rather than trusting the frame's load event.
-    console.info(JSON.stringify({ event: 'dash_embed_session_opened', person: ctx.user, bytes }))
+    console.info(JSON.stringify({ event: 'dash_embed_session_opened', person: ctx.user, report: report.report_key, bytes }))
     // #1366: every report's open is one Access Log row, for any report, once its Dive's session is
     // minted. Outside the call's try: an Access Log that can't record fails the open as itself.
-    await ctx.recordView()
+    await ctx.recordView({ record: report.report_key })
     return { frame: `${EMBED_ORIGIN}/sandbox/#session=${encodeURIComponent(session)}`,
       ...(report.ready_signal ? { ready_signal: true } : {}) }
   }
@@ -409,6 +439,14 @@ export const reads = {
   me({ user }: ReadContext) {
     return { user }
   },
+
+  /**
+   * #1483: the page's word that a report's Dive never said it was ready. The first time it
+   * retries by itself; these record each timeout and what the retry came to, for counting.
+   */
+  dive_timed_out: (context: ReadContext) => diveEvent(context as ScopedContext, 'timed_out'),
+  dive_retry_opened: (context: ReadContext) => diveEvent(context as ScopedContext, 'opened_on_retry'),
+  dive_retry_failed: (context: ReadContext) => diveEvent(context as ScopedContext, 'failed_twice'),
 
   /**
    * The app's gate. #1172 (owner, 10-Nov-2026, "Open for any Dash role"), refining #1046: Dash opens

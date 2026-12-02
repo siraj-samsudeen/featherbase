@@ -3,7 +3,7 @@
 // subcategory is in from the live org chart (the org_chart read), and the person's own answers and questions; writes
 // forecast_change, forecast_line_review and forecast_question through the server, which checks every row
 // (server.ts). The answer to a question is the newest Comment on it.
-import { getRow, listCopy, listReview, listWhere, readOp, saveRow } from '../api'
+import { getRow, listCopy, listReview, listWhere, readOp, rowPeople, saveRow } from '../api'
 import { day, linesFrom, monthOfRun, type LineMonthRow, type OtherModelRow, type PlanRow, type RunRow, type SalesRow, type Line } from '../shared/model'
 import { ITEM_HEALTH_FIELDS, needsAttention, type Finding, type ItemHealthRow } from '../shared/findings'
 import { ITEM_FIELDS, MIX_FIELDS, STOCK_FIELDS, daysLeft, stockAsOf, type BandMixRow, type StockBandRow, type TopItemRow } from '../shared/bands'
@@ -39,14 +39,27 @@ export async function officialRuns(): Promise<(RunRow & { model?: string })[]> {
   return real.length ? real : runs
 }
 
-/** One store's org chart today, from the server (the client never reads the org Tables); asked once per store. */
+/** Stores' org charts today, from the server (the client never reads the org Tables); asked once per store and codes. */
 const orgs = new Map<string, Promise<OrgChart>>()
-/** `codes`: the subcategory codes the store's forecast lines carry (#1465), so each gets its heads, placed or not. */
-export function orgOf(store: string, codes: string[] = []): Promise<OrgChart> {
-  const key = codes.length ? `${store}|${[...codes].sort().join(',')}` : store
-  if (!orgs.has(key)) orgs.set(key, readOp<OrgChart>('org_chart', codes.length ? { store, codes } : { store }).catch(error => { orgs.delete(key); throw error }))
-  return orgs.get(key)!
+/** The most stores one org_chart read takes (server.ts refuses more). */
+const ORG_CHART_STORES = 500
+const orgKey = (store: string, codes: string[]) => (codes.length ? `${store}|${[...codes].sort().join(',')}` : store)
+/** Several stores' charts, in the order asked, those not asked before in one org_chart read (TASK-00017). `codes`: the
+ *  subcategory codes each store's forecast lines carry (#1465), so each gets its heads, placed or not. */
+export function orgsFor(asks: { store: string; codes?: string[] }[]): Promise<OrgChart>[] {
+  const fresh = new Map<string, { store: string; codes: string[] }>()
+  for (const { store, codes = [] } of asks) if (!orgs.has(orgKey(store, codes))) fresh.set(orgKey(store, codes), { store, codes })
+  // the read takes at most ORG_CHART_STORES stores, so a longer list goes in steps of that many (1,200 = 500 + 500 + 200)
+  const pending = [...fresh]
+  for (let i = 0; i < pending.length; i += ORG_CHART_STORES) {
+    const step = pending.slice(i, i + ORG_CHART_STORES)
+    const read = readOp<Record<string, OrgChart>>('org_chart', { stores: step.map(([, { store, codes }]) => (codes.length ? { store, codes } : { store })) })
+    for (const [key, { store }] of step) orgs.set(key, read.then(charts => charts[store]).catch(error => { orgs.delete(key); throw error }))
+  }
+  return asks.map(({ store, codes = [] }) => orgs.get(orgKey(store, codes))!)
 }
+/** One store's org chart today. */
+export const orgOf = (store: string, codes: string[] = []): Promise<OrgChart> => orgsFor([{ store, codes }])[0]
 /** A subcategory's section today, by its code: the Section's row id, or null when the org chart places it nowhere. */
 const sectionOf = (org: OrgChart, code: string | null) => (code ? org.subcategories[code]?.section ?? null : null)
 
@@ -143,7 +156,10 @@ export async function loadSection(viewer: Viewer, month?: string | null): Promis
   const lines = linesFrom({ lines: mine, sales, plans, others, bands: { mix, stock, items } }, storeCode)
   const person = speaker(viewer.name, at?.teamLeaders)
   const header: Header = { store, section, person, role: viewer.role, cutOff: day(run.origin_date), month: monthOfRun(run.horizon_from), stockAsOf: stockAsOf(stock) }
-  return { run, storeCode, header, lines, org, state: await loadState(run, storeCode, person, lines) }
+  // the answers shown are the section's Team Leader's, found by their Person (#1498: rows are theirs by created_by,
+  // never by name); a page whose viewer answers here loads their own instead (SectionPage)
+  const speaks = at ? at.teamLeaderPersons[at.teamLeaders.indexOf(person)] ?? null : null
+  return { run, storeCode, header, lines, org, state: speaks ? await loadState(run, storeCode, speaks, lines) : { answers: {}, questions: [] } }
 }
 
 /** Needs Your Attention for a section: every item's health here and at the region's other stores (each store's own
@@ -165,15 +181,16 @@ export async function loadFindings(section: Section): Promise<{ findings: Findin
 /** The newest of some dates, YYYY-MM-DD. */
 const newest = (dates: (string | null)[]) => dates.reduce<string | null>((a, d) => (d && (!a || d.slice(0, 10) > a) ? d.slice(0, 10) : a), null)
 
-/** The person's answers and questions on this Run at this store. An answer given on an earlier official Run of the
- *  same month is carried while Feather Forecast moved 10% or less, else asked for again (carry.ts). */
+/** The person's answers and questions on this Run at this store (`person`: their Person id; theirs are the rows they
+ *  created, #1498). An answer given on an earlier official Run of the same month is carried while Feather Forecast
+ *  moved 10% or less, else asked for again (carry.ts). */
 export async function loadState(run: RunRow, storeCode: string, person: string, lines: Line[]): Promise<ReviewState> {
   const runId = run.run_id, month = run.horizon_from.slice(0, 10)
   const at = [['run_id', '=', runId], ['store_code', '=', storeCode]] as [string, string, unknown][]
   const [stored, asked] = await Promise.all([
     listReview<ReviewRow>('forecasting.forecast_line_review', ['run_id', 'subcategory_name', 'answer', 'forecast_change', 'forecast_month', 'engine_value_before_tax'],
-      [['store_code', '=', storeCode], ['reviewer', '=', person], ['forecast_month', '=', month]]),
-    listReview<QuestionRow>('forecasting.forecast_question', ['subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at', 'about'], [...at, ['asked_by', '=', person]], 'created_at asc')
+      [['store_code', '=', storeCode], ['created_by', '=', person], ['forecast_month', '=', month]]),
+    listReview<QuestionRow>('forecasting.forecast_question', ['subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at', 'about'], [...at, ['created_by', '=', person]], 'created_at asc')
       // a question about a change is put to its maker and shows on the Changes page (#1467), not on the line
       .then(qs => qs.filter(q => q.about !== 'change')),
   ])
@@ -187,6 +204,8 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
     [['ref_table', '=', 'forecasting.forecast_question'], ['ref_name', 'in', asked.map(q => q.row_id)]], 'created_at asc')
     // a viewer who may not read Comments sees their questions unanswered rather than no page (the grant is a follow-up)
     .catch(() => [] as CommentRow[]) : []
+  // who answered each question, as the platform names them (#1498)
+  const answerers = asked.length ? await rowPeople('forecasting.forecast_question', asked.map(q => q.row_id), ['answered_by']).catch(() => ({} as Awaited<ReturnType<typeof rowPeople>>)) : {}
   const answers: Record<string, Answer> = {}
   for (const r of reviews) {
     const c = changes.find(x => x.row_id === r.forecast_change)
@@ -196,7 +215,7 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
   const questions: Question[] = asked.map(q => {
     const last = comments.filter(c => c.ref_name === q.row_id).at(-1)
     return { id: q.row_id, line: q.subcategory_name, text: q.question_text, askedAt: q.created_at,
-      answer: last ? { text: plain(last.content), by: `${q.answered_by_role || 'Forecast Creator'} · Head Office` } : null,
+      answer: last ? { text: plain(last.content), by: `${q.answered_by_role || 'Forecast Creator'} · Head Office`, ...(answerers[q.row_id]?.answered_by ? { byPerson: answerers[q.row_id].answered_by } : {}) } : null,
       seen: Boolean(last && q.answer_seen_at && Date.parse(q.answer_seen_at) >= Date.parse(last.created_at)) }
   })
   return { answers, questions, moved }
@@ -204,12 +223,13 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
 /** A Comment's words without its markup. */
 const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? html
 
-/** What the screen asks for, saved as the signed-in person (the server checks they are `person`). */
+/** What the screen asks for, saved as the signed-in person (`person`, their Person id: their own answer on a line is
+ *  the one they created). The server stamps who did it (#1498), so no write names anyone. */
 export function liveActions(section: Section, person: string, reload: () => void): ReviewActions {
   // the line's key; the server takes the rest of it (division, subdivision) from the line itself
   const lineKey = (l: Line) => ({ run_id: section.run.run_id, store_code: section.storeCode, category_name: l.category, subcategory_name: l.name })
   const review = async (l: Line) => (await listReview<ReviewRow & { updated_at: string }>('forecasting.forecast_line_review', ['subcategory_name', 'answer', 'forecast_change'],
-    [['run_id', '=', section.run.run_id], ['store_code', '=', section.storeCode], ['subcategory_name', '=', l.name], ['reviewer', '=', person]]))[0]
+    [['run_id', '=', section.run.run_id], ['store_code', '=', section.storeCode], ['subcategory_name', '=', l.name], ['created_by', '=', person]]))[0]
   /** A sent change this person made on the line goes when a new answer replaces it. */
   const retire = async (old: (ReviewRow & { updated_at: string }) | undefined, to: 'replaced' | 'withdrawn') => {
     if (!old?.forecast_change) return
@@ -221,7 +241,7 @@ export function liveActions(section: Section, person: string, reload: () => void
   const answer = async (l: Line, status: Answer['status'], change: string | null) => {
     const old = await review(l)
     await saveRow('forecasting.forecast_line_review', { ...(old ? { row_id: old.row_id, updated_at: old.updated_at } : {}), ...lineKey(l),
-      reviewer: person, answer: status, forecast_change: change })
+      answer: status, forecast_change: change })
     return old
   }
   return {
@@ -233,14 +253,14 @@ export function liveActions(section: Section, person: string, reload: () => void
     async propose(l, p: Proposal) {
       const old = await review(l)
       const saved = await saveRow('forecasting.forecast_change', { ...lineKey(l), change_scope: 'month', change_method: 'set_value', set_value_before_tax: p.value,
-        explanation: p.note, reasons: p.reasons.map(reason_code => ({ reason_code })), proposed_by: person, change_status: 'sent', replaces_change: old?.forecast_change ?? null })
+        explanation: p.note, reasons: p.reasons.map(reason_code => ({ reason_code })), change_status: 'sent', replaces_change: old?.forecast_change ?? null })
       const id = String((saved as { row_id?: string; data?: { row_id: string } }).row_id ?? (saved as { data?: { row_id: string } }).data?.row_id)
       await answer(l, 'change_proposed', id)
       await retire(old, 'replaced')
       reload()
     },
     async ask(l, text) {
-      await saveRow('forecasting.forecast_question', { ...lineKey(l), question_text: text, asked_by: person, question_status: 'open', about: 'line' })
+      await saveRow('forecasting.forecast_question', { ...lineKey(l), question_text: text, question_status: 'open', about: 'line' })
       reload()
     },
     async seen(name) {
