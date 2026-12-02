@@ -5,7 +5,7 @@
 .cg-table { width: 100%; }
 .cg-table > * > tr > td, .cg-table > * > tr > th { vertical-align: top; white-space: normal; }
 .cg-table > tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
-.cg-table > * > tr > .cg-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cg-table > * > tr > .cg-num { white-space: nowrap; }
 .cg-table > tbody > tr > .cg-why { min-width: 120px; }
 .cg-table > tbody > tr > td:first-child { min-width: 120px; }
 .cg-table > * > tr > td, .cg-table > * > tr > th { padding-left: 10px; padding-right: 10px; }
