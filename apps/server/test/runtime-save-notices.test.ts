@@ -128,11 +128,11 @@ describe('an after-save hook notifies people', () => {
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
-  test('the hook lists the app\'s own rows, a Table with a sub-table included, as the person saving', async ({ admin }) => {
+  test('the hook sees the row\'s sub-table rows, and lists the app\'s own rows, a Table with a sub-table included', async ({ admin }) => {
     const told = await makePerson({ full_name: 'Tara Head' })
     const directory = await appWith(`
       const rows = await ctx.documents.list('other.task', { fields: ['row_id', 'quantity'], filters: [['quantity', '=', ctx.row.quantity]] })
-      await ctx.people.notify(${JSON.stringify(told)}, { subject: rows.length + ' tasks of ' + ctx.row.quantity, body: '' }, { key: 'q' + ctx.row.quantity })
+      await ctx.people.notify(${JSON.stringify(told)}, { subject: rows.length + ' tasks of ' + ctx.row.quantity + ', noted ' + ctx.row.notes.map(n => n.note).join(), body: '' }, { key: 'q' + ctx.row.quantity })
     `)
     try {
       const manifest = JSON.parse(await readFile(resolve(directory, 'featherbase.json'), 'utf8'))
@@ -142,7 +142,7 @@ describe('an after-save hook notifies people', () => {
       expect(await discoverPackages([directory])).toEqual([])
       await admin.post('/api/install_app', { name: 'other' })
       for (const row_id of ['a', 'b']) await admin.post('/api/save_row', { table: 'other.task', row: { row_id, quantity: 7, notes: [{ note: 'hi' }] } })
-      expect((await notices()).map(n => n.subject)).toEqual(['2 tasks of 7'])
+      expect((await notices()).map(n => n.subject)).toEqual(['2 tasks of 7, noted hi'])
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
