@@ -93,19 +93,25 @@ export function refreshReasons(): Promise<Reason[]> {
 }
 
 /** The reasons, retired ones included, read once when first asked for; null while the read is on its way. A failed
- *  read gives none, and the next screen to ask reads again. */
-export function useReasons(): Reason[] | null {
-  const [reasons, setReasons] = useState<Reason[] | null>(null)
+ *  read gives none and says so (`failed`), and the next screen to ask reads again. */
+export function useReasonsState(): { reasons: Reason[] | null; failed: boolean } {
+  const [state, setState] = useState<{ reasons: Reason[] | null; failed: boolean }>({ reasons: null, failed: false })
   useEffect(() => {
     let gone = false
-    const set = (r: Reason[]) => { if (!gone) setReasons(r) }
+    const set = (r: Reason[]) => { if (!gone) setState({ reasons: r, failed: false }) }
     listeners.add(set)
     read ??= listWhere<ReasonRow>(REASON_TABLE, REASON_FIELDS, [], 'sort_order asc', { withRetired: true }).then(reasonsFrom)
-    read.then(set, () => { read = null; set([]) })
+    read.then(set, () => { read = null; if (!gone) setState({ reasons: [], failed: true }) })
     return () => { gone = true; listeners.delete(set) }
   }, [])
-  return reasons
+  return state
 }
+
+/** The reasons, as useReasonsState reads them; none when the read failed. */
+export const useReasons = (): Reason[] | null => useReasonsState().reasons
+
+/** What a form says when the reasons could not be read: never "none are set up". */
+export const REASONS_FAILED = 'The reasons could not be loaded. Reload the page to try again; you can still write a comment.'
 
 /** Each row's reasons, by its row id, from a link Table (a change's or a day's). A reader who may not read the link
  *  rows sees none. */
