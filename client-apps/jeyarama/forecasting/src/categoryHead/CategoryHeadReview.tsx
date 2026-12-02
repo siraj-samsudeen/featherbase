@@ -29,7 +29,7 @@ import { Furthest, type Side } from './Furthest'
 import '../shared/forecasting.css'
 import './categoryHead.css'
 import { can, type Action } from '../shared/can'
-import { actorOf, asItsHead, lineAt } from '../shared/seat'
+import { actorOf, lineAt } from '../shared/seat'
 import { Writes } from '../shared/LookOnly'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
@@ -61,8 +61,8 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
   // a button is drawn only where the rule says this person may (#1467): theirs, or for an administrator the head's;
   // an administrator naming no head sees each line as its own head would (#1465)
   const actor = actorOf(me, head)
-  const may = (action: Action, l: Line) => (!head && me?.admin ? (s => can(s.actor, action, s.at))(asItsHead(l)) : can(actor, action, lineAt(l)))
-  const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Category Head' })
+  const may = (action: Action, l: Line) => can(actor, action, lineAt(l))
+  const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Category Head' })
   const mine = review.proposals.filter(p => byId.has(p.line))
   const waiting = mine.filter(p => p.state === 'waiting')
   const steps = useMemo(() => new Map([...new Set(all.map(l => l.store))].map(s => [s, storeStepOf(all.filter(l => l.store === s))])), [all])
@@ -117,7 +117,7 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
       {/* a head's own change is final at once (#1467); the form is drawn only where the rule says they may change */}
       {p?.state !== 'waiting' && may('change', l) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
         modes={['month_value', 'month_percent', 'days']} aop title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail=""
-        onPropose={x => void review.actions.propose(l, x)} />}
+        onPropose={x => review.actions.propose(l, x)} onWithdraw={() => void review.actions.withdraw?.(l)} />}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? text => void review.actions.ask(l, text) : undefined} />
     </Writes>
   }
@@ -129,7 +129,7 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={levels} totalLabel={o.total} firstHeading={o.first}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={toggleNode} open={open} onOpen={setOpen} hrefFor={hrefFor}
       answer={answer} linePills={linePills} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} />
+      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} finalOf={review.finalOf} />
   )
 
   // ---- the parts every layout starts with ----

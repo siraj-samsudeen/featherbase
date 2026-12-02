@@ -2,6 +2,19 @@
 import { describe, expect, it } from 'vitest'
 import { reads, validators, type Context } from './server'
 
+// #1500: the one list of reasons, as forecasting.reason holds it (a retired row is not listed)
+const REASONS: Record<string, unknown>[] = [
+  { row_id: 'new_stock_arriving', label: 'New stock arriving', direction: 'more', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'stock_out_or_short', label: 'Stock out or short', direction: 'fewer', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'festival_or_event', label: 'Festival or event', direction: 'both', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'store_execution_gap', label: 'Store execution gap', direction: 'fewer', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'sales_data_incomplete', label: 'Sales data incomplete', direction: 'fewer', used_in: 'explaining_a_day', status: 'official', merged_into: null },
+  { row_id: 'carried_over', label: 'Carried over', direction: null, used_in: null, status: 'official', merged_into: null },
+  { row_id: 'water_logging', label: 'Water logging near store', direction: null, used_in: 'both', status: 'proposed', merged_into: null },
+  { row_id: 'water_logged_road', label: 'Water logged road', direction: null, used_in: 'both', status: 'proposed', merged_into: 'water_logging' },
+]
+const given = (...codes: string[]) => codes.map(reason_code => ({ reason_code }))
+
 describe('a day explanation (#1425)', () => {
   const LINES = [
     // the Run's lines, as the read-only copy holds them: no section (that comes live from the org chart)
@@ -27,17 +40,19 @@ describe('a day explanation (#1425)', () => {
   const baseTables = { list: async (table: string, args: { filters?: [string, string, unknown][] }) =>
     (ORG[table] ?? []).filter(r => (args.filters ?? []).every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v))) }
   const list = async (table: string, args: { filters?: [string, string, unknown][] }) => {
-    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : []
-    return rows.filter(r => (args.filters ?? []).every(([c, , v]) => r[c] === v))
+    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : table === 'forecasting.reason' ? REASONS : []
+    return rows.filter(r => (args.filters ?? []).every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v)))
   }
-  function call(user: string, row: Record<string, unknown>, old?: Record<string, unknown>, base: Context['baseTables'] | null = baseTables) {
+  // each call saves its own copy of the row, so the shared fixture is never stamped by an earlier call
+  function call(user: string, sent: Record<string, unknown>, old?: Record<string, unknown>, base: Context['baseTables'] | null = baseTables) {
+    const row = { ...sent }
     const ctx: Context = { user, roles: user === 'Administrator' ? ['System Manager'] : ['Forecasting Member'], isNew: !old, row, old,
       documents: { members: async () => Object.entries(IDS).map(([row_id, full_name]) => ({ row_id, full_name })), list }, baseTables: base ?? undefined,
       reject(message: string): never { throw new Error(message) } }
     return validators['forecasting.day_explanation'](ctx).then(() => row)
   }
   const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-11-03', direction: 'below',
-    causes: 'Weak store execution', tags: 'Weak store execution › Low footfall', note: 'Rain all evening', explained_by: 'Tara' }
+    reasons: given('store_execution_gap'), note: 'Rain all evening' }
 
   it('knows the signed-in person by their Person, not their name: two Team Leaders named Tara each keep to their own section (#1430)', async () => {
     await expect(call('u_tara2', day)).rejects.toThrow(/outside it/)
@@ -52,8 +67,10 @@ describe('a day explanation (#1425)', () => {
     await expect(call('u_tara', day)).resolves.toMatchObject({ store_name: 'North', section_name: 'Kids', explained_by_role: 'Team Leader' })
     await expect(call('u_tara', { ...day, subcategory_name: 'Kids Jean' })).resolves.toMatchObject({ store_name: 'North' })
   })
-  it("refuses another person's name, a subcategory not in the Run, and a day with no section", async () => {
-    await expect(call('u_tara', { ...day, explained_by: 'Omar' })).rejects.toThrow(/cannot act as Omar/)
+  it("never stores a name: who explained a day is the row's created_by", async () => {
+    await expect(call('u_tara', day)).resolves.not.toHaveProperty('explained_by')
+  })
+  it('refuses a subcategory not in the Run, and a day with no section', async () => {
     await expect(call('u_tara', { ...day, subcategory_name: 'Kids Sock' })).rejects.toThrow(/not in Run r/)
     await expect(call('u_tara', { ...day, section_name: '' })).rejects.toThrow(/which section/)
   })
@@ -66,16 +83,29 @@ describe('a day explanation (#1425)', () => {
     await expect(call('u_tara', { ...day, subcategory_name: 'Kids Mixed' })).rejects.toThrow(/outside it/)
     await expect(call('u_tara', day, undefined, null)).rejects.toThrow(/org chart cannot be read/)
   })
-  it('lets an administrator explain as the Team Leader, and keeps an edit to its writer', async () => {
-    await expect(call('Administrator', { ...day, explained_by: 'Anisha' })).resolves.toMatchObject({ explained_by_role: 'Team Leader' })
-    await expect(call('u_omar', { ...day, explained_by: 'Omar' }, { ...day, row_id: 'DE-1' })).rejects.toThrow(/writer's own/)
+  it('refuses a System Manager with no place on the org chart, storing nothing (#1498)', async () => {
+    await expect(call('Administrator', day)).rejects.toThrow(/not linked to an employee/)
+    // the refusal comes before any role (such as "Team Leader") is filled in
+    const row = { ...day }
+    const ctx: Context = { user: 'Administrator', roles: ['System Manager'], isNew: true, row, documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) } }
+    await expect(validators['forecasting.day_explanation'](ctx)).rejects.toThrow(/not linked/)
+    expect(row).not.toHaveProperty('explained_by_role')
   })
-  it('takes causes and tags only from the agreed set for the day\'s direction', async () => {
-    await expect(call('u_tara', { ...day, causes: '', tags: '' })).rejects.toThrow(/at least one cause/)
-    await expect(call('u_tara', { ...day, causes: 'Weak store execution\nStock not available', tags: 'Weak store execution › Low footfall\nStock not available › Inaccurate stock' })).resolves.toBeTruthy()
-    await expect(call('u_tara', { ...day, direction: 'above', causes: 'Festival or event', tags: 'Festival or event › Salary day' })).resolves.toMatchObject({ direction: 'above' })
-    await expect(call('u_tara', { ...day, direction: 'above' })).rejects.toThrow(/not one of the causes for a day above/)
+  it('keeps an edit to its writer, by Person: a namesake cannot edit it (#1498)', async () => {
+    await expect(call('u_tara2', { ...day, section_name: 'Tops' }, { ...day, row_id: 'DE-1', created_by: 'u_tara' })).rejects.toThrow(/writer's own/)
+    await expect(call('u_tara', { ...day, note: 'Rain' }, { ...day, row_id: 'DE-1', created_by: 'u_tara' })).resolves.toMatchObject({ note: 'Rain' })
+  })
+  it("takes its reasons from the one list, for the way the day went (#1500 C13), including those used only in looking back", async () => {
+    await expect(call('u_tara', { ...day, reasons: given('store_execution_gap', 'sales_data_incomplete') })).resolves.toBeTruthy()
+    await expect(call('u_tara', { ...day, direction: 'above', reasons: given('festival_or_event', 'new_stock_arriving') })).resolves.toMatchObject({ direction: 'above' })
+    await expect(call('u_tara', { ...day, direction: 'above' })).rejects.toThrow(/Store execution gap is a reason for fewer sales/)
+    await expect(call('u_tara', { ...day, reasons: given('no_such_reason') })).rejects.toThrow(/not a reason that can be given/)
     await expect(call('u_tara', { ...day, direction: '' })).rejects.toThrow(/below or above/)
+  })
+  it('needs a reason or a comment: either alone will do (#1500 C11)', async () => {
+    await expect(call('u_tara', { ...day, reasons: [], note: '' })).rejects.toThrow(/Tick a reason, or write a comment/)
+    await expect(call('u_tara', { ...day, reasons: [], note: 'Power cut from 4 pm' })).resolves.toBeTruthy()
+    await expect(call('u_tara', { ...day, note: '' })).resolves.toBeTruthy()
   })
 })
 
@@ -114,79 +144,132 @@ describe('a change on the managers\' pages (#1442)', () => {
     filters.every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v))
   const baseTables = { list: async (table: string, args: { filters?: [string, string, unknown][] }) => (ORG[table] ?? []).filter(r => match(r, args.filters)) }
   const list = async (table: string, args: { filters?: [string, string, unknown][] }) => {
-    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : []
+    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : table === 'forecasting.reason' ? REASONS : []
     return rows.filter(r => match(r, args.filters))
   }
-  function call(table: 'forecasting.forecast_change' | 'forecasting.forecast_question', user: string, row: Record<string, unknown>, old?: Record<string, unknown>) {
+  function call(table: keyof typeof validators, user: string, row: Record<string, unknown>, old?: Record<string, unknown>) {
     const ctx: Context = { user, roles: user === 'Administrator' ? ['System Manager'] : ['Forecasting Member'], isNew: !old, row: { ...old, ...row }, old,
       documents: { members: async () => Object.entries(IDS).map(([row_id, full_name]) => ({ row_id, full_name })), list }, baseTables,
       reject(message: string): never { throw new Error(message) } }
     return validators[table](ctx).then(() => ctx.row)
   }
+  // a change names who sent it by its created_by and who decided it by decided_by, both Person ids (#1498)
   const ask = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', change_scope: 'month', change_method: 'set_value',
-    set_value_before_tax: 80000, explanation: 'Stock arriving late', proposed_by: 'Tara', change_status: 'sent' }
+    set_value_before_tax: 80000, explanation: 'Stock arriving late', change_status: 'sent' }
   const sent = { ...ask, row_id: 'CH-1', division_name: 'D', subdivision_name: 'S', proposed_by_role: 'Team Leader', engine_value_before_tax: 100000, changed_value_before_tax: 80000,
-    decided_by: null, decided_at: null, decision_note: null }
+    created_by: 'u_tara', decided_by: null, decided_at: null, decision_note: null }
+  const approved = { ...sent, change_status: 'approved', decided_by: 'u_omar', decided_at: '2026-12-02T10:00:00Z' }
 
   describe('a new change', () => {
+    // #1500: Feather Forecast for Kids Jean is ₹1,00,000 in this Run; 80,000 is fewer sales, 1,20,000 more
+    it('gives a reason or a comment, either alone (#1500 C11)', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '' })).rejects.toThrow(/Tick a reason, or write a comment/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('stock_out_or_short') })).resolves.toMatchObject({ change_status: 'sent' })
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: 'Range ends on the 20th', reasons: [] })).resolves.toMatchObject({ change_status: 'sent' })
+    })
+    it("offers only the reasons for the way the number went, never a day-only one (#1500 C10)", async () => {
+      const up = { ...ask, set_value_before_tax: 120000, explanation: '' }
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...up, reasons: given('new_stock_arriving', 'festival_or_event') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...up, reasons: given('stock_out_or_short') })).rejects.toThrow(/Stock out or short is a reason for fewer sales/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('new_stock_arriving') })).rejects.toThrow(/is a reason for more sales/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('sales_data_incomplete') })).rejects.toThrow(/explains a day/)
+    })
+    it('takes an official reason whose direction is not filled in yet either way', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, set_value_before_tax: 120000, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
+    })
+    it('takes a proposed reason either way, but never a merged one; refuses a number that is Feather Forecast', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('water_logging') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('water_logged_road') })).rejects.toThrow(/merged into another reason/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, set_value_before_tax: 100000 })).rejects.toThrow(/nothing to change/)
+    })
     it("is sent by a Team Leader, and final when a manager makes it", async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', ask)).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Team Leader' })
-      await expect(call('forecasting.forecast_change', 'u_omar', { ...ask, proposed_by: 'Omar' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Store Manager' })
-      await expect(call('forecasting.forecast_change', 'u_priya', { ...ask, proposed_by: 'Priya' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Category Head' })
-      await expect(call('forecasting.forecast_change', 'u_lena', { ...ask, proposed_by: 'Lena', subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Chief Executive' })
+      await expect(call('forecasting.forecast_change', 'u_omar', ask)).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Store Manager' })
+      await expect(call('forecasting.forecast_change', 'u_priya', ask)).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Category Head' })
+      await expect(call('forecasting.forecast_change', 'u_lena', { ...ask, subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Chief Executive' })
+    })
+    it('takes its role and status from the org chart, whatever the page sent', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, proposed_by_role: 'Store Manager', change_status: 'approved' })).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Team Leader' })
     })
     it("does not let someone who only shares a category head's name act as her (#1430)", async () => {
-      await expect(call('forecasting.forecast_change', 'u_priya2', { ...ask, proposed_by: 'Priya' })).rejects.toThrow(/no forecasting job/)
+      await expect(call('forecasting.forecast_change', 'u_priya2', ask)).rejects.toThrow(/no forecasting job/)
+    })
+    it('refuses a System Manager with no place on the org chart, storing nothing (#1498)', async () => {
+      const row = { ...ask, proposed_by_role: 'Store Manager' }
+      const ctx: Context = { user: 'Administrator', roles: ['System Manager'], isNew: true, row, documents: { members: async () => [], list }, baseTables,
+        reject(message: string): never { throw new Error(message) } }
+      await expect(validators['forecasting.forecast_change'](ctx)).rejects.toThrow(/not linked to an employee/)
+      // the save is refused before any role (such as "Team Leader") or figure is filled in
+      expect(row).toMatchObject({ proposed_by_role: 'Store Manager', change_status: 'sent' })
+      expect(row).not.toHaveProperty('engine_value_before_tax')
     })
     it("keeps a category head to their merchandise and a Store Manager to their store", async () => {
-      await expect(call('forecasting.forecast_change', 'u_priya', { ...ask, proposed_by: 'Priya', subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
-      await expect(call('forecasting.forecast_change', 'u_sam', { ...ask, proposed_by: 'Sam' })).rejects.toThrow(/outside it/)
-    })
-    it("lets an administrator viewing a manager's page make that manager's final change", async () => {
-      await expect(call('forecasting.forecast_change', 'Administrator', { ...ask, proposed_by: 'Omar', proposed_by_role: 'Store Manager' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Store Manager' })
+      await expect(call('forecasting.forecast_change', 'u_priya', { ...ask, subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
+      await expect(call('forecasting.forecast_change', 'u_sam', ask)).rejects.toThrow(/outside it/)
     })
     it('lets a category head and the Chief Executive ask a question on a line they review', async () => {
       const q = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', question_text: 'Why so high?' }
-      await expect(call('forecasting.forecast_question', 'u_priya', { ...q, asked_by: 'Priya' })).resolves.toMatchObject({ question_status: 'open' })
-      await expect(call('forecasting.forecast_question', 'u_lena', { ...q, asked_by: 'Lena' })).resolves.toMatchObject({ question_status: 'open' })
-      await expect(call('forecasting.forecast_question', 'u_priya', { ...q, subcategory_name: 'Kids Shirt', asked_by: 'Priya' })).rejects.toThrow(/outside it/)
+      await expect(call('forecasting.forecast_question', 'u_priya', q)).resolves.toMatchObject({ question_status: 'open' })
+      await expect(call('forecasting.forecast_question', 'u_lena', q)).resolves.toMatchObject({ question_status: 'open' })
+      await expect(call('forecasting.forecast_question', 'u_priya', { ...q, subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
     })
   })
 
   describe("a sent change's status", () => {
-    it("is approved or rejected by the store's Store Manager, who is stamped as deciding", async () => {
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar' }, sent)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'Omar', decided_at: expect.any(String) })
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decided_by: 'Omar', decision_note: 'Stock is here' }, sent)).resolves.toMatchObject({ change_status: 'rejected' })
+    it("is approved or rejected by the store's Store Manager, who is stamped as deciding by Person", async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved' }, sent)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'u_omar', decided_at: expect.any(String) })
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decision_note: 'Stock is here' }, sent)).resolves.toMatchObject({ change_status: 'rejected', decided_by: 'u_omar' })
+    })
+    it('stamps who decided from the signed-in person, whatever the page sent (#1498)', async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'u_ravi' }, sent)).resolves.toMatchObject({ decided_by: 'u_omar' })
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar' }, sent)).resolves.toMatchObject({ decided_by: 'u_omar' })
     })
     it('is not decided by a Team Leader, another store\'s manager, a category head or the Chief Executive', async () => {
-      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'approved', decided_by: 'Tara' }, sent)).rejects.toThrow(/Store Manager decides/)
-      await expect(call('forecasting.forecast_change', 'u_sam', { change_status: 'approved', decided_by: 'Sam' }, sent)).rejects.toThrow(/outside it/)
-      await expect(call('forecasting.forecast_change', 'u_priya', { change_status: 'approved', decided_by: 'Priya' }, sent)).rejects.toThrow(/Store Manager decides/)
-      await expect(call('forecasting.forecast_change', 'u_lena', { change_status: 'rejected', decided_by: 'Lena', decision_note: 'no' }, sent)).rejects.toThrow(/Store Manager decides/)
-    })
-    it('is decided by the signed-in person only, never a name in the request', async () => {
-      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'approved', decided_by: 'Omar' }, sent)).rejects.toThrow(/cannot act as Omar/)
+      await expect(call('forecasting.forecast_change', 'u_sam', { change_status: 'approved' }, sent)).rejects.toThrow(/outside it/)
+      await expect(call('forecasting.forecast_change', 'u_priya', { change_status: 'approved' }, sent)).rejects.toThrow(/Store Manager decides/)
+      await expect(call('forecasting.forecast_change', 'u_lena', { change_status: 'rejected', decision_note: 'no' }, sent)).rejects.toThrow(/Store Manager decides/)
     })
     it('is sent back only with a reason', async () => {
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decided_by: 'Omar', decision_note: ' ' }, sent)).rejects.toThrow(/Say why/)
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decision_note: ' ' }, sent)).rejects.toThrow(/Say why/)
     })
-    it("is replaced by the Store Manager's own number, or by the Team Leader's next one", async () => {
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'replaced', decided_by: 'Omar' }, sent)).resolves.toMatchObject({ change_status: 'replaced', decided_by: 'Omar' })
-      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'replaced' }, sent)).resolves.toMatchObject({ change_status: 'replaced', decided_by: null })
+    it("is replaced by the Store Manager's own number, or by the sender's next one", async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'replaced' }, sent)).resolves.toMatchObject({ change_status: 'replaced', decided_by: 'u_omar' })
+      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'replaced', decided_by: 'u_omar' }, sent)).resolves.toMatchObject({ change_status: 'replaced', decided_by: null })
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'withdrawn' }, sent)).resolves.toMatchObject({ change_status: 'withdrawn' })
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'withdrawn' }, sent)).rejects.toThrow(/cannot act as Tara/)
-    })
-    it("is not taken back by someone who only shares the proposer's name, at another store (#1430)", async () => {
-      await expect(call('forecasting.forecast_change', 'u_tara_south', { change_status: 'withdrawn' }, sent)).rejects.toThrow(/outside it/)
-      await expect(call('forecasting.forecast_change', 'u_tara_south', { change_status: 'replaced' }, sent)).rejects.toThrow(/outside it/)
     })
     it('is decided by someone holding several jobs, in the one that holds the line (#1430)', async () => {
-      await expect(call('forecasting.forecast_change', 'u_ravi', { change_status: 'approved', decided_by: 'Ravi' }, sent)).resolves.toMatchObject({ decided_by: 'Ravi' })
+      await expect(call('forecasting.forecast_change', 'u_ravi', { change_status: 'approved' }, sent)).resolves.toMatchObject({ decided_by: 'u_ravi' })
     })
     it('keeps its numbers: a change is never edited once sent', async () => {
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar', changed_value_before_tax: 1 }, sent)).rejects.toThrow(/cannot change once it is sent/)
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', changed_value_before_tax: 1 }, sent)).rejects.toThrow(/cannot change once it is sent/)
       await expect(call('forecasting.forecast_change', 'u_tara', { set_value_before_tax: 1 }, sent)).rejects.toThrow(/not edited/)
     })
+  })
+
+  // #1498: two people who share a name are two Person ids. A second Omar (E11, u_omar2) is also North's Store Manager;
+  // the second Tara (u_tara_south) leads Kids at South.
+  describe('the approval rules compare Person ids, never names (#1498)', () => {
+    const withOmar2 = async (work: () => Promise<void>) => {
+      const e = { row_id: 'E11', name: 'Omar', person: 'u_omar2', status: 'Current' }, j = { employee: 'E11', job: 'Store Manager', site: 'North', section: null, starts_on: '2026-01-01', ends_on: null }
+      ORG.Employee.push(e); ORG['Job Assignment'].push(j)
+      try { await work() } finally { ORG.Employee = ORG.Employee.filter(r => r !== e); ORG['Job Assignment'] = ORG['Job Assignment'].filter(r => r !== j) }
+    }
+    it('lets only the sender withdraw a change, not someone who shares their name', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara_south', { change_status: 'withdrawn' }, sent)).rejects.toThrow('Only the person who sent a change takes it back')
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'withdrawn' }, sent)).rejects.toThrow('Only the person who sent a change takes it back')
+      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'withdrawn' }, sent)).resolves.toMatchObject({ change_status: 'withdrawn' })
+    })
+    it('refuses the sender deciding their own change, while their namesake decides it', () => withOmar2(async () => {
+      const fromOmar2 = { ...sent, created_by: 'u_omar2' }
+      await expect(call('forecasting.forecast_change', 'u_omar2', { change_status: 'approved' }, fromOmar2)).rejects.toThrow('A change is decided by someone other than the person who sent it')
+      await expect(call('forecasting.forecast_change', 'u_omar2', { change_status: 'rejected', decision_note: 'no' }, fromOmar2)).rejects.toThrow('A change is decided by someone other than the person who sent it')
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved' }, fromOmar2)).resolves.toMatchObject({ decided_by: 'u_omar' })
+    }))
+    it('lets only the person who decided take the decision back, not a namesake who also decides there', () => withOmar2(async () => {
+      await expect(call('forecasting.forecast_change', 'u_omar2', { change_status: 'sent' }, approved)).rejects.toThrow('Only the person who decided this change takes it back')
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'sent' }, approved)).resolves.toMatchObject({ change_status: 'sent', decided_by: null, decided_at: null })
+    }))
   })
 
   describe('who decides, and who only reviews', () => {
@@ -196,19 +279,23 @@ describe('a change on the managers\' pages (#1442)', () => {
       ORG['Job Assignment'].push({ employee: 'E10', job: 'Department Manager', site: 'North', section: null, starts_on: '2026-01-01', ends_on: null })
       ORG.Department = [{ row_id: 'DEP-1', store: 'North', manager: 'E10', starts_on: '2026-01-01', ends_on: null }]
       ORG['Department Section'] = [{ store: 'North', department: 'DEP-1', section: 'N-Kids', starts_on: '2026-01-01', ends_on: null }]
-      try { await expect(call('forecasting.forecast_change', 'u_dev', { change_status: 'approved', decided_by: 'Dev' }, sent)).rejects.toThrow(/Store Manager decides/) }
+      try { await expect(call('forecasting.forecast_change', 'u_dev', { change_status: 'approved' }, sent)).rejects.toThrow(/Store Manager decides/) }
       finally { ORG.Employee.pop(); ORG['Job Assignment'].pop(); delete ORG.Department; delete ORG['Department Section'] }
     })
     it("keeps line answers and day explanations to Team Leaders and Store Managers: a category head or the Chief Executive changes and asks, nothing more", async () => {
       const review = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', answer: 'accepted' }
-      const ctxOf = (user: string, table: 'forecasting.forecast_line_review' | 'forecasting.day_explanation', row: Record<string, unknown>) => validators[table]({ user, roles: ['Forecasting Member'], isNew: true, row,
-        documents: { members: async () => Object.entries(IDS).map(([row_id, full_name]) => ({ row_id, full_name })), list }, baseTables, reject(message: string): never { throw new Error(message) } })
-      await expect(ctxOf('u_lena', 'forecasting.forecast_line_review', { ...review, reviewer: 'Lena' })).rejects.toThrow(/looks at a section's page/)
-      await expect(ctxOf('u_priya', 'forecasting.forecast_line_review', { ...review, reviewer: 'Priya' })).rejects.toThrow(/looks at a section's page/)
-      await expect(ctxOf('u_omar', 'forecasting.forecast_line_review', { ...review, reviewer: 'Omar' })).resolves.toBeUndefined()
+      await expect(call('forecasting.forecast_line_review', 'u_lena', review)).rejects.toThrow(/looks at a section's page/)
+      await expect(call('forecasting.forecast_line_review', 'u_priya', review)).rejects.toThrow(/looks at a section's page/)
+      await expect(call('forecasting.forecast_line_review', 'u_omar', review)).resolves.toMatchObject({ reviewer_role: 'Store Manager' })
       const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below',
-        causes: 'Weak store execution', tags: 'Weak store execution › Low footfall', explained_by: 'Lena' }
-      await expect(ctxOf('u_lena', 'forecasting.day_explanation', day)).rejects.toThrow(/does not explain a day/)
+        reasons: given('store_execution_gap') }
+      await expect(call('forecasting.day_explanation', 'u_lena', day)).rejects.toThrow(/does not explain a day/)
+    })
+    it("keeps a line answer to the person who gave it, by Person (#1498)", async () => {
+      const review = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', answer: 'accepted' }
+      const given = { ...review, row_id: 'LR-1', created_by: 'u_tara' }
+      await expect(call('forecasting.forecast_line_review', 'u_omar', review, given)).rejects.toThrow(/reviewer's own/)
+      await expect(call('forecasting.forecast_line_review', 'u_tara', review, given)).resolves.toMatchObject({ reviewer_role: 'Team Leader' })
     })
   })
 
@@ -238,105 +325,135 @@ describe('a change on the managers\' pages (#1442)', () => {
       return () => { for (const [t, rows] of added) ORG[t] = ORG[t].filter(r => !rows.includes(r)); ORG.Subcategory = subs; kids.floor = null; ORG.Section.pop(); ORG['Section Subcategory'].pop() }
     }
     const withMore = async (work: () => Promise<void>) => { const undo = more(); try { await work() } finally { undo() } }
-    const change = (user: string, by: string, more: Record<string, unknown> = {}) => call('forecasting.forecast_change', user, { ...ask, proposed_by: by, ...more })
+    const change = (user: string, more: Record<string, unknown> = {}) => call('forecasting.forecast_change', user, { ...ask, ...more })
 
     it("sends a change up from anyone under the Store Manager, in their own area: a Floor Manager, a Department Manager, section staff", () => withMore(async () => {
-      await expect(change('u_farid', 'Farid')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Floor Manager' })
-      await expect(change('u_deepa', 'Deepa')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Department Manager' })
-      await expect(change('u_devi', 'Devi')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Staff' })
+      await expect(change('u_farid')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Floor Manager' })
+      await expect(change('u_deepa')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Department Manager' })
+      await expect(change('u_devi')).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Staff' })
       // Kids Shirt is in Tops, on another floor and in no department of theirs
-      for (const [user, by] of [['u_farid', 'Farid'], ['u_deepa', 'Deepa'], ['u_devi', 'Devi']]) await expect(change(user, by, { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
+      for (const user of ['u_farid', 'u_deepa', 'u_devi']) await expect(change(user, { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
     }))
     it("lets the store's Store Manager decide a Floor Manager's change, and nobody else", () => withMore(async () => {
-      const fromFloor = { ...sent, proposed_by: 'Farid', proposed_by_role: 'Floor Manager' }
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar' }, fromFloor)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'Omar' })
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decided_by: 'Omar', decision_note: 'Stock is here' }, fromFloor)).resolves.toMatchObject({ change_status: 'rejected' })
-      for (const [user, by] of [['u_deepa', 'Deepa'], ['u_tara', 'Tara'], ['u_priya', 'Priya'], ['u_lena', 'Lena']])
-        await expect(call('forecasting.forecast_change', user, { change_status: 'approved', decided_by: by }, fromFloor)).rejects.toThrow(/Store Manager decides/)
+      const fromFloor = { ...sent, created_by: 'u_farid', proposed_by_role: 'Floor Manager' }
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved' }, fromFloor)).resolves.toMatchObject({ change_status: 'approved', decided_by: 'u_omar' })
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'rejected', decision_note: 'Stock is here' }, fromFloor)).resolves.toMatchObject({ change_status: 'rejected' })
+      for (const user of ['u_deepa', 'u_tara', 'u_priya', 'u_lena'])
+        await expect(call('forecasting.forecast_change', user, { change_status: 'approved' }, fromFloor)).rejects.toThrow(/Store Manager decides/)
       // Dina's division holds the line, but it is Priya's subcategory: not hers at all
-      await expect(call('forecasting.forecast_change', 'u_dina', { change_status: 'approved', decided_by: 'Dina' }, fromFloor)).rejects.toThrow(/outside it/)
+      await expect(call('forecasting.forecast_change', 'u_dina', { change_status: 'approved' }, fromFloor)).rejects.toThrow(/outside it/)
       // once approved it is the Store Manager's to undo, never the Floor Manager's to withdraw
-      await expect(call('forecasting.forecast_change', 'u_farid', { change_status: 'withdrawn' }, { ...fromFloor, change_status: 'approved', decided_by: 'Omar' })).rejects.toThrow(/person who approved it/)
+      await expect(call('forecasting.forecast_change', 'u_farid', { change_status: 'withdrawn' }, { ...fromFloor, change_status: 'approved', decided_by: 'u_omar' })).rejects.toThrow(/person who approved it/)
     }))
     it('makes a subdivision head\'s and a division head\'s change final, each on the subcategories that are theirs: the most specific row wins', () => withMore(async () => {
       // Kids Jean (C1) is Priya's by her subcategory row, though it is in Dina's division
-      await expect(change('u_priya', 'Priya')).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Category Head' })
-      await expect(change('u_dina', 'Dina')).rejects.toThrow(/outside it/)
+      await expect(change('u_priya')).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Category Head' })
+      await expect(change('u_dina')).rejects.toThrow(/outside it/)
       // Kids Shirt (C3) is in Sunil's subdivision, which is more specific than Dina's division
-      await expect(change('u_sunil', 'Sunil', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Subdivision Head' })
-      await expect(change('u_dina', 'Dina', { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
+      await expect(change('u_sunil', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Subdivision Head' })
+      await expect(change('u_dina', { subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
       ORG['Merchandise Assignment'] = ORG['Merchandise Assignment'].filter(m => m.employee !== 'E23')
-      await expect(change('u_dina', 'Dina', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Division Head' })
+      await expect(change('u_dina', { subcategory_name: 'Kids Shirt' })).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Division Head' })
     }))
     it("takes a section's answers and its days from its own people; a head answers on no section's page", () => withMore(async () => {
-      const ctxOf = (user: string, table: 'forecasting.forecast_line_review' | 'forecasting.day_explanation', row: Record<string, unknown>) => { const r = { ...row }; return validators[table]({ user, roles: ['Forecasting Member'], isNew: true, row: r,
-        documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) } }).then(() => r) }
       const review = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', answer: 'accepted' }
-      await expect(ctxOf('u_farid', 'forecasting.forecast_line_review', { ...review, reviewer: 'Farid' })).resolves.toMatchObject({ reviewer_role: 'Floor Manager' })
-      await expect(ctxOf('u_devi', 'forecasting.forecast_line_review', { ...review, reviewer: 'Devi' })).resolves.toMatchObject({ reviewer_role: 'Staff' })
-      await expect(ctxOf('u_priya', 'forecasting.forecast_line_review', { ...review, reviewer: 'Priya' })).rejects.toThrow(/looks at a section's page/)
-      const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below', causes: 'Weak store execution', tags: 'Weak store execution › Low footfall' }
-      await expect(ctxOf('u_deepa', 'forecasting.day_explanation', { ...day, explained_by: 'Deepa' })).resolves.toMatchObject({ explained_by_role: 'Department Manager' })
-      await expect(ctxOf('u_farid', 'forecasting.day_explanation', { ...day, section_name: 'Tops', explained_by: 'Farid' })).rejects.toThrow(/outside it/)
-      await expect(ctxOf('u_priya', 'forecasting.day_explanation', { ...day, subcategory_name: 'Kids Jean', explained_by: 'Priya' })).rejects.toThrow(/does not explain a day/)
+      await expect(call('forecasting.forecast_line_review', 'u_farid', review)).resolves.toMatchObject({ reviewer_role: 'Floor Manager' })
+      await expect(call('forecasting.forecast_line_review', 'u_devi', review)).resolves.toMatchObject({ reviewer_role: 'Staff' })
+      await expect(call('forecasting.forecast_line_review', 'u_priya', review)).rejects.toThrow(/looks at a section's page/)
+      const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below', reasons: given('store_execution_gap') }
+      await expect(call('forecasting.day_explanation', 'u_deepa', day)).resolves.toMatchObject({ explained_by_role: 'Department Manager' })
+      await expect(call('forecasting.day_explanation', 'u_farid', { ...day, section_name: 'Tops' })).rejects.toThrow(/outside it/)
+      await expect(call('forecasting.day_explanation', 'u_priya', { ...day, subcategory_name: 'Kids Jean' })).rejects.toThrow(/does not explain a day/)
     }))
-    it('puts a question about a change to the person who made it, who answers it as themselves', () => withMore(async () => {
-      const q = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', question_text: 'Why 20% down?', asked_by: 'Priya', about: 'change', forecast_change: 'CH-9', asked_of: 'Omar' }
-      await expect(call('forecasting.forecast_question', 'u_priya', q)).resolves.toMatchObject({ question_status: 'open', about: 'change', forecast_change: 'CH-9', asked_of: 'Omar' })
+    it('puts a question about a change to the person who made it, by Person, who answers it as themselves', () => withMore(async () => {
+      const q = { run_id: 'r', store_code: '9001', category_name: 'Kids Bottom', subcategory_name: 'Kids Jean', question_text: 'Why 20% down?', about: 'change', forecast_change: 'CH-9', asked_of: 'u_omar' }
+      await expect(call('forecasting.forecast_question', 'u_priya', q)).resolves.toMatchObject({ question_status: 'open', about: 'change', forecast_change: 'CH-9', asked_of: 'u_omar' })
       await expect(call('forecasting.forecast_question', 'u_priya', { ...q, forecast_change: null })).rejects.toThrow(/names the change/)
       // a question on a line names no change
       await expect(call('forecasting.forecast_question', 'u_priya', { ...q, about: 'line' })).resolves.toMatchObject({ forecast_change: null, asked_of: null })
-      const asked = { ...q, row_id: 'Q-1', division_name: 'D', subdivision_name: 'S', subcategory_code: 'C1', question_status: 'open', answered_by: null, answered_by_role: null, answered_at: null, answer_seen_at: null }
-      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Omar' }, asked)).resolves.toMatchObject({ question_status: 'answered', answered_by: 'Omar', answered_at: expect.any(String) })
+      const asked = { ...q, row_id: 'Q-1', created_by: 'u_priya', division_name: 'D', subdivision_name: 'S', subcategory_code: 'C1', question_status: 'open', answered_by: null, answered_by_role: null, answered_at: null, answer_seen_at: null }
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered' }, asked)).resolves.toMatchObject({ question_status: 'answered', answered_by: 'u_omar', answered_at: expect.any(String) })
+      // who answered is the signed-in person, whatever the page sent
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'u_tara' }, asked)).resolves.toMatchObject({ answered_by: 'u_omar' })
       // nobody answers for them, and they change nothing else
-      await expect(call('forecasting.forecast_question', 'u_tara', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
-      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Omar', question_text: 'Other words' }, asked)).rejects.toThrow(/nothing more/)
-      await expect(call('forecasting.forecast_question', 'u_sam', { question_status: 'answered', answered_by: 'Sam' }, asked)).rejects.toThrow(/cannot act as Omar/)
-      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', answered_by: 'Tara' }, asked)).rejects.toThrow(/nothing more/)
+      await expect(call('forecasting.forecast_question', 'u_tara', { question_status: 'answered', answered_by: 'u_omar' }, asked)).rejects.toThrow(/Only the person this question was put to answers it/)
+      await expect(call('forecasting.forecast_question', 'u_omar', { question_status: 'answered', question_text: 'Other words' }, asked)).rejects.toThrow(/nothing more/)
+      await expect(call('forecasting.forecast_question', 'u_sam', { question_status: 'answered' }, asked)).rejects.toThrow(/Only the person this question was put to answers it/)
       // the asker cannot answer their own question, and still marks the answer seen once it is there
-      await expect(call('forecasting.forecast_question', 'u_priya', { question_status: 'answered', answered_by: 'Omar' }, asked)).rejects.toThrow(/cannot act as Omar/)
-      const answered = { ...asked, question_status: 'answered', answered_by: 'Omar', answered_at: '2026-11-29T10:00:00.000Z' }
-      await expect(call('forecasting.forecast_question', 'u_priya', { answer_seen_at: '2026-11-29T11:00:00.000Z' }, answered)).resolves.toMatchObject({ answer_seen_at: '2026-11-29T11:00:00.000Z', answered_by: 'Omar' })
+      await expect(call('forecasting.forecast_question', 'u_priya', { question_status: 'answered' }, asked)).rejects.toThrow(/Only the person this question was put to answers it/)
+      const answered = { ...asked, question_status: 'answered', answered_by: 'u_omar', answered_at: '2026-11-29T10:00:00.000Z' }
+      await expect(call('forecasting.forecast_question', 'u_priya', { answer_seen_at: '2026-11-29T11:00:00.000Z' }, answered)).resolves.toMatchObject({ answer_seen_at: '2026-11-29T11:00:00.000Z', answered_by: 'u_omar' })
+      // only the asker marks it seen, by Person: Omar, who answered, does not
+      await expect(call('forecasting.forecast_question', 'u_omar', { answer_seen_at: '2026-11-29T11:00:00.000Z' }, answered)).rejects.toThrow(/Only the person who asked/)
     }))
   })
 
-  describe('an administrator viewing a manager\'s page', () => {
-    it('decides and takes back as the person named, stamped; never edits the numbers, and names who decides', async () => {
-      await expect(call('forecasting.forecast_change', 'Administrator', { change_status: 'approved', decided_by: 'Omar' }, sent)).resolves.toMatchObject({ decided_by: 'Omar', decided_at: expect.any(String) })
-      await expect(call('forecasting.forecast_change', 'Administrator', { change_status: 'approved' }, sent)).rejects.toThrow(/Say who decides/)
-      await expect(call('forecasting.forecast_change', 'Administrator', { change_status: 'approved', decided_by: 'Omar', changed_value_before_tax: 1 }, sent)).rejects.toThrow(/cannot change once it is sent/)
-      const approved = { ...sent, change_status: 'approved', decided_by: 'Omar', decided_at: '2026-12-02T10:00:00Z' }
-      await expect(call('forecasting.forecast_change', 'Administrator', { change_status: 'sent' }, approved)).resolves.toMatchObject({ change_status: 'sent', decided_by: null })
+  describe('a question answered by the Forecast Creator or Reviewer roles', () => {
+    it('stamps who answered from the signed-in person, whatever the page sent (#1498)', async () => {
+      const asked = { run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', question_text: 'Why?', about: 'line', row_id: 'Q-2', created_by: 'u_tara', question_status: 'open', answered_by: null, answered_at: null }
+      const ctx: Context = { user: 'u_fc', roles: ['Forecast Creator'], isNew: false, row: { ...asked, question_status: 'answered', answered_by: 'u_tara', answered_by_role: 'Forecast Creator' }, old: asked,
+        documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) } }
+      await validators['forecasting.forecast_question'](ctx)
+      expect(ctx.row).toMatchObject({ question_status: 'answered', answered_by: 'u_fc', answered_at: expect.any(String) })
     })
   })
 
   describe('a decision taken back (Undo)', () => {
-    const approved = { ...sent, change_status: 'approved', decided_by: 'Omar', decided_at: '2026-12-02T10:00:00Z' }
     it('is taken back to sent only by the person who decided it', async () => {
       await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'sent' }, approved)).resolves.toMatchObject({ change_status: 'sent', decided_by: null, decided_at: null })
-      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'sent' }, approved)).rejects.toThrow(/cannot act as Omar/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'sent' }, approved)).rejects.toThrow('Only the person who decided this change takes it back')
       await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'sent' }, { ...approved, change_status: 'replaced' })).resolves.toMatchObject({ change_status: 'sent' })
     })
     it("lets a manager withdraw their own final change, but not a Team Leader's approved one", async () => {
-      const own = { ...sent, row_id: 'CH-2', proposed_by: 'Omar', proposed_by_role: 'Store Manager', change_status: 'approved' }
+      const own = { ...sent, row_id: 'CH-2', created_by: 'u_omar', proposed_by_role: 'Store Manager', change_status: 'approved' }
       await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'withdrawn' }, own)).resolves.toMatchObject({ change_status: 'withdrawn' })
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'withdrawn' }, approved)).rejects.toThrow(/taken back by the person who approved it/)
       await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'sent' }, own)).rejects.toThrow(/never decided/)
     })
+    it("keeps the decision columns on a proposer's own move, whatever the page sent", async () => {
+      const own = { ...sent, row_id: 'CH-2', created_by: 'u_omar', proposed_by_role: 'Store Manager', change_status: 'approved' }
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'withdrawn', decided_by: 'u_omar' }, own)).resolves.toMatchObject({ decided_by: null })
+    })
     it('refuses a proposer taking back their own replaced change, and moves the chain does not list', async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'sent' }, { ...sent, change_status: 'replaced' })).rejects.toThrow(/never decided/)
-      const rejected = { ...sent, change_status: 'rejected', decided_by: 'Omar', decision_note: 'no' }
+      const rejected = { ...sent, change_status: 'rejected', decided_by: 'u_omar', decision_note: 'no' }
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'withdrawn' }, rejected)).rejects.toThrow(/cannot go from rejected to withdrawn/)
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar' }, rejected)).rejects.toThrow(/cannot go from rejected to approved/)
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved' }, rejected)).rejects.toThrow(/cannot go from rejected to approved/)
     })
     it("keeps who proposed it, in what role, and what it replaces; a decision never sends the proposer's reasons", async () => {
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar', proposed_by_role: 'Store Manager' }, sent)).rejects.toThrow(/proposed_by_role cannot change/)
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', proposed_by_role: 'Store Manager' }, sent)).rejects.toThrow(/proposed_by_role cannot change/)
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'withdrawn', replaces_change: 'CH-9' }, sent)).rejects.toThrow(/replaces_change cannot change/)
-      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', decided_by: 'Omar', reasons: [] }, sent)).rejects.toThrow(/reasons are its proposer's/)
+      await expect(call('forecasting.forecast_change', 'u_omar', { change_status: 'approved', reasons: [] }, sent)).rejects.toThrow(/reasons are its proposer's/)
     })
     it('never moves a withdrawn change', async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', { change_status: 'sent' }, { ...sent, change_status: 'withdrawn' })).rejects.toThrow(/cannot go from withdrawn to sent/)
     })
+  })
+
+  // #1498 decision 4: a row is retired only by Act as Undo, which the platform tells the rules (ctx.undo)
+  describe('a retire', () => {
+    const at = '2026-12-02T12:00:00.000Z'
+    const rows = {
+      'forecasting.forecast_change': [sent, 'A forecast change is withdrawn, not retired'],
+      'forecasting.forecast_line_review': [{ run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', answer: 'accepted', row_id: 'LR-1', created_by: 'u_tara' }, 'A line review is answered again, not retired'],
+      'forecasting.forecast_question': [{ run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', question_text: 'Why?', row_id: 'Q-1', created_by: 'u_tara', question_status: 'open' }, 'A forecast question is answered or left open, not retired'],
+      'forecasting.day_explanation': [{ run_id: 'r', store_code: '9001', section_name: 'Kids', row_id: 'DE-1', created_by: 'u_tara' }, 'A day explanation is replaced by a later one, not retired'],
+    } as const
+    const retire = (table: keyof typeof rows, user: string, undo?: { session: string }, roles = ['Forecasting Member']) => {
+      const [old] = rows[table]
+      const ctx: Context = { user, roles, isNew: false, row: { ...old, retired_at: at, retired_by: user, retired_reason: 'Undone: Act as session S-1' }, old: { ...old },
+        documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) }, ...(undo ? { undo } : {}) }
+      return validators[table](ctx).then(() => ctx.row)
+    }
+    for (const table of Object.keys(rows) as (keyof typeof rows)[]) {
+      it(`retires a ${table} row only from Act as Undo`, async () => {
+        // Undo runs as the tester themself: here a System Manager with no place on the org chart and no part in the row
+        await expect(retire(table, 'u_tester', { session: 'S-1' }, ['System Manager'])).resolves.toMatchObject({ retired_at: at })
+      })
+      it(`refuses retiring a ${table} row any other way`, async () => {
+        await expect(retire(table, 'u_tara')).rejects.toThrow(rows[table][1])
+      })
+    }
   })
 })
 
@@ -390,5 +507,31 @@ describe('the org_chart read (#1461)', () => {
   it('refuses a store that is not named by its site code', async () => {
     await expect(ask([place(['9001'])], '9001x')).rejects.toThrow(/site code/)
     await expect(ask([place(['9001'])], '')).rejects.toThrow(/site code/)
+  })
+})
+
+describe('a reason (#1500 B5, B6)', () => {
+  const list = async (table: string) => (table === 'forecasting.reason' ? REASONS : [])
+  function call(user: string, row: Record<string, unknown>, old?: Record<string, unknown>) {
+    const ctx: Context = { user, roles: user === 'Administrator' ? ['System Manager'] : ['Forecasting Member'], isNew: !old, row: { ...old, ...row }, old,
+      documents: { members: async () => [], list }, reject(message: string): never { throw new Error(message) } }
+    return validators['forecasting.reason'](ctx).then(() => ctx.row)
+  }
+  it("written by anyone in a comment is a proposed reason: its words alone, whatever else was sent", async () => {
+    await expect(call('u_tara', { label: '  Road   work blocking entrance ', status: 'official', driver: 'Store', direction: 'fewer', sort_order: 1 }))
+      .resolves.toMatchObject({ label: 'Road work blocking entrance', status: 'proposed', driver: null, direction: null, used_in: 'both', sort_order: null })
+  })
+  it('is never a second copy of a reason already there, and has at least 3 letters', async () => {
+    await expect(call('u_tara', { label: 'water logging NEAR store' })).rejects.toThrow(/"Water logging near store" is already a reason: pick it/)
+    await expect(call('u_tara', { label: 'ok' })).rejects.toThrow(/at least 3 letters/)
+  })
+  it('is changed, promoted or merged by a System Manager only', async () => {
+    const proposed = { row_id: 'water_logging', label: 'Water logging near store', status: 'proposed', driver: null, direction: null }
+    await expect(call('u_tara', { status: 'official' }, proposed)).rejects.toThrow(/Only a System Manager/)
+    await expect(call('Administrator', { status: 'official' }, proposed)).rejects.toThrow(/driver and a direction/)
+    await expect(call('Administrator', { status: 'official', driver: 'Store', direction: 'fewer', description: 'Rain water at the entrance.' }, proposed))
+      .resolves.toMatchObject({ status: 'official', used_in: 'both' })
+    await expect(call('Administrator', { merged_into: 'water_logging' }, { ...proposed, row_id: 'water_logged_road', label: 'Water logged road' })).resolves.toBeTruthy()
+    await expect(call('Administrator', { merged_into: 'water_logging' }, proposed)).rejects.toThrow(/not merged into itself/)
   })
 })

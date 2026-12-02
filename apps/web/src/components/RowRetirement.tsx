@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { StatusPill, buttonClasses, fmtInstant, inputClasses, labelClasses, raisedClasses } from '@featherbase/shop-floor'
 import { ApiError, api } from '../lib/api'
 import { PrincipalLink } from '../lib/people'
+import { ActingBy, useActingMarks } from './ActAs'
 import { RowTitle } from '../lib/row-titles'
 import { useTableLabel } from '../lib/meta'
 
@@ -39,11 +40,14 @@ export function RetiredBadge({ className }: { className?: string }) {
 
 /** "Retired <when> by <who> — <why>", under a retired row's heading. */
 export function RetiredNotice({ row, table }: { row: Row; table?: string }) {
+  // #1496: retired by a tester acting as the person named.
+  const mark = useActingMarks(table ?? '', [String(row.row_id ?? '')], Boolean(table && row.row_id && row.retired_at != null), row.updated_at)?.[String(row.row_id ?? '')]?.retired
   if (row.retired_at == null) return null
   return (
     <p className="mb-3 text-sm text-ink-muted" data-testid="retired-notice">
       Retired {fmtInstant(String(row.retired_at))} by{' '}
       <span className="font-medium text-ink">{row.retired_by ? <PrincipalLink id={String(row.retired_by)} actorOf={table} /> : 'someone'}</span>
+      {row.retired_by ? <ActingBy mark={mark} beside={String(row.retired_by)} /> : null}
       {row.retired_reason ? <> — <span className="text-ink" data-testid="retired-reason">{String(row.retired_reason)}</span></> : null}
     </p>
   )

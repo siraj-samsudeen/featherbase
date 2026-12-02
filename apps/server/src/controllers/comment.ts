@@ -37,7 +37,9 @@ const controller: TableController = {
     // can comment on it — otherwise a mention would hand others a link to a
     // row the commenter was never shown. ref_table, ref_name and content are
     // required columns, so every comment that reaches a hook has all three.
-    validate: async ({ row, user }) => {
+    // #1498: Act as Undo retiring a comment the session made shows no one anything, so it needs no read of the row.
+    validate: async ({ row, user, undo }) => {
+      if (undo) return
       await getDoc(String(row.ref_table), String(row.ref_name), user)
     },
     after_insert: async ({ row, tx, user }) => {

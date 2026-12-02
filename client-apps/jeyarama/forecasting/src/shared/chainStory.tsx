@@ -29,8 +29,8 @@ const chain = madeUpChain()
 // no sign-in here: ?as=<made-up id> is that person signed in; without it the story views each page as an administrator would
 const viewed = chain.people.find(p => p.id === q.get('as'))
 const me: SignedIn = viewed
-  ? (person => ({ admin: false, orgChart: true, employees: [viewed.id], chiefs: [], decides: decidesSomewhere(person), person, names: [viewed.name], changes: seesChanges(person) }))(personOf(viewed))
-  : { admin: true, orgChart: false, employees: [], chiefs: [], decides: true, person: { employees: [], jobs: [] }, names: [], changes: true }
+  ? (person => ({ id: viewed.id, admin: false, orgChart: true, employees: [viewed.id], chiefs: [], decides: decidesSomewhere(person), person, names: [viewed.name], changes: seesChanges(person) }))(personOf(viewed))
+  : { id: 'Administrator', admin: true, orgChart: false, employees: [], chiefs: [], decides: true, person: { employees: [], jobs: [] }, names: [], changes: true }
 // #1497: View as for viewing only, with the tester's Act as recorded on the page instead of a server's
 const look = q.get('look') === '1'
 const acted = async (person: string) => { document.documentElement.dataset.actedAs = person }

@@ -31,11 +31,11 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
     if (me === undefined) return
     try {
       const s = await loadSection(viewer, month)
-      // someone who answers here speaks as themselves, in their own job: their name is what the server checks
+      // someone who answers here speaks as themselves, in their own job; their own rows are the ones they created (#1498)
       const role = s && me && !me.admin ? roleFor(me.person, 'change', sectionLine(s), 'section') : null
       if (s && role && me?.names[0]) {
         s.header = { ...s.header, person: me.names[0], role }
-        s.state = await loadState(s.run, s.storeCode, me.names[0], s.lines)
+        s.state = await loadState(s.run, s.storeCode, me.id, s.lines)
       }
       setSection(s); setFailed(false)
     } catch { setFailed(true) }
@@ -45,9 +45,9 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   useEffect(() => { if (sectionHref) loadStore(viewer.place.split(' · ')[0]).then(setStore, () => setStore(null)) }, [viewer.place, sectionHref])
   const refresh = useCallback(async () => {
     if (!section) return
-    const state = await loadState(section.run, section.storeCode, section.header.person, section.lines)
+    const state = await loadState(section.run, section.storeCode, me?.id ?? '', section.lines)
     setSection(s => (s ? { ...s, state } : s))
-  }, [section])
+  }, [section, me])
 
   if (failed) return <Card><EmptyState title="This page couldn't load" body="Check your connection and try again." action={<Button onClick={() => void load()}>Try again</Button>} /></Card>
   if (section === undefined) return <Skeleton label="Opening your section" lines={8} />
@@ -65,7 +65,7 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>
       <TeamLeaderReview header={section.header} lines={section.lines} storeStep={storeStepOf(section.lines)} state={section.state}
-        actions={goes ? liveActions(section, me?.admin ? viewer.name : section.header.person, () => void refresh()) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
+        actions={goes ? liveActions(section, me?.id ?? '', () => void refresh()) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
         switcher={store && sectionHref && storeHref ? <SectionSwitcher store={store.store} current={section.header.section} sections={store.sections}
           href={s => sectionHref(store.store, s)} storeHref={storeHref(store.store)} /> : undefined}
         openLine={line && section.lines.some(l => l.name === line) ? line : null} openBand={band}

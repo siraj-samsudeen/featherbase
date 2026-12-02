@@ -17,6 +17,8 @@ import { runInSession } from './session-context'
 import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { actingAs, runViewingAs } from './view-as-context'
 import { actSession, actingMarks, undoActSession } from './act-as'
+import { rowPeople } from './row-people'
+import { actorNames } from './actor-names'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
 import { tableStorageIdentity } from './table-engine'
 import { deleteDoc, getDoc, revokeGrant, rowCapabilities, saveDoc } from './document'
@@ -1177,19 +1179,21 @@ app.get('/api/activity_feed', async (c) => {
   const privateChanges = await mandatoryReferencesWhere(user, 'ref_table', 'ref_name')
   const rows = await sql`
     with stream as (
-      select created_by as who, 'change'::text as kind, ref_table as sub, ref_name as label, created_at as at, row_id::text as id
+      -- #1496: a change made while acting carries its tester, so the feed says both.
+      select created_by as who, 'change'::text as kind, ref_table as sub, ref_name as label, created_at as at, row_id::text as id, data->'acting'->>'tester' as tester
       from version where ${privateChanges.frag}
       union all
-      select "user", 'login', null, null, created_at, row_id::text
+      select "user", 'login', null, null, created_at, row_id::text, null
       from activity_log where operation = 'login'
       union all
       -- #1282 A4: a Table's default view saved, or undone.
-      select created_by, 'table_default', ref_table, ref_table, created_at, row_id::text
+      select created_by, 'table_default', ref_table, ref_table, created_at, row_id::text, null
       from table_view_default
     ), marked as (
       select *,
              case when lag(kind) over w = kind and lag(who) over w is not distinct from who
                    and lag(sub) over w is not distinct from sub and lag(label) over w is not distinct from label
+                   and lag(tester) over w is not distinct from tester
                   then 0 else 1 end as starts
       from stream
       window w as (order by at desc, id desc)
@@ -1197,7 +1201,7 @@ app.get('/api/activity_feed', async (c) => {
       select *, sum(starts) over (order by at desc, id desc rows unbounded preceding) as run
       from marked
     )
-    select r.who, r.kind, r.sub, r.label, r.at, r.id, n.count
+    select r.who, r.kind, r.sub, r.label, r.at, r.id, r.tester, n.count
     from runs r
     join (select run, count(*)::int as count from runs where run <= ${limit} group by run) n using (run)
     where r.starts = 1
@@ -1223,6 +1227,7 @@ app.get('/api/activity_feed', async (c) => {
       : {
           who: r.who as string,
           kind: 'change',
+          ...(r.tester ? { tester: String(r.tester) } : {}),
           label,
           sub,
           path: sub && label ? rowHref(sub, label) : '',
@@ -1231,13 +1236,16 @@ app.get('/api/activity_feed', async (c) => {
         }
   })
   const names = await whoLabels(items.map((i) => i.who))
+  const testers = await actorNames(items.map((i) => ('tester' in i ? i.tester : null)))
   const titleOf = await feedRowTitles(user, items.map((i) => (i.kind === 'change' ? { table: i.sub, row_id: i.label } : {})))
   return c.json({
-    items: items.map(({ who: id, ...i }) => {
+    items: items.map(({ who: id, ...item }) => {
+      const { tester, ...i } = item as typeof item & { tester?: string }
       const title = i.kind === 'change' ? titleOf(i.sub, i.label) : undefined
       return {
         who_name: names.get(id)!.name,
         who_role: names.get(id)!.role,
+        ...(tester ? { acting: { tester_name: testers.get(tester) ?? 'Unknown person' } } : {}),
         ...i,
         ...(title ? { title } : {}),
       }
@@ -1391,6 +1399,12 @@ app.get('/api/people/waiting_for_access/count', async (c) => {
 app.post('/api/acting_marks', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { table?: unknown; rows?: unknown } | null
   return c.json(await actingMarks(body?.table, body?.rows, who(c)))
+})
+
+// #1496: who is named on rows (name, label, and the tester when it was done while acting), for every screen.
+app.post('/api/row_people', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { table?: unknown; rows?: unknown; columns?: unknown } | null
+  return c.json(await rowPeople(body?.table, body?.rows, body?.columns, who(c)))
 })
 
 // #955: a page that found the person has no access to it (Featherbase's

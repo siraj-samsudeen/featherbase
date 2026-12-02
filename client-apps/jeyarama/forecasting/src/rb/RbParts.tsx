@@ -1,6 +1,7 @@
 // The RB review's own pieces (the agreed prototype): the breadcrumb, and the Approvals tab (progress by store, proposals waiting, questions RB can answer).
 import { useState, type MouseEvent } from 'react'
-import { Breadcrumbs, Button, Chip, Notice, RecordLink, TABLE_CLASSES, cellClasses, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Breadcrumbs, Button, Chip, Notice, RecordLink, RowPersonLabel, TABLE_CLASSES, cellClasses, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import type { RowPerson } from '../api'
 import { count, type Line } from '../shared/model'
 import { Hover } from '../shared/Hover'
 import { ProposalCard } from '../shared/Proposals'
@@ -30,7 +31,8 @@ export function Crumbs({ steps, hint, onStep }: { steps: CrumbStep[]; hint?: str
   )
 }
 
-export interface RbQuestion { id: number; line: Line; by: string; text: string; answer: string | null }
+/** A question to RB: who asked, by name, and on a real Run as the platform labels them (#1498). */
+export interface RbQuestion { id: number; line: Line; by: string; byPerson?: RowPerson; text: string; answer: string | null }
 
 /** Approvals (Two Tabs) or Pending: how far each store has got, the proposals waiting, the questions. */
 export function PendingTab({ progress, proposals, lineOf, questions, hrefFor, onStore, onLine, onAnswer, madeUp = true }: {
@@ -47,16 +49,16 @@ export function PendingTab({ progress, proposals, lineOf, questions, hrefFor, on
       <h2 className="fr-sec">By store {madeUp && <Sample text="Review progress, oldest waiting and questions are made up until the app records them" />}<span className="fr-dim">click a store to open it</span></h2>
       <div className="fr-scroll">
         <table className={TABLE_CLASSES} data-testid="rb-by-store">
-          <thead><tr>{heads.map((h, i) => <th key={h} className={headCellClasses({ first: i === 0, last: i === heads.length - 1, className: num(i) ? 'text-right' : '' })}>{h}</th>)}</tr></thead>
+          <thead><tr>{heads.map((h, i) => <th key={h} className={headCellClasses({ kind: num(i) ? 'count' : 'text', first: i === 0, last: i === heads.length - 1 })}>{h}</th>)}</tr></thead>
           <tbody>{progress.map(x => (
             <tr key={x.store} className="group cursor-pointer" data-store={x.store} onClick={() => onStore(x.store)}>
               <td className={cellClasses({ first: true })}><button type="button" className="fr-link" onClick={e => { e.stopPropagation(); onStore(x.store) }}><b>{x.store}</b> {x.storeName}</button></td>
               <td className={cellClasses()}>{x.region}</td>
               <td className={cellClasses()}><span className="rb-prog" aria-hidden><i style={{ width: `${x.answered}%` }} /></span>{x.answered}%</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{count(x.lines)}</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{x.waiting || '—'}</td>
-              <td className={cellClasses({ className: 'text-right tabular-nums' })}>{x.waiting ? `${x.oldest} day${x.oldest === 1 ? '' : 's'}` : '—'}</td>
-              <td className={cellClasses({ last: true, className: 'text-right tabular-nums' })}>{x.questions || '—'}</td>
+              <td className={cellClasses({ kind: 'count' })}>{count(x.lines)}</td>
+              <td className={cellClasses({ kind: 'count' })}>{x.waiting || '—'}</td>
+              <td className={cellClasses({ kind: 'count' })}>{x.waiting ? `${x.oldest} day${x.oldest === 1 ? '' : 's'}` : '—'}</td>
+              <td className={cellClasses({ kind: 'count', last: true })}>{x.questions || '—'}</td>
             </tr>))}</tbody>
         </table>
       </div>
@@ -73,7 +75,7 @@ function QuestionCard({ q, hrefFor, onLine, onAnswer }: { q: RbQuestion; hrefFor
   const l = q.line
   return (
     <div className="fr-pcard" data-testid="rb-question">
-      <div className="fr-pwho"><span className="fr-avatar">{q.by.slice(0, 1)}</span><span><b>{q.by}</b> · about {l.store} ·{' '}
+      <div className="fr-pwho"><span className="fr-avatar">{q.by.slice(0, 1)}</span><span><b>{q.byPerson ? <RowPersonLabel person={q.byPerson} /> : q.by}</b> · about {l.store} ·{' '}
         <RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => onLine(l.rowId)} /></span>
         <Sample text="A made-up question until the app records them" /></div>
       <div>“{q.text}”</div>

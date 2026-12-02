@@ -1,7 +1,6 @@
 /* The Store Manager review's own look (#1419), on Shop Floor's tokens, measured from the agreed prototype: the
    approvals table (TableLook's cells; numbers right-aligned), the Section Board's queue, tiles and meter. */
 .sm-approvals > * > tr > td, .sm-approvals > * > tr > th { white-space: nowrap; }
-.sm-approvals > * > tr > .sm-num { text-align: right; font-variant-numeric: tabular-nums; }
 .sm-approvals > tbody > tr > .sm-wrap { white-space: normal; min-width: 200px; }
 .sm-approvals > tbody > tr > td:first-child { min-width: 250px; }
 .sm-name { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }

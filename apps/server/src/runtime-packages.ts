@@ -40,6 +40,8 @@ interface PackageHookContext {
   /** #1217: the writer's roles, read fresh for this save, so a rule can treat writers differently. */
   readonly roles: readonly string[]
   isNew: boolean
+  /** #1498: set when Act as Undo retires a row a tester made while acting (the session undone); absent on any other save. */
+  readonly undo?: { readonly session: string }
   documents: Pick<import('shared').RuntimeActionContext['documents'], 'get' | 'list' | 'members'>
   /** #1428: the instance Tables the app reads (`baseTables.read`), only the declared columns, read-only. */
   readonly baseTables: import('shared').BaseTablesHelper
@@ -659,7 +661,7 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
         try {
           await (validator as Validator)({
             baseTables: base.helper,
-            row: ctx.row, old: ctx.old, user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
+            row: ctx.row, old: ctx.old, user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew, ...(ctx.undo ? { undo: { session: ctx.undo.session } } : {}),
             now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
             documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),
             reject(message, fields) {

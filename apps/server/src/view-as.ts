@@ -353,7 +353,7 @@ export async function viewAsState(user: SessionUser) {
 }
 
 /** Featherbase's reads that are sent as POST (a body too large for an address), and the record of an export, which is a read's own audit row. */
-const READ_POSTS = new Set(['/api/access_request', '/api/access_log', '/api/acting_marks', '/api/dashboard/count', '/api/dashboard/chart', '/api/report_chart', '/api/run_script_report', '/api/row_titles', '/api/people/names', '/api/people/actor_names'])
+const READ_POSTS = new Set(['/api/access_request', '/api/access_log', '/api/acting_marks', '/api/row_people', '/api/dashboard/count', '/api/dashboard/chart', '/api/report_chart', '/api/run_script_report', '/api/row_titles', '/api/people/names', '/api/people/actor_names'])
 
 /** #1469: the tester's own preferences: theirs in either mode, never the person's. */
 const OWN_PREFERENCE = /^\/api\/(?:set_theme|set_language|user_settings\/[^/]+(?:\/reset)?)$/

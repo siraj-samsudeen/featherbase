@@ -34,6 +34,10 @@ export async function actAsApp(change: (manifest: Record<string, any>) => void =
   await writeFile(file, JSON.stringify(manifest))
   await appendFile(resolve(directory, 'server.mjs'), `
 export const reads = { people: ({ payload }) => (payload.persons ?? []).map(person => ({ person, name: '' })) }
+// #1498: a row titled "Keep me" refuses to be retired, the way an app's own rule can.
+export const validators = { 'actionproof.work': ({ row, old, reject }) => {
+  if (row.retired_at && !old?.retired_at && row.title === 'Keep me') reject('A row titled Keep me stays')
+} }
 `)
   return directory
 }
@@ -43,9 +47,18 @@ export const pinned = (client: TestClient) => makeClient({ request: (path, init)
   ...init, headers: { ...init?.headers, 'X-Featherbase-App-Version': 'actionproof@1.1.0' },
 }) }, client.token, client.user)
 
+/** #1496, #1498: the work rows with a grid of lines and a "decided by" that names a person. */
+export const LINE = 'actionproof.work_line'
+export function withGridAndDecider(manifest: Record<string, any>) {
+  // A grid's Table comes before the Table it is a grid of.
+  manifest.tables.unshift({ name: LINE, label: 'Work Line', kind: 'sub_table', columns: [{ column_name: 'item', label: 'Item', column_type: 'Data' }] })
+  manifest.tables.find((t: { name: string }) => t.name === WORK).columns.push({ column_name: 'lines', label: 'Lines', column_type: 'Sub-table', row_table: LINE },
+    { column_name: 'decided_by', label: 'Decided By', column_type: 'Reference', reference_table: 'Person' })
+}
+
 /** The app installed, and the made-up people of every scenario: Priya acts, Ravi only views, Meena and Arun are acted as. */
-export async function actAsWorld(admin: TestClient, createUser: CreateUserFn) {
-  expect(await discoverPackages([await actAsApp()])).toEqual([])
+export async function actAsWorld(admin: TestClient, createUser: CreateUserFn, change?: (manifest: Record<string, any>) => void) {
+  expect(await discoverPackages([await actAsApp(change)])).toEqual([])
   await admin.post('/api/install_app', { name: 'actionproof' })
   const make = async (fullName: string, roles: string[]) => pinned(await createUser({ email: `${fullName.toLowerCase().replace(/\W+/g, '.')}@example.test`, fullName, roles }))
   return {

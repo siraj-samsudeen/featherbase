@@ -4,7 +4,7 @@ import { ModuleCrumb } from './ModuleCrumb'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { rowDisplayTitle, type ListLayout } from 'shared'
+import { rowDisplayTitle, type ListLayout, PERSON_STAMPS } from 'shared'
 import { ApiError, api, getToken, listResource } from '../lib/api'
 import { useNavigation } from '../lib/navigation'
 import { TreeOfAll } from './RelationTree'
@@ -444,7 +444,7 @@ export function ListView({
 
   const rows = list.isError ? [] : list.data?.data ?? []
   // #1469: asked only when the list shows who created or changed a row.
-  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => c.column_name === 'created_by' || c.column_name === 'updated_by'), list.dataUpdatedAt)
+  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => (PERSON_STAMPS as readonly string[]).includes(c.column_name)), list.dataUpdatedAt)
   // #1340: what the app describing this Table says about the rows shown: its columns after the Table's own, and its
   // Record actions. Nothing when no app describes it, or not to this viewer.
   const listFacts = useListFacts(table, rows.map((r) => String(r.row_id)), Boolean(meta.data) && !list.isPending)
@@ -1270,6 +1270,8 @@ export function ListView({
           {recordPanel && <div className="w-[min(430px,45%)] shrink-0">{recordPanel}</div>}
         </div>
       ) : narrow ? (
+        // #1496: the phone list's cells carry the Act as mark too, as the table's do.
+        <ActingMarksContext.Provider value={actingMarks}>
         <PhoneList
           table={table}
           titleColumn={meta.data?.title_column}
@@ -1298,13 +1300,16 @@ export function ListView({
             </div>
           }
         />
+        </ActingMarksContext.Provider>
       ) : layout === 'split' ? (
         // #1259: List And Record: the cards on the left, the open record beside them.
         <div className="flex min-h-0 items-stretch gap-3" data-testid="list-split">
           <div className="flex w-[330px] shrink-0 flex-col rounded-xl bg-surface p-1.5 shadow-sm" ref={setTableScroll}>
             {rows.length ? (
-              <RecordCards table={table} titleColumn={meta.data?.title_column} rows={rows} columns={columns} settings={settings}
-                open={paneRow} onOpen={(row) => openPane?.({ table, row })} />
+              <ActingMarksContext.Provider value={actingMarks}>
+                <RecordCards table={table} titleColumn={meta.data?.title_column} rows={rows} columns={columns} settings={settings}
+                  open={paneRow} onOpen={(row) => openPane?.({ table, row })} />
+              </ActingMarksContext.Provider>
             ) : <p className="px-3 py-6 text-center text-sm text-ink-subtle">{noRows}</p>}
           </div>
           <div className="min-w-0 flex-1">

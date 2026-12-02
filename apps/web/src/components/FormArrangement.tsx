@@ -7,6 +7,7 @@ import { Link as RouterLink } from '@tanstack/react-router'
 import { api } from '../lib/api'
 import { ROW_STAMPS, linkRowsTable, type ColumnDef, type TableMeta } from '../lib/meta'
 import { PrincipalLink } from '../lib/people'
+import { ActingBy, useActingMarks } from './ActAs'
 import { formatValue, type Settings } from '../lib/settings'
 import { RowTitle } from '../lib/row-titles'
 import { RowLink } from '../lib/row-name'
@@ -402,6 +403,8 @@ function stampDay(value: unknown): string {
 /** "Created 04-Nov-2026 by Asha, updated 05-Nov-2026 by Ravi": the row's
  *  own stamps (ROW_STAMPS, as the reading presentation names them). */
 function RowStamps({ values, table }: { values: Record<string, unknown>; table?: string }) {
+  // #1496: who really created or last changed it, where a tester did while acting.
+  const marks = useActingMarks(table ?? '', [String(values.row_id ?? '')], Boolean(table && values.row_id), values.updated_at)?.[String(values.row_id ?? '')]
   const parts = (['created_at', 'updated_at'] as const).flatMap((at) => {
     const day = isEmpty(values[at]) ? '' : stampDay(values[at])
     if (!day) return []
@@ -412,7 +415,7 @@ function RowStamps({ values, table }: { values: Record<string, unknown>; table?:
     <span key={p.at}>
       {i > 0 && ', '}
       {i > 0 ? ROW_STAMPS[p.at].label.toLowerCase() : ROW_STAMPS[p.at].label} {p.day}
-      {p.by && <> by <PrincipalLink id={p.by} actorOf={table} /></>}
+      {p.by && <> by <PrincipalLink id={p.by} actorOf={table} /><ActingBy mark={p.at === 'created_at' ? marks?.created : marks?.updated} beside={p.by} /></>}
     </span>
   ))}</>
 }

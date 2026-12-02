@@ -62,12 +62,12 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   const all = filters.lines
   // the Chief Executive from the org chart (ownerOf): the page never opens without one
   const header = chainHeader(chain, person?.name ?? '', 'Chief Executive')
-  const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Chief Executive' })
+  const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Chief Executive' })
   // RB changes any line, final at once, and asks about it (#1467); a button is drawn only where the rule says so
   const actor = actorOf(me, person)
   const answer = (l: Line) => <Writes>
     {can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
-      onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent']} aop
+      onPropose={pr => review.actions.propose(l, pr)} onWithdraw={() => void review.actions.withdraw?.(l)} canAccept={false} modes={['month_value', 'month_percent']} aop
       title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />}
     <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? t => void review.actions.ask(l, t) : undefined} />
   </Writes>
@@ -84,7 +84,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   // the made-up chain's sample questions; a real Run's questions to RB are not written anywhere yet, so none show (#1442)
   const [questions, setQuestions] = useState<RbQuestion[]>(() => (chain.real ? [] : chain.proposals).slice(0, 3).flatMap((p, i) => {
     const l = byRow.get(p.line)
-    return l ? [{ id: i, line: l, by: `${p.by} · Team Leader`, text: QUESTION_TEXTS[i], answer: null }] : []
+    return l ? [{ id: i, line: l, by: `${p.by} · Team Leader`, ...(p.byPerson ? { byPerson: p.byPerson } : {}), text: QUESTION_TEXTS[i], answer: null }] : []
   }))
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth))
   useEffect(() => { const on = () => setWidth(window.innerWidth); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])
@@ -159,7 +159,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
     <ReviewTree header={header} view={shown} lines={here} levels={next ? [next] : []} totalLabel={title} firstHeading={next?.name ?? 'Subcategory'}
       sort={sort} onSort={setSort} openNodes={new Set()} onToggleNode={() => {}} open={null} onOpen={() => {}} hrefFor={hrefFor} smallUnder={SMALL_UNDER}
       linePills={l => review.linePills(l, false)} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} />
+      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} finalOf={review.finalOf} />
   </>
   const paneView = pane && (
     <DrillPane place={place} onClose={() => setPane(null)}

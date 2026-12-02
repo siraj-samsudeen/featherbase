@@ -138,7 +138,7 @@ test('Exit with changes asks: Show them, Undo all or Keep them, and says what Un
   await userEvent.click(within(banner).getByTestId('view-as-exit'))
   const dialog = await screen.findByTestId('exit-act-as', {}, WAIT)
   await waitFor(() => expect(within(dialog).getByRole('heading')).toHaveTextContent('You made 2 changes as Meena Leader'), WAIT)
-  expect(within(dialog).getByTestId('exit-act-as-limits')).toHaveTextContent('Undo puts each row back as it was before the session. It cannot take back notifications and emails already sent, or anything that left Featherbase. A row someone changed since is left as it is.')
+  expect(within(dialog).getByTestId('exit-act-as-limits')).toHaveTextContent('Undo puts each row back as it was before the session, and retires each row the session made. It cannot take back notifications and emails already sent, or anything that left Featherbase. A row someone changed since is left as it is.')
   expect(reload).not.toHaveBeenCalled()
   // Escape or a click outside goes back to the session.
   fireEvent.keyDown(dialog, { key: 'Escape' })
@@ -147,10 +147,10 @@ test('Exit with changes asks: Show them, Undo all or Keep them, and says what Un
   await userEvent.click(within(banner).getByTestId('view-as-exit'))
   await userEvent.click(await screen.findByTestId('exit-show', {}, WAIT))
   expect(await screen.findAllByTestId('act-change', {}, WAIT)).toHaveLength(2)
-  // Undo from the list: both rows go back; the dialog then offers only Exit.
+  // Undo from the list: the changed row goes back, the made one is retired; the dialog then offers only Exit.
   await userEvent.click(screen.getByTestId('act-undo'))
-  expect(await screen.findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('2 rows were put back.')
-  expect(await sql`select row_id, title from actionproof.work`).toEqual([{ row_id: 'meena-1', title: 'Count the shelf' }])
+  expect(await screen.findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 retired · 1 put back.')
+  expect(await sql`select row_id, title from actionproof.work where retired_at is null`).toEqual([{ row_id: 'meena-1', title: 'Count the shelf' }])
   await waitFor(() => expect(screen.getAllByTestId('act-change-undone')).toHaveLength(2), WAIT)
   expect(screen.getByTestId('act-session-undone')).toHaveTextContent('Undone by Priya Tester')
   expect(screen.queryByTestId('act-undo')).toBeNull()
@@ -174,7 +174,7 @@ test('Undo all at Exit undoes at once and shows what it left alone; Keep them ju
   const banner = await screen.findByTestId('view-as-banner', {}, WAIT)
   await userEvent.click(within(banner).getByTestId('view-as-exit'))
   await userEvent.click(await screen.findByTestId('exit-undo', {}, WAIT))
-  expect(await screen.findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 row was put back. 1 was left as it is, shown below with the reason.')
+  expect(await screen.findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('0 retired · 1 put back. 1 was left as it is, shown below with the reason.')
   expect(await screen.findByTestId('act-change-skipped', {}, WAIT)).toHaveTextContent('Not undone. It was changed again since, outside this session.')
   expect(await sql`select row_id, title from actionproof.work order by row_id`).toEqual([{ row_id: 'meena-1', title: 'Hers again' }, { row_id: 'meena-2', title: 'Second' }])
   expect(reload).not.toHaveBeenCalled()
