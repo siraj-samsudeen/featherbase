@@ -8,7 +8,9 @@ import { inr } from './shared/model'
  *  name, and its forecast in the previous load (null when it is new) and in this one. */
 export interface Move { store_code: string; subcategory_name: string; before: number | null; after: number | null }
 /** An answer given on an earlier Run, as forecast_line_review holds it, with the Feather Forecast it was given against. */
-export interface PastAnswer { store_code: string; subcategory_name: string; reviewer: string; forecast_month: string | null; engine_value_before_tax: number | null }
+export interface PastAnswer { store_code: string; subcategory_name: string
+  /** Who gave it: the answer's created_by, a Person id (#1498). */
+  by: string; forecast_month: string | null; engine_value_before_tax: number | null }
 export interface Notice { person: string; subject: string; body: string; path: string }
 
 /** More than 10% away from the figure an answer was given against: the review's own test (carry.ts). */
@@ -17,8 +19,9 @@ const away = (from: number, to: number) => from !== 0 && Math.abs(to - from) * 1
 /** Who to tell, and what. An answer is asked for again when today's Feather Forecast is more than 10% from the one it
  *  was given against, exactly as the review decides (carry.ts); its writer is told on the load that first puts it
  *  there, so a later load that leaves it there tells no one again. The store's Store Managers hear of the same
- *  subcategories, in their own words. One notice per person; people are named on answers by their name, and
- *  `people` maps a name to the Person to notify (a name with no Person is left out). `storeManagers` names each
+ *  subcategories, in their own words. One notice per person; an answer names who gave it by Person id, and `people`
+ *  maps each Person to their name for the notice's words (a Person not in it, one who is gone, is left out; two who
+ *  share a name are each told, #1498). `storeManagers` names each
  *  store's Store Managers by Person (from their Employee row, #1438), so two managers who share a name are both told. */
 export function noticesFor(moves: Move[], answers: PastAnswer[], month: string,
   people: Record<string, string>, storeManagers: Record<string, string[]>): Notice[] {
@@ -30,14 +33,15 @@ export function noticesFor(moves: Move[], answers: PastAnswer[], month: string,
       const given = a.engine_value_before_tax ?? m.before
       if (given == null || !away(given, m.after) || (m.before != null && away(given, m.before))) continue
       const line = `${m.subcategory_name}: ${inr(given)} → ${inr(m.after)}`
-      add(mine, a.reviewer, line)
-      for (const manager of storeManagers[m.store_code] ?? []) add(team, manager, `${line} (answered by ${a.reviewer})`)
+      if (!(a.by in people)) continue
+      add(mine, a.by, line)
+      for (const manager of storeManagers[m.store_code] ?? []) add(team, manager, `${line} (answered by ${people[a.by] || 'someone'})`)
     }
   }
   const subject = (lines: string[]) => (lines.length === 1 ? `Feather Forecast moved for ${lines[0].split(':')[0]}: answer again` : `Feather Forecast moved for ${lines.length} subcategories: answer again`)
   const notice = (person: string | undefined, lines: string[], body: string): Notice[] => (person ? [{ person, subject: subject(lines), body, path: '/forecasting/?view=section' }] : [])
   return [
-    ...[...mine].flatMap(([name, lines]) => notice(people[name], lines,
+    ...[...mine].flatMap(([person, lines]) => notice(person, lines,
       `The new official Run moved Feather Forecast by more than ${MOVED_PCT}% where you had answered:\n${lines.map(l => `- ${l}`).join('\n')}\nYour earlier answer no longer counts for these; please look again.`)),
     ...[...team].flatMap(([person, lines]) => notice(person, lines,
       `The new official Run moved Feather Forecast by more than ${MOVED_PCT}% where your store's team had answered:\n${lines.map(l => `- ${l}`).join('\n')}\nThose answers no longer count; the review asks for them again.`)

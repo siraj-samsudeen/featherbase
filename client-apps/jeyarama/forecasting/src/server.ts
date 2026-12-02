@@ -354,7 +354,8 @@ export const jobs = {
     const moves = (await ctx.newLoad.moves({ by: ['forecast_month', 'store_code', 'store_short_code', 'subcategory_name'], measure: 'forecast_value_before_tax', threshold: 0 }))
       .filter(m => m.after != null)
     if (!moves.length) { ctx.setResult('Feather Forecast is unchanged'); return }
-    const people = Object.fromEntries((await ctx.people.list()).filter(p => p.full_name).map(p => [p.full_name!, p.person]))
+    // each Person and their name: an answer names who gave it by Person id (#1498)
+    const people = Object.fromEntries((await ctx.people.list()).map(p => [p.person, p.full_name ?? '']))
     // each store's Store Managers today (the org chart names them; the store's short code is its Site)
     const managers: Record<string, string[]> = {}
     const base = ctx.baseTables
@@ -371,7 +372,7 @@ export const jobs = {
         .map(m => ({ store_code: String(m.group.store_code), subcategory_name: String(m.group.subcategory_name), before: m.before == null ? null : Number(m.before), after: Number(m.after) }))
       const answers = (await ctx.documents.list('forecasting.forecast_line_review', { filters: [['forecast_month', '=', month],
         ['subcategory_name', 'in', [...new Set(mine.map(m => m.subcategory_name))]]], limit: 50000 }))
-        .map(r => ({ store_code: String(r.store_code), subcategory_name: String(r.subcategory_name), reviewer: String(r.reviewer),
+        .map(r => ({ store_code: String(r.store_code), subcategory_name: String(r.subcategory_name), by: String(r.created_by ?? ''),
           forecast_month: r.forecast_month == null ? null : r.forecast_month instanceof Date ? r.forecast_month.toISOString().slice(0, 10) : String(r.forecast_month).slice(0, 10),
           engine_value_before_tax: r.engine_value_before_tax == null || r.engine_value_before_tax === '' ? null : Number(r.engine_value_before_tax) }))
       for (const n of noticesFor(mine, answers, month, people, managers)) if (await ctx.people.notify(n.person, { subject: n.subject, body: n.body, email: false, path: n.path })) told++
