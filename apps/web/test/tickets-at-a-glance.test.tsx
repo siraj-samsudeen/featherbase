@@ -38,27 +38,30 @@ describe('the ticket page reads at a glance (#1233)', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   // Start 60 (#1492: a new ticket starts first), Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92,
-  // then #1492's Resolve ticket 132 and Cancel ticket 124 last; More ▾ 68, 6px between: all eight need 962.
-  const ALL = ['Start', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket', 'Cancel ticket']
+  // then #1492's Resolve ticket 132 last; More ▾ 68, 6px between: all seven need 832. #1492's ✕ Cancel ticket (140)
+  // stands at the right end, never under More, and the others fit in what it leaves.
+  const ALL = ['Start', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket']
+  const CANCEL = '✕ Cancel ticket'
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     const { resize } = layout(1000)
     await open(t, 'Support')
     resize(1000)
-    expect(shownActions()).toEqual(ALL)
+    expect(shownActions()).toEqual([...ALL, CANCEL])
     expect(within(actions()).queryByRole('button', { name: 'More ▾' })).toBeNull()
+    expect(within(actions()).getByRole('button', { name: 'Cancel ticket' })).toHaveClass('danger')
     resize(500)
-    expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'More ▾'])
+    expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'More ▾', CANCEL])
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const menu = within(actions()).getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket', 'Cancel ticket'])
+    expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Link work' }))
     expect(within(actions()).queryByRole('menu')).toBeNull()
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Evidence' })).toHaveAttribute('aria-selected', 'true'))
     expect(document.getElementById('action-link')).not.toBeNull()
     resize(800)
-    expect(shownActions()).toEqual([...ALL.slice(0, 6), 'More ▾'])
+    expect(shownActions()).toEqual([...ALL.slice(0, 4), 'More ▾', CANCEL])
   })
 
   test('#1492: a move\'s form opens in the Workflow tab only when it is chosen', async ({ admin, createUser }) => {

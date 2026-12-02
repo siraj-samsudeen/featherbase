@@ -245,12 +245,16 @@ function availableActions(now: {
 }
 // The header's actions row. Each button opens the form that does the work.
 function TicketActions({
-  actions,
+  actions: all,
   choose,
 }: {
   actions: HeaderAction[]
   choose: (action: HeaderAction) => void
 }) {
+  // #1492: Cancel stands apart at the row's right end, red, never under More.
+  const cancel = all.find((item) => item.key === 'cancel')
+  const actions = all.filter((item) => item !== cancel)
+  const end = useRef<HTMLButtonElement>(null)
   // #1233 (UX spec 4): the next state first, as the primary button, then Add note, then the rest.
   const lead = actions.find((item) => !SIDE_ACTIONS.includes(item.key))
   const note = actions.find((item) => item.key === 'note')
@@ -264,15 +268,16 @@ function TicketActions({
     const recount = () => {
       if (!row.current || !ruler.current) return
       const widths = [...ruler.current.children].map((button) => button.getBoundingClientRect().width)
-      setFits(fitCount(widths.slice(0, -1), widths.at(-1) ?? 0, row.current.clientWidth, ACTION_GAP))
+      const reserved = end.current ? end.current.getBoundingClientRect().width + ACTION_GAP : 0
+      setFits(fitCount(widths.slice(0, -1), widths.at(-1) ?? 0, Math.max(0, row.current.clientWidth - reserved), ACTION_GAP))
     }
     recount()
     if (typeof ResizeObserver !== 'function' || !row.current) return
     const observer = new ResizeObserver(recount)
     observer.observe(row.current)
     return () => observer.disconnect()
-  }, [keys])
-  if (!ordered.length) return null
+  }, [keys, !!cancel])
+  if (!ordered.length && !cancel) return null
   const shown = ordered.slice(0, fits)
   const menu = ordered.slice(fits)
   const style = (item: HeaderAction) => (item === lead ? 'primary' : 'secondary')
@@ -282,6 +287,11 @@ function TicketActions({
         <button key={item.key} type="button" className={style(item)} onClick={() => choose(item)}>{item.label}</button>
       ))}
       {menu.length > 0 && <MoreActions actions={menu} choose={choose} />}
+      {cancel && (
+        <button type="button" className="secondary danger end-action" ref={end} onClick={() => choose(cancel)}>
+          <span aria-hidden="true">✕ </span>{cancel.label}
+        </button>
+      )}
       {/* Every button at its own width, unseen, so the row knows how many fit. */}
       <div className="header-actions-ruler" ref={ruler} aria-hidden="true" inert>
         {ordered.map((item) => <button key={item.key} type="button" tabIndex={-1} className={style(item)}>{item.label}</button>)}
