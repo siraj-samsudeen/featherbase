@@ -103,15 +103,16 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
   }
   // a Store Manager explains their store's sections and subcategories; a section the org chart places nowhere can't be
   // #1467: the store's Store Manager explains its days (shared/can.ts); RB, a head, anyone else reads
-  const actor: Person | null = !me ? null : !me.admin ? me.person : region ? null
+  const actor: Person | null = !me || me.lookOnly ? null : !me.admin ? me.person : region ? null
     : { employees: stores.get(first.store)?.org.storeManagerIds ?? [], jobs: [{ role: 'Store Manager', store: first.store }] }
   const mayExplain = !region && can(actor, 'explain_day', { store: first.store, section: null, head: null })
   const canExplain = (a: DayAt) => mayExplain && (a.path.length === levels.length || !!a.sub) && a.members[0]?.section !== NO_SECTION
   const save = async (d: ExplainDraft, replacing: DayExplanation | undefined, a: DayAt) => {
     const s0 = a.members[0], got = stores.get(s0.store ?? '')!
-    const mine = replacing && replacing.by === speaker ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
+    // the writer's own earlier explanation is the one they created (#1498); the server names who wrote it
+    const mine = replacing && me && replacing.by === me.id ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
     await saveRow('forecasting.day_explanation', { ...mine, run_id: got.store.run.run_id, store_code: got.store.storeCode, section_name: s0.section, subcategory_name: d.subcategory,
-      explained_date: `${monthKey}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note, explained_by: speaker })
+      explained_date: `${monthKey}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note })
     const fresh = await loadExplanations(got.store)
     setStores(m => new Map(m).set(got.store.store, { ...got, explanations: fresh }))
   }

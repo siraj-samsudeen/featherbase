@@ -254,7 +254,7 @@ export default function SourceBrowser({ name, connect }: { name: string; connect
         <div className={cardClasses('overflow-x-auto p-0')}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border text-left text-xs text-ink-muted">
+              <tr className="border-b border-border text-xs text-ink-muted">
                 <th className="w-8 px-3 py-2" />
                 <th className="px-3 py-2">Source table</th>
                 <th className="px-3 py-2">Primary key</th>

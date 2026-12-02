@@ -61,7 +61,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   const all = filters.lines
   // the Chief Executive from the org chart (ownerOf): the page never opens without one
   const header = chainHeader(chain, person?.name ?? '', 'Chief Executive')
-  const review = useChainReview(chain.proposals, { chain, person: header.person, role: 'Chief Executive' })
+  const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Chief Executive' })
   // RB changes any line, final at once, and asks about it (#1467); a button is drawn only where the rule says so
   const actor = actorOf(me, person)
   const answer = (l: Line) => <>
@@ -83,7 +83,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   // the made-up chain's sample questions; a real Run's questions to RB are not written anywhere yet, so none show (#1442)
   const [questions, setQuestions] = useState<RbQuestion[]>(() => (chain.real ? [] : chain.proposals).slice(0, 3).flatMap((p, i) => {
     const l = byRow.get(p.line)
-    return l ? [{ id: i, line: l, by: `${p.by} · Team Leader`, text: QUESTION_TEXTS[i], answer: null }] : []
+    return l ? [{ id: i, line: l, by: `${p.by} · Team Leader`, ...(p.byPerson ? { byPerson: p.byPerson } : {}), text: QUESTION_TEXTS[i], answer: null }] : []
   }))
   const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth))
   useEffect(() => { const on = () => setWidth(window.innerWidth); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on) }, [])

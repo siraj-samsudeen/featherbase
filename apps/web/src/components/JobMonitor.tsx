@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, getSessionUser, listResource } from '../lib/api'
 import { useRealtime } from '../lib/realtime'
-import { buttonClasses, cardClasses } from '@featherbase/shop-floor'
+import { buttonClasses, cardClasses, columnAlignClasses, fmtCount } from '@featherbase/shop-floor'
 
 // JOB-004: monitor background jobs and retry failed ones from the Admin UI.
 // The Queue section of the Jobs page (#464).
@@ -83,26 +83,26 @@ export function JobMonitor() {
       <div className={cardClasses('overflow-x-auto')}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border text-left text-ink-muted">
-              <th className="px-3 py-2 font-medium">Method</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2 font-medium">Attempts</th>
-              <th className="px-3 py-2 font-medium">Error</th>
-              <th className="px-3 py-2 font-medium"></th>
+            <tr className="border-b border-border text-ink-muted">
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses('text')}`}>Method</th>
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses('status')}`}>Status</th>
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses('count')}`}>Attempts</th>
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses('text')}`}>Error</th>
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses('text')}`}></th>
             </tr>
           </thead>
           <tbody data-testid="job-rows">
             {rows.map((j) => (
               <tr key={j.row_id} className="border-b border-border last:border-0" data-testid={`job-${j.row_id}`}>
-                <td className="px-3 py-2 font-medium text-ink">{j.method}</td>
-                <td className={`px-3 py-2 ${STATUS_STYLE[j.job_status] ?? ''}`} data-testid={`job-status-${j.row_id}`}>
+                <td className={`px-3 py-2 font-medium text-ink ${columnAlignClasses('text')}`}>{j.method}</td>
+                <td className={`px-3 py-2 ${columnAlignClasses('status')} ${STATUS_STYLE[j.job_status] ?? ''}`} data-testid={`job-status-${j.row_id}`}>
                   {j.job_status}
                 </td>
-                <td className="px-3 py-2 text-ink-muted">{String(j.attempts)}</td>
-                <td className="max-w-xs truncate px-3 py-2 text-xs text-ink-subtle" title={j.error ?? ''}>
+                <td className={`px-3 py-2 text-ink-muted ${columnAlignClasses('count')}`}>{fmtCount(Number(j.attempts))}</td>
+                <td className={`max-w-xs truncate px-3 py-2 text-xs text-ink-subtle ${columnAlignClasses('text')}`} title={j.error ?? ''}>
                   {j.error ?? '—'}
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td className={`px-3 py-2 ${columnAlignClasses('text')}`}>
                   {j.job_status === 'failed' && (
                     <button
                       className={buttonClasses()}

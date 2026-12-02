@@ -1,7 +1,7 @@
 // Questions on a subcategory (TL-33): the thread in an opened subcategory, and My questions in the page header.
 // Answers come from the Forecast Creator and Forecast Reviewer roles, as Comments on the question.
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Button, MENU_HEADING_CLASSES, RecordLink, StatusPill, inputClasses, labelClasses, menuClasses, menuItemClasses } from '@featherbase/shop-floor'
+import { Bell, Button, MENU_HEADING_CLASSES, RecordLink, RowPersonLabel, StatusPill, inputClasses, labelClasses, menuClasses, menuItemClasses } from '@featherbase/shop-floor'
 import type { Line } from './model'
 import { when, type Question } from './review'
 
@@ -16,7 +16,7 @@ export function Questions({ l, questions, initial, onAsk }: { l: Line; questions
       <div key={q.id} className="fr-thread">
         <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{initial}</span>You asked · {when(q.askedAt)}</div>{q.text}</div>
         {q.answer
-          ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>FC</span>{q.answer.by} · answered</div>{q.answer.text}</div>
+          ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>FC</span>{q.answer.byPerson && <><RowPersonLabel person={q.answer.byPerson} />{' · '}</>}{q.answer.by} · answered</div>{q.answer.text}</div>
           : <div className="fr-waiting">Waiting for a Forecast Creator or Reviewer. You can still accept or change the forecast meanwhile.</div>}
       </div>))}</div>
     {!onAsk ? null : asking

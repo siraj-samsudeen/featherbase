@@ -15,6 +15,8 @@ const GROUPS: [RegExp, string][] = [
   [/^pl-/, 'pl'],
   [/^pr-/, 'pr'],
   [/^py-/, 'py'],
+  [/^pt-/, 'pt'],
+  [/^pb-/, 'pb'],
   [/^p-/, 'p'],
   [/^text-(xs|sm|base|lg|xl|[2-9]xl|control)$/, 'text-size'],
   [new RegExp(`^text-${COLOUR}$`), 'text-colour'],
@@ -23,6 +25,7 @@ const GROUPS: [RegExp, string][] = [
   [/^rounded(-(none|sm|md|lg|xl|2xl|3xl|full|card|control))?$/, 'rounded'],
   [/^font-(thin|light|normal|medium|semibold|bold|extrabold|black)$/, 'font-weight'],
   [/^w-/, 'w'],
+  [/^h-/, 'h'],
   [/^min-h-/, 'min-h'],
   [/^size-/, 'size'],
   [/^gap-(?![xy]-)/, 'gap'],
@@ -55,7 +58,8 @@ export function recipe(defaults: string, className?: string): string {
   const extra = (className ?? '').split(/\s+/).filter(Boolean)
   const kept = new Set(base.filter((c) => TOUCH_KEPT.has(c)).map(group))
   const taken = new Set(extra.map(group).filter((g): g is string => g != null))
-  if (taken.has('p')) taken.add('px').add('py')
+  if (taken.has('p')) taken.add('px').add('py').add('pt').add('pb')
+  if (taken.has('py')) taken.add('pt').add('pb')
   const merged = base.filter((c) => TOUCH_KEPT.has(c) || !taken.has(group(c) ?? ''))
   const call = extra.map((c) => (kept.has(group(c)) && !c.startsWith('!') ? `pointer-fine:${c}` : c))
   return [...merged, ...call].join(' ')

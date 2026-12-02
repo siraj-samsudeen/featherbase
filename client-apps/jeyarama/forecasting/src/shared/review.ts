@@ -1,5 +1,6 @@
 // What the Team Leader screen shows besides the Run, and what it asks to be done (#1419). The screen knows only
 // these shapes; who keeps them (the story's memory, or the app's tables through the server) is the caller's.
+import type { RowPerson } from '../api'
 import type { Line } from './model'
 
 /** The Team Leader's answer on one line (TL-30, TL-31): forecast_line_review, and the forecast_change it sent. */
@@ -8,7 +9,8 @@ export interface Answer { status: 'accepted' | 'change_proposed'; value: number 
 /** A question asked on a line (TL-33): forecast_question; its answer is a Comment on it. */
 export interface Question {
   id: string; line: string; text: string; askedAt: string
-  answer: { text: string; by: string } | null
+  /** Its answer: `by` in words (the answering role); on a real Run, who answered as the platform labels them (#1498). */
+  answer: { text: string; by: string; byPerson?: RowPerson } | null
   /** The asker has seen the answer (opened the line, or jumped to it). */
   seen: boolean
 }
@@ -35,7 +37,9 @@ export interface ProposalItem {
   id: string
   /** The line's rowId. */
   line: string
-  by: string; role: string; section: string
+  /** Who sent it, by name; on a real Run also their Person id and the platform's label for them (#1498), which the
+   *  made-up chain has not. */
+  by: string; byId?: string; byPerson?: RowPerson; role: string; section: string
   /** YYYY-MM-DD */
   sentOn: string
   forecast: number; proposed: number
@@ -91,6 +95,24 @@ export function changeWords(c: ChangeSpec, money: (v: number) => string, date: (
   if (c.scope === 'month') return `Month ${amount}`
   const days = c.days.length === 1 ? date(c.days[0]) : `${c.days.length} days (${date(c.days[0])} to ${date(c.days[c.days.length - 1])})`
   return `${days} ${c.method === 'percent' ? amount : `each ${amount}`}`
+}
+
+/** What the change form shows when a saved change is reopened (#1495): its kind, the number in the field's own unit
+ *  (lakh for a ₹ month, % or ₹ otherwise), the first and last day of a days change, the reasons and the explanation. */
+export interface FormValues {
+  mode: 'month_value' | 'month_percent' | 'days'; value: string; from: string; to: string
+  dayBy: 'percent' | 'set_value'; reasons: string[]; note: string
+}
+
+export function formFrom(a: Answer): FormValues {
+  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note }
+  const c = a.change
+  if (!c) return { ...base, mode: 'month_value', value: a.value == null ? '' : (a.value / 1e5).toFixed(2) }
+  if (c.scope === 'month') return c.method === 'set_value'
+    ? { ...base, mode: 'month_value', value: (c.value / 1e5).toFixed(2) }
+    : { ...base, mode: 'month_percent', value: String(c.percent) }
+  return { ...base, mode: 'days', from: c.days[0], to: c.days[c.days.length - 1], dayBy: c.method,
+    value: String(c.method === 'percent' ? c.percent : c.value) }
 }
 
 /** The days from one date to another, both included (YYYY-MM-DD). */

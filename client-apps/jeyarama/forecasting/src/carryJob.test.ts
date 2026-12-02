@@ -10,8 +10,8 @@ const ctx = (moves: { group: Record<string, string>; before: string; after: stri
     told, listed, result: () => result,
     newLoad: moves && { moves: async () => moves },
     documents: { list: async (_t: string, args?: unknown) => { listed.push(args); return [
-      { store_code: '9001', subcategory_name: 'Girls Jean', reviewer: 'Asha', forecast_month: '2026-12-01' },
-      { store_code: '9001', subcategory_name: 'Capri', reviewer: 'Asha', forecast_month: '2026-12-01' }] } },
+      { store_code: '9001', subcategory_name: 'Girls Jean', created_by: 'P1', forecast_month: '2026-12-01' },
+      { store_code: '9001', subcategory_name: 'Capri', created_by: 'P1', forecast_month: '2026-12-01' }] } },
     // the live org chart: Omar (Person P3, by his Employee row) is the Store Manager of Lakeside (LKS) today
     // (and a second Omar, E4, who has left but whose job was never ended: he is not told)
     baseTables: { list: async (table: string, args?: { filters?: [string, string, unknown][] }) => (({

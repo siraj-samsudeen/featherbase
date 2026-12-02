@@ -13,7 +13,7 @@ const people: ChainPerson[] = [
   { id: 'E4', name: 'Ravi', role: 'Category Head', place: 'North', places: [{ store: 'HLT', codes: ['S2'] }] },
 ]
 const chain = { real: true, lines: [line('LKS', 'S1'), line('LKS', 'S2'), line('HLT', 'S2')], sections: [], people, proposals: [], cutOff: '2026-11-27', horizon: '2026-12-01' } as Chain
-const me = (employees: string[], chiefs: SignedIn['chiefs'] = [], admin = false): SignedIn => ({ admin, orgChart: true, employees, chiefs, decides: admin, person: { employees, jobs: [] }, names: [], changes: admin })
+const me = (employees: string[], chiefs: SignedIn['chiefs'] = [], admin = false): SignedIn => ({ id: 'psn_me', admin, orgChart: true, employees, chiefs, decides: admin, person: { employees, jobs: [] }, names: [], changes: admin })
 const person = (o: ReturnType<typeof ownerOf>) => ('person' in o ? o.person : null)
 
 describe('whose manager page opens (#1438)', () => {
@@ -51,7 +51,7 @@ describe('whose manager page opens (#1438)', () => {
   })
 
   it('says the instance has no org chart, not that the person is unlinked, where there is none to find them on', () => {
-    expect(ownerOf('store-review', chain, { admin: false, orgChart: false, employees: [], chiefs: [], decides: false, person: { employees: [], jobs: [] }, names: [], changes: false }, null))
+    expect(ownerOf('store-review', chain, { id: 'psn_me', admin: false, orgChart: false, employees: [], chiefs: [], decides: false, person: { employees: [], jobs: [] }, names: [], changes: false }, null))
       .toEqual({ missing: expect.objectContaining({ title: 'This instance has no org chart' }) })
   })
 

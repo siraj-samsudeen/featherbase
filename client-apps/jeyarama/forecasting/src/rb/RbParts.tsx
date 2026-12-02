@@ -1,6 +1,7 @@
 // The RB review's own pieces (the agreed prototype): the breadcrumb, and the Approvals tab (progress by store, proposals waiting, questions RB can answer).
 import { useState, type MouseEvent } from 'react'
-import { Breadcrumbs, Button, Chip, Notice, RecordLink, TABLE_CLASSES, cellClasses, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Breadcrumbs, Button, Chip, Notice, RecordLink, RowPersonLabel, TABLE_CLASSES, cellClasses, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import type { RowPerson } from '../api'
 import { count, type Line } from '../shared/model'
 import { Hover } from '../shared/Hover'
 import { ProposalCard } from '../shared/Proposals'
@@ -29,7 +30,8 @@ export function Crumbs({ steps, hint, onStep }: { steps: CrumbStep[]; hint?: str
   )
 }
 
-export interface RbQuestion { id: number; line: Line; by: string; text: string; answer: string | null }
+/** A question to RB: who asked, by name, and on a real Run as the platform labels them (#1498). */
+export interface RbQuestion { id: number; line: Line; by: string; byPerson?: RowPerson; text: string; answer: string | null }
 
 /** Approvals (Two Tabs) or Pending: how far each store has got, the proposals waiting, the questions. */
 export function PendingTab({ progress, proposals, lineOf, questions, hrefFor, onStore, onLine, onAnswer, madeUp = true }: {
@@ -72,7 +74,7 @@ function QuestionCard({ q, hrefFor, onLine, onAnswer }: { q: RbQuestion; hrefFor
   const l = q.line
   return (
     <div className="fr-pcard" data-testid="rb-question">
-      <div className="fr-pwho"><span className="fr-avatar">{q.by.slice(0, 1)}</span><span><b>{q.by}</b> · about {l.store} ·{' '}
+      <div className="fr-pwho"><span className="fr-avatar">{q.by.slice(0, 1)}</span><span><b>{q.byPerson ? <RowPersonLabel person={q.byPerson} /> : q.by}</b> · about {l.store} ·{' '}
         <RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => onLine(l.rowId)} /></span>
         <Sample text="A made-up question until the app records them" /></div>
       <div>“{q.text}”</div>

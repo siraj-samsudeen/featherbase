@@ -110,14 +110,14 @@ const LINE_COLUMNS: DataColumn<Line>[] = [
   {
     key: 'ach',
     header: 'Achievement',
-    align: 'end',
+    kind: 'percent',
     phone: 'status',
     cell: (l) => <StatusPill tone={achievementTone(pct(l))}>{fmtPct(Math.round(pct(l) * 10) / 10)}</StatusPill>,
   },
-  { key: 'target', header: 'Target', align: 'end', cell: (l) => fmtINR(l.target) },
-  { key: 'sales', header: 'Sales', align: 'end', cell: (l) => fmtINR(l.sales) },
-  { key: 'gap', header: 'Gap', align: 'end', cell: (l) => fmtINR(l.sales - l.target, { signed: true }) },
-  { key: 'qty', header: 'Pieces', align: 'end', phone: 'hidden', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
+  { key: 'target', header: 'Target', kind: 'money', cell: (l) => fmtINR(l.target) },
+  { key: 'sales', header: 'Sales', kind: 'money', cell: (l) => fmtINR(l.sales) },
+  { key: 'gap', header: 'Gap', kind: 'delta', cell: (l) => fmtINR(l.sales - l.target, { signed: true }) },
+  { key: 'qty', header: 'Pieces', kind: 'count', phone: 'hidden', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
 ]
 
 export function Gallery() {

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { noticesFor, type Move, type PastAnswer } from './notices'
 
 // made-up: Lakeside (plant 9001); Asha answered Jean (at ₹1,00,000) and Capri (at ₹50,000), Bina answered Short in
-// November; Omar is the Store Manager
-const answer = (subcategory_name: string, reviewer: string, engine: number, forecast_month = '2026-12-01'): PastAnswer =>
-  ({ store_code: '9001', subcategory_name, reviewer, forecast_month, engine_value_before_tax: engine })
-const answers = [answer('Girls Jean', 'Asha', 100000), answer('Girls Capri', 'Asha', 50000), answer('Girls Short', 'Bina', 100000, '2026-11-01')]
-const people = { Asha: 'asha@made.up', Bina: 'bina@made.up', Omar: 'omar@made.up' }
+// November; Omar is the Store Manager. An answer names who gave it by its created_by, a Person id (#1498).
+const answer = (subcategory_name: string, by: string, engine: number, forecast_month = '2026-12-01'): PastAnswer =>
+  ({ store_code: '9001', subcategory_name, by, forecast_month, engine_value_before_tax: engine })
+const answers = [answer('Girls Jean', 'asha@made.up', 100000), answer('Girls Capri', 'asha@made.up', 50000), answer('Girls Short', 'bina@made.up', 100000, '2026-11-01')]
+// each Person and their name, for the words of a notice
+const people = { 'asha@made.up': 'Asha', 'bina@made.up': 'Bina', 'omar@made.up': 'Omar' }
 const move = (sub: string, before: number | null, after: number): Move => ({ store_code: '9001', subcategory_name: sub, before, after })
 
 describe('who carry_changes tells (#1419)', () => {
@@ -26,10 +27,16 @@ describe('who carry_changes tells (#1419)', () => {
     expect(noticesFor([move('Girls Jean', 114000, 118000)], answers, '2026-12-01', people, {})).toEqual([])
   })
 
-  it('leaves out moves of 10% or less, answers from another month, names with no Person, and subcategories no one answered', () => {
+  it('leaves out moves of 10% or less, answers from another month, a Person who is gone, and subcategories no one answered', () => {
     expect(noticesFor([move('Girls Jean', 100000, 110000)], answers, '2026-12-01', people, { '9001': ['omar@made.up'] })).toEqual([])
     expect(noticesFor([move('Girls Short', 100000, 200000)], answers, '2026-12-01', people, {})).toEqual([])
-    expect(noticesFor([move('Girls Jean', 100000, 200000)], answers, '2026-12-01', { Omar: 'omar@made.up' }, {})).toEqual([])
+    expect(noticesFor([move('Girls Jean', 100000, 200000)], answers, '2026-12-01', { 'omar@made.up': 'Omar' }, {})).toEqual([])
+  })
+  it('tells each person who answered by their Person, so two who share a name are each told (#1498)', () => {
+    const two = [answer('Girls Jean', 'asha-one@made.up', 100000), answer('Girls Jean', 'asha-two@made.up', 100000)]
+    const told = noticesFor([move('Girls Jean', 100000, 200000)], two, '2026-12-01', { 'asha-one@made.up': 'Asha', 'asha-two@made.up': 'Asha' }, { '9001': ['omar@made.up'] })
+    expect(told.map(n => n.person)).toEqual(['asha-one@made.up', 'asha-two@made.up', 'omar@made.up'])
+    expect(told[2].body).toContain('(answered by Asha)')
   })
 
   it('tells each Store Manager by Person, so two who share a name are both told (#1438)', () => {
