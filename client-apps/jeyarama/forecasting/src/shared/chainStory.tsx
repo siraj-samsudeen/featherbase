@@ -28,8 +28,8 @@ const chain = madeUpChain()
 // no sign-in here: ?as=<made-up id> is that person signed in; without it the story views each page as an administrator would
 const viewed = chain.people.find(p => p.id === q.get('as'))
 const me: SignedIn = viewed
-  ? (person => ({ admin: false, orgChart: true, employees: [viewed.id], chiefs: [], decides: decidesSomewhere(person), person, names: [viewed.name], changes: seesChanges(person) }))(personOf(viewed))
-  : { admin: true, orgChart: false, employees: [], chiefs: [], decides: true, person: { employees: [], jobs: [] }, names: [], changes: true }
+  ? (person => ({ id: viewed.id, admin: false, orgChart: true, employees: [viewed.id], chiefs: [], decides: decidesSomewhere(person), person, names: [viewed.name], changes: seesChanges(person) }))(personOf(viewed))
+  : { id: 'Administrator', admin: true, orgChart: false, employees: [], chiefs: [], decides: true, person: { employees: [], jobs: [] }, names: [], changes: true }
 const owner = ownerOf(key in PAGES ? key : 'rb-review', chain, me, null)
 const lineHref = (page: string, store: string, line: string) => `?${new URLSearchParams({ page, line, ...(page === 'store-review' ? { store } : {}), ...(viewed ? { as: viewed.id } : {}) })}`
 const props: ChainPageProps = {
