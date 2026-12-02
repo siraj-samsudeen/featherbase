@@ -83,6 +83,8 @@ SEEDS.forEach(([name, category, l28, asp, ly28, ly, aspLy, growth, step, w, reba
   const valueShare = [[0.18, 0.47, 0.35], [0.3, 0.5, 0.2], [0.1, 0.55, 0.35]][i % 3]
   const perPiece = [0.5, 1, 1.6], pieces = valueShare.map((v, b) => v / perPiece[b]), total = pieces.reduce((t, x) => t + x, 0)
   const bandNames = [`Up to ₹${lo}`, `₹${lo + 1}–${hi}`, `₹${hi + 1}+`], segments = ['Entry', 'Value', 'Premium']
+  // as the feed gives them: Offer is its own segment (4); the rows that are not bands are Unbanded (9)
+  const segmentOf = (order: number) => (order === 90 ? { price_segment: 'Offer', price_segment_order: 4 } : { price_segment: 'Unbanded', price_segment_order: 9 })
   bandNames.forEach((price_band, b) => {
     const at = { ...line, price_segment: segments[b], price_segment_order: b + 1, price_band, price_band_order: b + 1 }, qtyShare = pieces[b] / total
     const v28 = l28 * valueShare[b], q28 = l28 / asp * qtyShare, sold = 4 + (i + b * 3) % 9, n50 = 1 + (i + b) % 2
@@ -118,7 +120,7 @@ SEEDS.forEach(([name, category, l28, asp, ly28, ly, aspLy, growth, step, w, reba
   // price band (the sixth). Only the dead ones sold nothing in 90 days.
   const idle = (code: string, band: number | [string, number], stock_qty: number, days: number, extra: Record<string, unknown> = {}) => {
     const [price_band, price_band_order] = typeof band === 'number' ? [bandNames[band], band + 1] : band
-    const segment = typeof band === 'number' ? { price_segment: segments[band], price_segment_order: band + 1 } : { price_segment: null, price_segment_order: null }
+    const segment = typeof band === 'number' ? { price_segment: segments[band], price_segment_order: band + 1 } : segmentOf(price_band_order)
     health.push({ row_id: `${STORE}:${code}`, ...line, ...segment, price_band, price_band_order, item_code: code, item_name: `${name} ${code.slice(-2)} Old Style`,
       stock_qty, warehouse_stock_qty: 0, last_sold_date: '2026-08-10', days_since_stock_movement: days, is_dead_stock: days >= 90, sales_qty_7d: 0, sales_value_before_tax_7d: 0,
       sales_qty_14d: 0, sales_qty_28d: 0, sales_value_before_tax_28d: 0, sales_qty_90d: days >= 90 ? 0 : 3, selling_price_90d_incl_tax: r(asp * 0.9),
@@ -129,7 +131,7 @@ SEEDS.forEach(([name, category, l28, asp, ly28, ly, aspLy, growth, step, w, reba
   if (i % 4 === 1) idle(`MU${String(i).padStart(2, '0')}S1`, 1, 18 + i, 40)
   if (i % 3 === 1) idle(`MU${String(i).padStart(2, '0')}H1`, 2, 9, 20, { other_stores_selling: 3, other_stores_sales_qty_28d: 30, other_stores_sales_qty_14d: 14 })
   if (i === 5) idle('MU05N1', ['No band', 99], 6, 10, { sales_qty_28d: 4, sales_value_before_tax_28d: r(asp * 4), sales_qty_14d: 2, sales_qty_90d: 12 })
-  if (i % 3 === 0) stocks.push({ row_id: `${STORE}:${codeOf(i)}:Offer`, ...line, price_segment: null, price_segment_order: null, price_band: 'Offer', price_band_order: 90,
+  if (i % 3 === 0) stocks.push({ row_id: `${STORE}:${codeOf(i)}:Offer`, ...line, ...segmentOf(90), price_band: 'Offer', price_band_order: 90,
     stock_qty: 40 + i * 5, stock_value_at_cost: r((40 + i * 5) * asp * 0.55), items_in_stock: 3, stock_as_of: '2026-11-27' })
 })
 
