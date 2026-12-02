@@ -21,27 +21,14 @@ export function personOf(p: ChainPerson): Person {
   return { employees: [p.id], jobs }
 }
 
-/** Whose buttons a manager's page draws: the signed-in person's own, or for an administrator the page's person's. */
-export const actorOf = (me: Seat, viewed: ChainPerson | null | undefined): Person | null =>
-  !me || me.lookOnly ? null : me.admin ? (viewed ? personOf(viewed) : null) : me.person
+/** Whose buttons a manager's page draws: always the signed-in person's own, in their own places (#1496: nobody acts
+ *  for a person by name; a tester uses Act as, under which the signed-in person is the one acted as). An
+ *  administrator viewing someone's page reads it; their buttons are their own. `viewed` is kept for the callers. */
+export const actorOf = (me: Seat, _viewed?: ChainPerson | null): Person | null => (!me || me.lookOnly ? null : me.person)
 
-/** Whose buttons a section's page draws. The signed-in person's own; for an administrator, who views the page as
- *  the section's Team Leader, a Team Leader of that section. */
-export const sectionActor = (me: Seat, store: string, section: { id: string; teamLeaderIds: string[] } | undefined): Person | null =>
-  !me || me.lookOnly ? null : !me.admin ? me.person : section ? { employees: section.teamLeaderIds, jobs: [{ role: 'Team Leader', store, sections: [section.id] }] } : null
+/** Whose buttons a section's page draws: the signed-in person's own (#1496). */
+export const sectionActor = (me: Seat, _store?: string, _section?: { id: string; teamLeaderIds: string[] }): Person | null => actorOf(me)
 
-/** Category Review for an administrator who names no head (#1465): each line as its own head would see it, or, on a
- *  line nobody heads today, as a category head would (as Store Manager Review shows a store with no Store Manager). */
-export function asItsHead(l: Pick<Line, 'store' | 'sectionId' | 'headId' | 'headRole'>): { actor: Person; at: LineAt } {
-  const at = lineAt(l), head = at.head ?? 'no head on the chart', role = at.headRole ?? 'Category Head'
-  return { actor: { employees: [head], jobs: [{ role }] }, at: { ...at, head, headRole: role } }
-}
-
-/** Whose buttons Store Manager Review draws on a line of `store` (#1467), decided for each line's own store, since the
- *  filter bar can show several (#1465). The signed-in person's own; for an administrator, the person viewed as, else
- *  (naming no one) the store's Store Manager on the chart, else a Store Manager of it (a store with none). */
-export function storeSeat(me: Seat, viewed: ChainPerson | null, people: ChainPerson[], store: string): Person | null {
-  if (viewed || !me?.admin || me.lookOnly) return actorOf(me, viewed)
-  const manager = people.find(p => p.role === 'Store Manager' && p.places.some(x => x.store === store))
-  return manager ? personOf(manager) : { employees: [], jobs: [{ role: 'Store Manager', store }] }
-}
+/** Whose buttons Store Manager Review draws on a line of `store` (#1467): the signed-in person's own, each line judged
+ *  by its own store (the filter bar can show several, #1465). */
+export const storeSeat = (me: Seat, viewed: ChainPerson | null, _people?: ChainPerson[], _store?: string): Person | null => actorOf(me, viewed)

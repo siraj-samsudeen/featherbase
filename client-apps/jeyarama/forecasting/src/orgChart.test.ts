@@ -28,7 +28,7 @@ const TABLES: Record<string, Row[]> = {
     { employee: 'E2', job: 'Team Leader', site: 'LKS', section: 'LKS-1F-Girls', starts_on: '2026-01-01', ends_on: '2026-11-27' },
     { employee: 'E3', job: 'Store Manager', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: '2026-11-28' },
   ],
-  Employee: [{ row_id: 'E1', name: 'Asha' }, { row_id: 'E2', name: 'Bina' }, { row_id: 'E3', name: 'Omar' }, { row_id: 'E4', name: 'Kavya' }, { row_id: 'E5', name: 'Ravi' }, { row_id: 'E6', name: 'Lena' },
+  Employee: [{ row_id: 'E1', name: 'Asha', person: 'psn_asha' }, { row_id: 'E2', name: 'Bina' }, { row_id: 'E3', name: 'Omar' }, { row_id: 'E4', name: 'Kavya' }, { row_id: 'E5', name: 'Ravi' }, { row_id: 'E6', name: 'Lena' },
     { row_id: 'E7', name: 'Devi' }, { row_id: 'E8', name: 'Hari' }, { row_id: 'E9', name: 'Mala' }, { row_id: 'E10', name: 'Sunil' }, { row_id: 'E11', name: 'Zara' }],
   'Merchandise Assignment': [
     { employee: 'E4', responsibility: 'Buyer', category: 'Girls Bottom', subcategory: 'S1', operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
@@ -73,6 +73,8 @@ describe('the live org chart (#1419)', () => {
     expect(org.stores).toEqual({ LKS: 'Lakeside', HLT: 'Hilltop' })
     expect(org.people).toMatchObject({ Asha: 'E1', Omar: 'E3' })
     expect((await orgChart(base, 'LKS', '2026-11-27')).sections[0].teamLeaders).toEqual(['Asha', 'Bina'])
+    // #1498: each Team Leader's Person, by which their answers are found; none where the Employee row names none
+    expect((await orgChart(base, 'LKS', '2026-11-27')).sections[0].teamLeaderPersons).toEqual(['psn_asha', null])
   })
 
   it("names the buyer and category head, the subcategory's own head over its category's; a merchandise row's Ends On is the first day it no longer applies", async () => {

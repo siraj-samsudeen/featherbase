@@ -399,15 +399,16 @@ describe('a change on the managers\' pages (#1442)', () => {
       'forecasting.forecast_question': [{ run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', question_text: 'Why?', row_id: 'Q-1', created_by: 'u_tara', question_status: 'open' }, 'A forecast question is answered or left open, not retired'],
       'forecasting.day_explanation': [{ run_id: 'r', store_code: '9001', section_name: 'Kids', row_id: 'DE-1', created_by: 'u_tara' }, 'A day explanation is replaced by a later one, not retired'],
     } as const
-    const retire = (table: keyof typeof rows, user: string, undo?: { session: string }) => {
+    const retire = (table: keyof typeof rows, user: string, undo?: { session: string }, roles = ['Forecasting Member']) => {
       const [old] = rows[table]
-      const ctx: Context = { user, roles: ['Forecasting Member'], isNew: false, row: { ...old, retired_at: at, retired_by: user, retired_reason: 'Undone: Act as session S-1' }, old: { ...old },
+      const ctx: Context = { user, roles, isNew: false, row: { ...old, retired_at: at, retired_by: user, retired_reason: 'Undone: Act as session S-1' }, old: { ...old },
         documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) }, ...(undo ? { undo } : {}) }
       return validators[table](ctx).then(() => ctx.row)
     }
     for (const table of Object.keys(rows) as (keyof typeof rows)[]) {
       it(`retires a ${table} row only from Act as Undo`, async () => {
-        await expect(retire(table, 'u_tara', { session: 'S-1' })).resolves.toMatchObject({ retired_at: at })
+        // Undo runs as the tester themself: here a System Manager with no place on the org chart and no part in the row
+        await expect(retire(table, 'u_tester', { session: 'S-1' }, ['System Manager'])).resolves.toMatchObject({ retired_at: at })
       })
       it(`refuses retiring a ${table} row any other way`, async () => {
         await expect(retire(table, 'u_tara')).rejects.toThrow(rows[table][1])

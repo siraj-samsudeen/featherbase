@@ -156,7 +156,10 @@ export async function loadSection(viewer: Viewer, month?: string | null): Promis
   const lines = linesFrom({ lines: mine, sales, plans, others, bands: { mix, stock, items } }, storeCode)
   const person = speaker(viewer.name, at?.teamLeaders)
   const header: Header = { store, section, person, role: viewer.role, cutOff: day(run.origin_date), month: monthOfRun(run.horizon_from), stockAsOf: stockAsOf(stock) }
-  return { run, storeCode, header, lines, org, state: await loadState(run, storeCode, person, lines) }
+  // the answers shown are the section's Team Leader's, found by their Person (#1498: rows are theirs by created_by,
+  // never by name); a page whose viewer answers here loads their own instead (SectionPage)
+  const speaks = at ? at.teamLeaderPersons[at.teamLeaders.indexOf(person)] ?? null : null
+  return { run, storeCode, header, lines, org, state: speaks ? await loadState(run, storeCode, speaks, lines) : { answers: {}, questions: [] } }
 }
 
 /** Needs Your Attention for a section: every item's health here and at the region's other stores (each store's own

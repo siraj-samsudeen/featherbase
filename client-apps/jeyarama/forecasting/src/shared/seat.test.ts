@@ -3,7 +3,7 @@
 // a category, Dev a division.
 import { describe, expect, it } from 'vitest'
 import { ACTIONS, can } from './can'
-import { actorOf, asItsHead, lineAt, sectionActor, storeSeat } from './seat'
+import { actorOf, lineAt, sectionActor, storeSeat } from './seat'
 import type { ChainPerson } from './chainData'
 import type { Line } from './model'
 
@@ -18,35 +18,30 @@ const approves = (seat: ReturnType<typeof storeSeat>, store: string) => can(seat
 
 describe('Store Manager Review: Approve on each line by its own store (#1465)', () => {
   it('a Store Manager of two stores, both in view, approves on each store\'s lines and no other', () => {
-    for (const me of [signedInSelvi, administrator]) {
-      expect(['LKS', 'HLV', 'RVR'].map(store => approves(storeSeat(me, selvi, people, store), store))).toEqual([true, true, false])
-    }
+    expect(['LKS', 'HLV', 'RVR'].map(store => approves(storeSeat(signedInSelvi, selvi, people, store), store))).toEqual([true, true, false])
     // the Store Manager of one store does not approve the other's
     expect(can(storeSeat(signedInSelvi, selvi, people, 'LKS'), 'approve', lineAt(at('RVR')))).toBe(false)
   })
-  it('an administrator naming no one approves each store as its own Store Manager, or as one at a store with none', () => {
-    expect(storeSeat(administrator, null, people, 'RVR')).toEqual({ employees: ['E-ravi'], jobs: [{ role: 'Store Manager', store: 'RVR' }] })
-    expect(approves(storeSeat(administrator, null, people, 'RVR'), 'RVR')).toBe(true)
-    expect(approves(storeSeat(administrator, null, people, 'NEW'), 'NEW')).toBe(true)
-    // someone signed in, not an administrator, gets no stand-in
+  it('someone signed in, or nobody, gets no stand-in', () => {
     expect(storeSeat({ admin: false, person: { employees: ['E-x'], jobs: [] } }, null, people, 'NEW')).toEqual({ employees: ['E-x'], jobs: [] })
     expect(storeSeat(null, null, people, 'LKS')).toBeNull()
   })
 })
 
-describe('Category Review for an administrator naming no head (#1465)', () => {
-  it('sees each line as its own head would: changes and asks, never approves', () => {
-    for (const l of [at('LKS', 'E-bina', 'Category Head'), at('LKS', 'E-dev', 'Division Head')]) {
-      const s = asItsHead(l)
-      expect([can(s.actor, 'change', s.at), can(s.actor, 'ask', s.at), can(s.actor, 'approve', s.at), can(s.actor, 'explain_day', s.at)]).toEqual([true, true, false, false])
-    }
-    expect(asItsHead(at('LKS', 'E-dev', 'Division Head')).actor).toEqual({ employees: ['E-dev'], jobs: [{ role: 'Division Head' }] })
+// #1496 (owner, 02-Dec-2026): nobody acts for a person by name; to act as someone, a tester uses Act as. An
+// administrator's buttons are their own: on a page viewed as someone, or naming no one, none show where they hold
+// no place, so no button is drawn that the server refuses.
+describe('An administrator\'s buttons are their own (#1496)', () => {
+  const section = { id: 'LKS-kids', teamLeaderIds: ['E-tl'] }
+  it('viewing a Store Manager\'s page, or naming no one, an administrator with no place approves nowhere', () => {
+    for (const viewed of [selvi, null]) for (const store of ['LKS', 'RVR', 'NEW']) expect(approves(storeSeat(administrator, viewed, people, store), store)).toBe(false)
+    expect(actorOf(administrator, selvi)).toEqual(administrator.person)
+    expect(sectionActor(administrator, 'LKS', section)).toEqual(administrator.person)
+    for (const action of ACTIONS) expect(can(actorOf(administrator, selvi), action, lineAt(at('LKS', 'E-bina', 'Category Head')))).toBe(false)
   })
-  it('a line nobody heads today shows as a category head would see it', () => {
-    const s = asItsHead(at('LKS'))
-    expect(s.at.headRole).toBe('Category Head')
-    expect(can(s.actor, 'change', s.at)).toBe(true)
-    expect(can(s.actor, 'approve', s.at)).toBe(false)
+  it('an administrator who holds a place acts in it, as anyone does', () => {
+    const managingLks = { admin: true, person: { employees: ['E-admin'], jobs: [{ role: 'Store Manager' as const, store: 'LKS' }] } }
+    expect(['LKS', 'RVR'].map(store => approves(storeSeat(managingLks, ravi, people, store), store))).toEqual([true, false])
   })
 })
 
