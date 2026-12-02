@@ -691,7 +691,7 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
       ...(declaration.policy.kind === 'person_scope' ? { scopeProvider: findScopeProvider } : {}) }]))
   const setup = () => loadAppSetup(manifest.name, manifest)
   // #1505: the engine creates the Tables; their declared rows are written after (app-reference-rows.ts).
-  const app: AppManifest = { name: manifest.name, tables: manifest.tables.map(({ rows: _rows, ...table }) => table),
+  const app: AppManifest = { name: manifest.name, tables: manifest.tables.map(({ rows: _rows, seeded_columns: _seeded, ...table }) => table),
     roles: manifest.roles, permissions: manifest.permissions, doc_events, runtime_package: true,
     scheduler_events: bindAppJobs({ app: manifest.name, jobs: manifest.jobs ?? [], handlers: jobHandlers, setup, datasets: manifest.datasets ?? [], baseTables: manifest.baseTables }),
     runtime_identity: { version: pkg.version, digest, ledger: migrationLedger(manifest.migrations) },

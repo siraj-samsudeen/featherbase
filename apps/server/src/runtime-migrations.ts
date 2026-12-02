@@ -72,7 +72,14 @@ export const declaredRowId = z.string().regex(/^[a-z][a-z0-9_]{0,139}$/, 'A decl
 export const declaredRowSchema = z.object({ row_id: declaredRowId }).catchall(rowValue)
 export type DeclaredRow = z.infer<typeof declaredRowSchema>
 /** A Table as an app declares it: its definition, and the rows it must hold. */
-export const declaredTableSchema = tableDefSchema.extend({ rows: z.array(declaredRowSchema).optional() })
+// Owner, 02-Dec-2026 (#1500): a declared row's columns the code relies on are
+// locked and enforced on every install and upgrade; its `seeded_columns`
+// (wording, order) are filled once, when the row is made or while the
+// instance's row holds none, and are then people's to edit.
+export const declaredTableSchema = tableDefSchema.extend({
+  rows: z.array(declaredRowSchema).optional(),
+  seeded_columns: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,62}$/)).optional(),
+})
 export type DeclaredTable = z.infer<typeof declaredTableSchema>
 // What a declared row may fix: a column holding one plain value in the row.
 const DECLARABLE = new Set(['Data', 'Int', 'Float', 'Currency', 'Check', 'Choice', 'Date', 'Datetime', 'Text', 'Long Text', 'Reference'])
@@ -101,6 +108,8 @@ export const operationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('addRow'), table: z.string(), row: declaredRowSchema }).strict(),
   z.object({ kind: z.literal('alterRow'), table: z.string(), row_id: declaredRowId, from: rowFields, to: rowFields }).strict(),
   z.object({ kind: z.literal('retireRow'), table: z.string(), row: declaredRowSchema }).strict(),
+  // Which of a Table's declared columns are filled once and then left to people.
+  z.object({ kind: z.literal('seedColumns'), table: z.string(), from: z.array(columnName), to: z.array(columnName) }).strict(),
 ])
 export type Operation = z.infer<typeof operationSchema>
 export const migrationSchema = z.object({
@@ -152,8 +161,9 @@ type Alterable = z.infer<typeof alterable>
 function norm(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(norm)
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).filter(([k, v]) => v !== undefined && v !== null && v !== false && !(k === 'rows' && Array.isArray(v) && !v.length))
-      .map(([k, v]) => [k, k === 'rows' ? [...(v as DeclaredRow[])].sort((a, b) => a.row_id.localeCompare(b.row_id)) : norm(v)]))
+    return Object.fromEntries(Object.entries(value).filter(([k, v]) => v !== undefined && v !== null && v !== false && !((k === 'rows' || k === 'seeded_columns') && Array.isArray(v) && !v.length))
+      .map(([k, v]) => [k, k === 'rows' ? [...(v as DeclaredRow[])].sort((a, b) => a.row_id.localeCompare(b.row_id))
+        : k === 'seeded_columns' ? [...(v as string[])].sort() : norm(v)]))
   return value === null || value === false ? undefined : value
 }
 const same = (a: unknown, b: unknown) => canonical(norm(a)) === canonical(norm(b))
@@ -194,6 +204,7 @@ function renameColumnIn(table: DeclaredTable, from: string, to: string) {
     row[to] = row[from]
     delete row[from]
   }
+  if (table.seeded_columns?.includes(from)) table.seeded_columns = table.seeded_columns.map(c => c === from ? to : c)
   if (table.title_column === from) table.title_column = to
   // #1346 (Codex round 3): the searched columns follow it, as the rename does in the database.
   if (table.search_columns?.includes(from)) table.search_columns = table.search_columns.map((c) => c === from ? to : c)
@@ -258,9 +269,19 @@ function setRows(table: DeclaredTable, rows: DeclaredRow[]) {
   else delete table.rows
 }
 
+function checkSeeded(table: DeclaredTable, columns: string[], what: string) {
+  if (new Set(columns).size !== columns.length) refuse(`${what}: a seeded column is named twice`)
+  checkRowFields(table, Object.fromEntries(columns.map(c => [c, null])), what)
+}
+const sameList = (a: string[] | undefined, b: string[]) => canonical([...(a ?? [])].sort()) === canonical([...b].sort())
+
 /** #1505: the rows a declaration names, checked as each step checks them. */
 export function validateDeclaredRows(app: string, tables: State) {
   for (const table of tables) {
+    if (table.seeded_columns?.length) {
+      checkRowTable(app, table, `${table.name} seeded_columns`)
+      checkSeeded(table, table.seeded_columns, `${table.name} seeded_columns`)
+    }
     if (!table.rows?.length) continue
     const what = `${table.name} rows`
     checkRowTable(app, table, what)
@@ -294,7 +315,7 @@ function forward(app: string, state: State, op: Operation) {
       if ((op.table.kind ?? 'table') === 'settings' || op.table.data_source || op.table.system || !op.table.label)
         refuse(`${what}: an app Table needs a label and its own storage (no settings, data_source or system)`)
       if (new Set(op.table.columns.map(c => c.column_name)).size !== op.table.columns.length) refuse(`${what}: duplicate column names`)
-      if (op.table.rows?.length) refuse(`${what}: a new Table declares no rows; add each with addRow after it`)
+      if (op.table.rows?.length || op.table.seeded_columns?.length) refuse(`${what}: a new Table declares no rows; add each with addRow after it`)
       checkColumns(app, state, op.table, op.table.columns, what)
       state.push(structuredClone(op.table))
       return
@@ -365,6 +386,7 @@ function forward(app: string, state: State, op: Operation) {
       if (table.title_column === name || namingColumn(table.id_pattern)?.column === name) refuse(`${what}: it is the Table's title column or names its rows`)
       if (name === 'amended_from' && table.is_submittable) refuse(`${what}: a submittable Table keeps amended_from`)
       if (table.columns.length === 1) refuse(`${what}: a Table keeps at least one column`)
+      if (table.seeded_columns?.includes(name)) refuse(`${what}: it is one of the Table's seeded columns; take it out with seedColumns first`)
       const naming = (table.rows ?? []).filter(r => name in r).map(r => r.row_id)
       if (naming.length) refuse(`${what}: the declared rows ${naming.join(', ')} still set it; take it out of them with alterRow first`)
       table.columns.splice(index, 1)
@@ -439,8 +461,21 @@ function forward(app: string, state: State, op: Operation) {
       if (!row) refuse(`${what}: the row is not declared at this point in its history`)
       if (!same(rowsOnly(row), rowsOnly(op.row))) refuse(`${what} must declare the row as it stood before it was retired`)
       setRows(table, table.rows!.filter(r => r !== row))
+      return
+    }
+    case 'seedColumns': {
+      const what = `seedColumns ${op.table}`
+      const table = tableIn(state, op.table, what)
+      checkRowTable(app, table, what)
+      if (!sameList(table.seeded_columns, op.from)) refuse(`${what} does not hold the seeded columns ${JSON.stringify(op.from)}`)
+      checkSeeded(table, op.to, what)
+      setSeeded(table, op.to)
     }
   }
+}
+function setSeeded(table: DeclaredTable, columns: string[]) {
+  if (columns.length) table.seeded_columns = [...columns].sort()
+  else delete table.seeded_columns
 }
 // Rows compare exactly: false and null are values a row fixes.
 const rowsOnly = (row: DeclaredRow) => ({ rows: [row] })
@@ -540,6 +575,13 @@ function backward(state: State, op: Operation) {
       const table = tableIn(state, op.table, what)
       if (rowIn(table, op.row.row_id)) refuse(`${what}: the row is declared after it was retired`)
       setRows(table, [...(table.rows ?? []), structuredClone(op.row)])
+      return
+    }
+    case 'seedColumns': {
+      const what = `seedColumns ${op.table}`
+      const table = tableIn(state, op.table, what)
+      if (!sameList(table.seeded_columns, op.to)) refuse(`${what}: the Table as declared after it does not hold the seeded columns ${JSON.stringify(op.to)}`)
+      setSeeded(table, op.from)
     }
   }
 }
@@ -718,7 +760,7 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
     }
 
     case 'addTable': {
-      const { rows: _rows, ...def } = op.table
+      const { rows: _rows, seeded_columns: _seeded, ...def } = op.table
       const meta = await createTable(def, owner)
       await sql`update installed_app set tables = tables || ${sql.json([meta.name])} where name = ${owner}`
       // As an install does: an app without its own client keeps the
@@ -855,6 +897,7 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
     // retired here, under the Table's name at this point in the history.
     case 'addRow':
     case 'alterRow':
+    case 'seedColumns':
       return null
     case 'retireRow':
       await owned(op.table, owner, `retireRow ${op.table} ${op.row.row_id}`)

@@ -4,7 +4,8 @@
 // is created (or, when the instance already holds a row with that id, adopted),
 // a declared value that differs is set, a retired one is reactivated, and a row
 // the version stops declaring is retired, never deleted, so links to it keep
-// working. Every write is the normal save (checks, hooks, version history), as
+// working. Columns the Table lists as seeded are filled once (when the row is
+// made, or while the instance's row holds none) and are then people's. Every write is the normal save (checks, hooks, version history), as
 // the app's own actor, and each one is a line in the Activity Log. Rows the
 // app does not declare are the instance's: never touched.
 import { sql } from './db'
@@ -60,7 +61,8 @@ export async function syncDeclaredRows(app: string, version: string, target: Dec
   const priorOf = priorByName(opts.prior ?? [], opts.operations ?? [])
   for (const table of target) for (const row of table.rows ?? []) {
     try {
-      await runAsSystemActor(writer, () => syncRow(app, version, table.name, row, priorOf(table.name)?.rows?.find(r => r.row_id === row.row_id), writer, actor))
+      await runAsSystemActor(writer, () => syncRow(app, version, table.name, row, new Set(table.seeded_columns ?? []),
+        priorOf(table.name)?.rows?.find(r => r.row_id === row.row_id), writer, actor))
     } catch (error) {
       // Which row, for whoever reads the refused install or upgrade.
       if (error instanceof AppError) throw new AppError(error.type, `The declared row ${table.name} ${row.row_id}: ${error.message}`, error.fields)
@@ -69,7 +71,7 @@ export async function syncDeclaredRows(app: string, version: string, target: Dec
   }
 }
 
-async function syncRow(app: string, version: string, table: string, row: DeclaredRow, before: DeclaredRow | undefined, writer: string, actor: string) {
+async function syncRow(app: string, version: string, table: string, row: DeclaredRow, seeded: Set<string>, before: DeclaredRow | undefined, writer: string, actor: string) {
   const where = `${app}@${version}: ${table} ${row.row_id}`
   const { row_id: rowId, ...declared } = row
   let stored = await storedRow(table, rowId)
@@ -85,14 +87,19 @@ async function syncRow(app: string, version: string, table: string, row: Declare
   }
   const meta = await getMeta(table)
   const type = (column: string) => meta.columns.find(c => c.column_name === column)?.column_type ?? 'Data'
-  const changed = Object.keys(declared).filter(k => !sameValue(type(k), stored!.values[k], declared[k]))
-  if (!changed.length) return
+  const blank = (k: string) => sameValue(type(k), stored!.values[k], null)
+  // A locked value is enforced; a seeded one is filled only where the instance holds none.
+  const changed = Object.keys(declared).filter(k => !seeded.has(k) && !sameValue(type(k), stored!.values[k], declared[k]))
+  const filled = Object.keys(declared).filter(k => seeded.has(k) && blank(k) && !sameValue(type(k), null, declared[k]))
+  if (!changed.length && !filled.length) return
   // Held differently from what the installed declaration said (or never
   // declared): the instance's own value, which the declaration now overwrites.
-  const overwritten = changed.filter(k => !before || !sameValue(type(k), stored!.values[k], before[k] ?? null))
-  await saveDoc(table, { row_id: rowId, updated_at: stored.updated_at, ...Object.fromEntries(changed.map(k => [k, declared[k]])) },
+  // A blank one is only filled.
+  const overwritten = changed.filter(k => !blank(k) && (!before || !sameValue(type(k), stored!.values[k], before[k] ?? null)))
+  await saveDoc(table, { row_id: rowId, updated_at: stored.updated_at, ...Object.fromEntries([...changed, ...filled].map(k => [k, declared[k]])) },
     writer, 'upsert', { skipPermissions: true })
-  await log(actor, `app_row_changed ${where} (${changed.join(', ')})`)
+  if (changed.length) await log(actor, `app_row_changed ${where} (${changed.join(', ')})`)
+  if (filled.length) await log(actor, `app_row_filled ${where} (${filled.join(', ')})`)
   if (overwritten.length) await log(actor, `app_row_overwritten ${where} (${overwritten.join(', ')})`)
 }
 

@@ -130,12 +130,14 @@ export async function declaredFieldsOf(table: string, rowId: string, db: typeof 
   if (dot < 1) return null
   const app = table.slice(0, dot)
   const [found] = await db`
-    select r.value as row from installed_app ia
+    select r.value as row, t.value -> 'seeded_columns' as seeded from installed_app ia
       cross join lateral jsonb_array_elements(case when jsonb_typeof(ia.manifest -> 'tables') = 'array' then ia.manifest -> 'tables' else '[]'::jsonb end) t
       cross join lateral jsonb_array_elements(case when jsonb_typeof(t.value -> 'rows') = 'array' then t.value -> 'rows' else '[]'::jsonb end) r
     where ia.name = ${app} and ia.runtime_package and t.value ->> 'name' = ${table} and r.value ->> 'row_id' = ${rowId}`
   if (!found) return null
-  return { app, fields: Object.keys(found.row as object).filter((k) => k !== 'row_id') }
+  // Seeded columns (wording, order) are people's once filled (owner, 02-Dec-2026, #1500).
+  const seeded = new Set(Array.isArray(found.seeded) ? (found.seeded as string[]) : [])
+  return { app, fields: Object.keys(found.row as object).filter((k) => k !== 'row_id' && !seeded.has(k)) }
 }
 
 /** The fields of a row this save may not change, and why. */
@@ -147,7 +149,7 @@ async function lockedFor(db: typeof sql, table: string, rowId: string, user: str
 }
 
 /** #1505: what the Admin form says under a field an app declares. */
-export const declaredFieldHint = (title: string) => `Set by the ${title} app. It changes only with a new version of the app.`
+export const declaredFieldHint = (title: string) => `The ${title} app relies on this. It changes only with a new version of the app.`
 
 function declaredError(meta: Pick<TableMeta, 'name' | 'columns'>, rowId: string, app: string, fields: string[]): AppError {
   const names = fields.map((f) => fieldLabel(meta, f))
