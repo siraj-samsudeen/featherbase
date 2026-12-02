@@ -2122,6 +2122,12 @@
           }
         }
       ]
+    },
+    {
+      "id": "change_notices",
+      "fromVersion": "0.19.0",
+      "toVersion": "0.19.1",
+      "operations": []
     }
   ],
   "tables": [
@@ -4461,6 +4467,9 @@
         "subcategory": "subcategory_code"
       }
     }
+  ],
+  "notifiesOnSave": [
+    "forecasting.forecast_change"
   ],
   "orgChartRoles": [
     "Forecasting Member"

@@ -13,6 +13,7 @@
 import { causesProblem, linesOf } from './causes'
 import { orgChart, orgCharts, type OrgChart } from './orgChart'
 import { noticesFor } from './notices'
+import { tellOtherParty, type NoticeContext } from './changeNotices'
 import { livePerson, signedIn } from './signedIn'
 import { roleFor, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
 import { myPlaces, plantsIn } from './scoped'
@@ -335,6 +336,9 @@ export const reads = {
 export const validators = {
   'forecasting.forecast_change': prepareChange, 'forecasting.forecast_line_review': prepareLineReview, 'forecasting.forecast_question': prepareQuestion, 'forecasting.day_explanation': prepareDayExplanation }
 export const actions = {}
+/** #1510: after a forecast change is saved, the other party is told (changeNotices.ts): sent once the save commits. */
+export type SavedContext = NoticeContext
+export const afterSave = { 'forecasting.forecast_change': (ctx: SavedContext) => tellOtherParty(ctx) }
 /** After a new load of the forecast copy (#1418's onNewLoad; Siraj, 28-Nov-2026): the people whose answer this load
  *  puts more than 10% from the figure they answered are told, one notice each (notices.ts), as the review decides.
  *  Moves are compared per month, store and subcategory: a new Run has a new run_id, so grouping by Run would make
