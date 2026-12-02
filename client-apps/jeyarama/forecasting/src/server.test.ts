@@ -358,8 +358,9 @@ describe('the org_chart read (#1461)', () => {
   const LINES = [{ store_short_code: 'NTH', store_code: '9001' }, { store_short_code: 'EST', store_code: '9002' }, { store_short_code: 'STH', store_code: '9003' }]
   const documents = { list: async (_t: string, args: { filters?: [string, string, unknown][] }) => LINES.filter(r => match(r, args.filters)) }
   const place = (plants: string[], subcategory?: string[]) => ({ label: plants.join(','), filters: { store: plants, ...(subcategory ? { subcategory } : {}) } })
-  const ask = (places: ReturnType<typeof place>[] | undefined, store: string) => Promise.resolve(reads.org_chart({ payload: { store }, baseTables, authorization: { places }, documents,
-    reject(message: string): never { throw new Error(message) } }))
+  const askAll = (places: ReturnType<typeof place>[] | undefined, stores: string[]) => Promise.resolve(reads.org_chart({ payload: { stores: stores.map(store => ({ store })) }, baseTables,
+    authorization: { places }, documents, reject(message: string): never { throw new Error(message) } }))
+  const ask = (places: ReturnType<typeof place>[] | undefined, store: string) => askAll(places, [store]).then(charts => charts[store])
 
   it("answers a Team Leader, a Store Manager, a category head and a region head for the stores they cover", async () => {
     // a Team Leader: one section of one store; a Store Manager: the whole store; a category head: some subcategories at the region's stores
@@ -376,6 +377,15 @@ describe('the org_chart read (#1461)', () => {
     await expect(ask([place(['9001'], ['C1'])], 'STH')).rejects.toThrow(/not one of your stores/)
     await expect(ask([], 'NTH')).rejects.toThrow(/not one of your stores/)
     await expect(ask(undefined, 'NTH')).rejects.toThrow(/not one of your stores/)
+  })
+  it('answers several stores in one read, each in its own region, and refuses the whole read when any is outside the places (TASK-00017)', async () => {
+    const all = [place(['9001']), place(['9002']), place(['9003'])]
+    const charts = await askAll(all, ['NTH', 'STH'])
+    expect(Object.keys(charts).sort()).toEqual(['NTH', 'STH'])
+    expect(charts.NTH).toMatchObject({ store: 'NTH', region: 'R1', stores: { NTH: 'North', EST: 'East' }, sections: [{ name: 'Kids', teamLeaders: ['Tara'] }] })
+    expect(charts.STH).toMatchObject({ store: 'STH', region: 'R2', stores: { STH: 'South' }, sections: [] })
+    await expect(askAll([place(['9001']), place(['9002'])], ['NTH', 'EST', 'STH'])).rejects.toThrow(/STH is not one of your stores/)
+    await expect(askAll(all, [])).rejects.toThrow(/Name a store/)
   })
   it('refuses a store that is not named by its site code', async () => {
     await expect(ask([place(['9001'])], '9001x')).rejects.toThrow(/site code/)
