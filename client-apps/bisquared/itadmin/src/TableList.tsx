@@ -30,7 +30,7 @@ function LoadedList({ page, meta }: { page: Page; meta: TableMeta }) {
 
   const listColumns: DataColumn<Row>[] = shown.map(column => column.column_name === titleColumn
     ? { key: column.column_name, header: columnLabel(column), phone: 'title',
-        cell: row => <RecordLink table={page.table} rowId={row.row_id} name={String(row[titleColumn] ?? '')} detail={row.row_id} /> }
+        cell: row => <RecordLink table={page.table} rowId={row.row_id} name={String(row[titleColumn] || row.row_id)} detail={row[titleColumn] ? row.row_id : undefined} /> }
     : { key: column.column_name, header: columnLabel(column), align: isNumeric(column) ? 'end' : 'start',
         phone: column.column_type === 'Choice' ? 'status' : 'meta',
         cell: row => <CellValue column={column} value={row[column.column_name]} titles={titles.data} /> })

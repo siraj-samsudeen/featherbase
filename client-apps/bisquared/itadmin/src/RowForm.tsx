@@ -45,6 +45,8 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
   const [problem, setProblem] = useState<{ message: string; fields?: Record<string, string> }>()
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Files chosen on a new row: uploaded onto it right after its first save.
+  const [pending, setPending] = useState<Record<string, File>>({})
   const titleColumn = meta.title_column ?? columns[0]?.column_name
 
   async function save() {
@@ -53,7 +55,19 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
     setBusy(true); setProblem(undefined)
     try {
       const changes = Object.fromEntries(columns.filter(c => writable.has(c.column_name)).map(c => [c.column_name, toStored(c, values[c.column_name])]))
-      const result = await saveRow(page.table, row ? { ...row, ...changes } : changes)
+      let result = await saveRow(page.table, row ? { ...row, ...changes } : changes)
+      if (!row && Object.keys(pending).length) {
+        try {
+          const urls: Record<string, string> = {}
+          for (const [column, file] of Object.entries(pending)) urls[column] = await uploadFile(page.table, result.row_id, file)
+          result = await saveRow(page.table, { ...result, ...urls })
+        } catch (error) {
+          // The row is saved; stay on it so the file can be tried again.
+          history.replaceState(null, '', pageHref(page, result.row_id))
+          setRow(result); setPending({})
+          return setProblem({ message: `Saved, but the file did not upload: ${error instanceof Error ? error.message : String(error)}` })
+        }
+      }
       setSaved(true)
       if (!row) location.hash = pageHref(page, result.row_id)
       else setRow(result)
@@ -65,11 +79,11 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
   async function remove() {
     if (!row || !confirm(`Delete ${String(row[titleColumn ?? 'row_id'] ?? row.row_id)}? This cannot be undone.`)) return
     setBusy(true)
-    try { await deleteRow(page.table, row.row_id); location.hash = pageHref(page) }
+    try { await deleteRow(page.table, row); location.hash = pageHref(page) }
     catch (error) { setProblem({ message: error instanceof Error ? error.message : String(error) }); setBusy(false) }
   }
 
-  const heading = row ? String(row[titleColumn ?? 'row_id'] ?? row.row_id) : page.newLabel
+  const heading = row ? String(row[titleColumn ?? 'row_id'] || row.row_id) : page.newLabel
   return <>
     <PageHeader
       breadcrumb={<a className="text-action" href={pageHref(page)}>{page.title}</a>}
@@ -87,7 +101,15 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
       {columns.map(column => <div key={column.column_name} className={column.column_type === 'Long Text' || column.column_type === 'Text' ? 'md:col-span-2' : ''}>
         <Field label={<>{columnLabel(column)}{column.reqd && <span className="text-negative"> *</span>}</>} error={problem?.fields?.[column.column_name]}>
           {input(column, values[column.column_name], value => { setSaved(false); setValues(v => ({ ...v, [column.column_name]: value })) },
-            !writable.has(column.column_name) || column.read_only, titles.data, { table: page.table, rowId: row?.row_id })}
+            !writable.has(column.column_name) || column.read_only, titles.data, {
+              file: pending[column.column_name],
+              pick: async file => {
+                if (!row) return setPending(p => ({ ...p, [column.column_name]: file }))
+                const url = await uploadFile(page.table, row.row_id, file)
+                setSaved(false); setValues(v => ({ ...v, [column.column_name]: url }))
+              },
+              clear: () => { setSaved(false); setPending(({ [column.column_name]: _, ...rest }) => rest); setValues(v => ({ ...v, [column.column_name]: '' })) },
+            })}
         </Field>
       </div>)}
       <button type="submit" hidden />
@@ -97,10 +119,10 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
 
 type FieldControl = ReactElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' }>
 
-function input(column: Column, value: string, set: (value: string) => void, readOnly: boolean, titles: Titles | undefined, on: { table: string; rowId?: string }): FieldControl {
+function input(column: Column, value: string, set: (value: string) => void, readOnly: boolean, titles: Titles | undefined, attach: AttachProps): FieldControl {
   const common = { value, disabled: readOnly, onChange: (e: { target: { value: string } }) => set(e.target.value) }
   switch (column.column_type) {
-    case 'Attach': case 'Attach Image': return <AttachInput table={on.table} rowId={on.rowId} value={value} set={set} readOnly={readOnly} />
+    case 'Attach': case 'Attach Image': return <AttachInput {...attach} value={value} readOnly={readOnly} />
     case 'Choice':
       return <Select {...common}>
         <option value="">—</option>
@@ -122,25 +144,38 @@ function input(column: Column, value: string, set: (value: string) => void, read
   }
 }
 
-/** A file on a saved row: upload, open or remove it. The row is saved with the file's address like any other change. */
-function AttachInput({ table, rowId, value, set, readOnly, ...field }: { table: string; rowId?: string; value: string; set: (value: string) => void; readOnly: boolean; id?: string }) {
+type AttachProps = { file?: File; pick: (file: File) => Promise<void>; clear: () => void }
+
+/** Bills arrive as a photo or a PDF. */
+const ACCEPT = 'image/*,application/pdf'
+const accepted = (file: File) => file.type.startsWith('image/') || file.type === 'application/pdf'
+const isImage = (address: string) => /\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(address)
+const fileName = (address: string) => decodeURIComponent(address.split('/').pop() ?? 'Open file').replace(/^[0-9a-f]{16}_/, '')
+
+/** A photo or PDF: chosen here, uploaded onto the row (on a new row, right after its first save), opened or removed. */
+function AttachInput({ file, pick, clear, value, readOnly, ...field }: AttachProps & { value: string; readOnly: boolean; id?: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  if (!rowId) return <p id={field.id} className="text-sm text-ink-muted">Save first, then attach the file.</p>
-  async function pick(file: File | undefined) {
-    if (!file) return
+  async function choose(chosen: File | undefined) {
+    if (!chosen) return
+    if (!accepted(chosen)) return setError('Choose a photo or a PDF.')
     setBusy(true); setError(undefined)
-    try { set(await uploadFile(table, rowId!, file)) }
+    try { await pick(chosen) }
     catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setBusy(false) }
   }
-  return <div className="flex flex-wrap items-center gap-3 text-sm">
-    {value && <a className="text-action" href={value} target="_blank" rel="noreferrer">{decodeURIComponent(value.split('/').pop() ?? 'Open file').replace(/^[0-9a-f]{16}_/, '')}</a>}
-    {!readOnly && <label className="cursor-pointer text-action">
-      {busy ? 'Uploading…' : value ? 'Replace' : 'Upload file'}
-      <input {...field} type="file" className="sr-only" disabled={busy} onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-    </label>}
-    {value && !readOnly && <button type="button" className="text-ink-muted" onClick={() => set('')}>Remove</button>}
+  const has = Boolean(value || file)
+  return <div className="flex flex-col gap-2 text-sm">
+    {value && isImage(value) && <a href={value} target="_blank" rel="noreferrer"><img src={value} alt={fileName(value)} className="max-h-40 rounded-md border border-border" /></a>}
+    <div className="flex flex-wrap items-center gap-3">
+      {value && <a className="text-action" href={value} target="_blank" rel="noreferrer">{fileName(value)}</a>}
+      {!value && file && <span>{file.name} <span className="text-ink-muted">· uploads when you save</span></span>}
+      {!readOnly && <label className="cursor-pointer text-action">
+        {busy ? 'Uploading…' : has ? 'Replace' : 'Upload photo or PDF'}
+        <input {...field} type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={e => { void choose(e.target.files?.[0]); e.target.value = '' }} />
+      </label>}
+      {has && !readOnly && <button type="button" className="text-ink-muted" onClick={() => { setError(undefined); clear() }}>Remove</button>}
+    </div>
     {error && <span className="text-negative">{error}</span>}
   </div>
 }

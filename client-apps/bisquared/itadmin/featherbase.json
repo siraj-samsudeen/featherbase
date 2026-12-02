@@ -199,28 +199,28 @@
           "column_name": "bill_no",
           "label": "Bill No.",
           "column_type": "Data",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
           "column_name": "bill_date",
           "label": "Bill Date",
           "column_type": "Date",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
           "column_name": "vendor",
           "label": "Vendor",
           "column_type": "Data",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
           "column_name": "items",
           "label": "Items Purchased",
           "column_type": "Data",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
@@ -233,7 +233,7 @@
           "column_name": "amount",
           "label": "Amount",
           "column_type": "Currency",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
@@ -242,7 +242,7 @@
           "column_type": "Choice",
           "choices": "Paid\nUnpaid\nPartly Paid",
           "default_value": "Unpaid",
-          "reqd": true,
+          "reqd": false,
           "in_list_view": true
         },
         {
@@ -431,6 +431,79 @@
                 "column_type": "Long Text"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "optional_bill_fields",
+      "fromVersion": "0.4.0",
+      "toVersion": "0.5.0",
+      "operations": [
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "bill_no",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
+          }
+        },
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "bill_date",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
+          }
+        },
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "vendor",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
+          }
+        },
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "items",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
+          }
+        },
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "amount",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
+          }
+        },
+        {
+          "kind": "alterColumn",
+          "table": "itadmin.purchase_bill",
+          "column": "payment_status",
+          "from": {
+            "reqd": true
+          },
+          "to": {
+            "reqd": false
           }
         }
       ]

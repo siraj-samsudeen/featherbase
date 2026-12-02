@@ -80,7 +80,9 @@ export async function uploadFile(table: string, rowId: string, file: File): Prom
   form.append('ref_name', rowId)
   return (await request<{ file_url: string }>('/api/upload_file', 'POST', form)).file_url
 }
-export const deleteRow = (table: string, rowId: string) => api.delete(`/api/table/${enc(table)}/${enc(rowId)}`)
+/** An app's row is deleted only as last loaded: a change since then refuses it. */
+export const deleteRow = (table: string, row: Row) =>
+  api.delete(`/api/table/${enc(table)}/${enc(row.row_id)}?updated_at=${enc(String(row.updated_at))}`)
 
 /** Columns a person fills in: not layout breaks, not hidden. */
 export const fieldColumns = (meta: TableMeta) =>
