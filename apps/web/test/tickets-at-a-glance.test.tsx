@@ -38,26 +38,43 @@ describe('the ticket page reads at a glance (#1233)', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   // Start 60 (#1492: a new ticket starts first), Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92,
-  // More ▾ 68, 6px between: all six need 694.
+  // then #1492's Resolve ticket 132 and Cancel ticket 124 last; More ▾ 68, 6px between: all eight need 962.
+  const ALL = ['Start', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket', 'Cancel ticket']
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
-    const { resize } = layout(800)
+    const { resize } = layout(1000)
     await open(t, 'Support')
-    resize(800)
-    expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work'])
+    resize(1000)
+    expect(shownActions()).toEqual(ALL)
     expect(within(actions()).queryByRole('button', { name: 'More ▾' })).toBeNull()
     resize(500)
     expect(shownActions()).toEqual(['Start', 'Add note', 'Edit request', 'More ▾'])
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const menu = within(actions()).getByRole('menu', { name: 'More actions' })
-    expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work'])
+    expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work', 'Resolve ticket', 'Cancel ticket'])
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Link work' }))
     expect(within(actions()).queryByRole('menu')).toBeNull()
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Evidence' })).toHaveAttribute('aria-selected', 'true'))
     expect(document.getElementById('action-link')).not.toBeNull()
+    resize(800)
+    expect(shownActions()).toEqual([...ALL.slice(0, 6), 'More ▾'])
+  })
+
+  test('#1492: a move\'s form opens in the Workflow tab only when it is chosen', async ({ admin, createUser }) => {
+    const t = new Tickets(admin, createUser)
+    await t.complaint()
+    const { resize } = layout(1000)
+    await open(t, 'Support')
     resize(1000)
-    expect(shownActions()).toHaveLength(6)
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
+    expect(document.getElementById('action-resolve')).toBeNull()
+    expect(document.getElementById('action-cancel')).toBeNull()
+    fireEvent.click(within(actions()).getByRole('button', { name: 'Cancel ticket' }))
+    await waitFor(() => expect(document.getElementById('action-cancel')).not.toBeNull())
+    expect(document.getElementById('action-resolve')).toBeNull()
+    fireEvent.click(within(document.getElementById('action-cancel')!).getByRole('button', { name: 'Close' }))
+    expect(document.getElementById('action-cancel')).toBeNull()
   })
 
   test('the next state is the primary button; the others are secondary, and none shows twice', async ({ admin, createUser }) => {

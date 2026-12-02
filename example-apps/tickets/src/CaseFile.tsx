@@ -114,6 +114,7 @@ function ActionForm({
   disabled,
   reason,
   button,
+  close,
 }: {
   title: string
   name: string
@@ -122,6 +123,7 @@ function ActionForm({
   disabled?: boolean
   reason?: string
   button?: string
+  close?: () => void
 }) {
   return (
     <section className="card" id={`action-${name}`}>
@@ -131,14 +133,21 @@ function ActionForm({
           e.preventDefault()
           const form = e.currentTarget
           const values = Object.fromEntries(new FormData(form))
-          if (await mutate(name, values)) form.reset()
+          if (await mutate(name, values)) { form.reset(); close?.() }
         }}
       >
         <fieldset disabled={disabled}>
           {children}
-          <button className="secondary" type="submit">
-            {button ?? title}
-          </button>
+          {close ? (
+            <div className="actions">
+              <button type="button" onClick={close}>Close</button>
+              <button className="primary" type="submit">{button ?? title}</button>
+            </div>
+          ) : (
+            <button className="secondary" type="submit">
+              {button ?? title}
+            </button>
+          )}
         </fieldset>
         {reason && <p className="fine">{reason}</p>}
       </form>
@@ -204,12 +213,17 @@ function availableActions(now: {
     tab: 'Workflow',
     target: `action-${key}`,
   })
-  // One next state in the header: Start while the ticket is new (it may still be resolved from the Workflow tab).
+  // One next state leads: Start while the ticket is new, else Resolve. Resolving a new ticket and
+  // cancelling one come last, under More when the row is full (#1492).
   if (now.moves?.start) actions.push(workflow('start', 'Start'))
   else if (now.moves?.resolve) actions.push(workflow('resolve', 'Resolve ticket'))
   if (now.moves?.reopen) actions.push(workflow('reopen', 'Reopen ticket'))
   if (now.handOver) actions.push(workflow('hand_over', 'Hand over'))
-  if (!now.support) return [...actions, ...wording]
+  const last: HeaderAction[] = [
+    ...(now.moves?.start && now.moves.resolve ? [workflow('resolve', 'Resolve ticket')] : []),
+    ...(now.moves?.cancel ? [workflow('cancel', 'Cancel ticket')] : []),
+  ]
+  if (!now.support) return [...actions, ...wording, ...last]
   if (now.access) {
     if (now.capabilities.verify && !now.resolved)
       actions.push(workflow('verify', 'Record verification'))
@@ -225,6 +239,7 @@ function availableActions(now: {
     { key: 'evidence', label: 'Record evidence', tab: 'Evidence', target: 'action-evidence' },
     { key: 'link', label: 'Link work', tab: 'Evidence', target: 'action-link' },
     { key: 'note', label: 'Add note', tab: 'Activity', target: 'action-note' },
+    ...last,
   )
   return actions
 }
@@ -291,13 +306,15 @@ export function fitCount(widths: number[], more: number, available: number, gap:
   return Math.max(1, count)
 }
 // What any ticket offers beside its next state: working on it rather than moving it.
-const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note', 'hand_over']
+const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note', 'hand_over', 'cancel']
+// #1492: the moves whose form opens in the Workflow tab only when chosen.
+const MOVE_FORMS = ['resolve', 'reopen', 'cancel', 'hand_over']
 type Moves = { start: boolean; resolve: boolean; reopen: boolean; cancel?: boolean }
 type Person = { row_id: string; full_name: string }
 // #1492: the assignee hands the ticket to someone Tickets assigns work to; the server emails them.
-function HandOver({ people, mutate, busy }: { people: Person[]; mutate: Mutate; busy: boolean }) {
+function HandOver({ people, mutate, busy, close }: { people: Person[]; mutate: Mutate; busy: boolean; close: () => void }) {
   return (
-    <ActionForm title="Hand over" name="hand_over" mutate={mutate} disabled={busy}
+    <ActionForm title="Hand over" name="hand_over" mutate={mutate} disabled={busy} close={close}
       reason="The new assignee is emailed. You will no longer be assigned this ticket.">
       <Label title="New assignee">
         <select name="to" required defaultValue="">
@@ -483,6 +500,9 @@ export function CaseFile({
     transitions: configured?.transitions ? ((detail.actions as TicketAction[] | undefined) ?? []) : null,
   })
   const [typeOpen, setTypeOpen] = useState('')
+  // #1492: which move's form is open in the Workflow tab, chosen from the header.
+  const [moveForm, setMoveForm] = useState('')
+  useEffect(() => setMoveForm(''), [ticket.ticket_state, ticket.row_id, ticket.assigned_to])
   useEffect(() => setTypeOpen(''), [ticket.ticket_state, ticket.row_id])
   const [focus, setFocus] = useState<{ target: string; at: number } | null>(null)
   useEffect(() => {
@@ -614,6 +634,7 @@ export function CaseFile({
             // A move that asks for nothing is taken at once, as in the Workflow tab.
             if (move && !move.fields.length) return void mutate('transition', { action: move.action })
             if (chosen.key === 'start') return void mutate('start', {})
+            if (MOVE_FORMS.includes(chosen.key)) setMoveForm(chosen.key)
             if (move) setTypeOpen(move.action)
             setTab(chosen.tab)
             if (chosen.key === 'edit') setEditing(true)
@@ -960,19 +981,13 @@ export function CaseFile({
                     automated investigation runs in stage one.
                   </p>
                 </section>
-                {moves?.start && (
-                  <section className="card" id="action-start">
-                    <h3>Start</h3>
-                    <p className="fine">Moves this ticket to {configured ? configured.states[1] : 'In progress'}.</p>
-                    <button type="button" className="secondary" disabled={busy} onClick={() => void mutate('start', {})}>Start</button>
-                  </section>
-                )}
-                {(moves?.resolve || moves?.reopen) && (
+                {((moves?.resolve && moveForm === 'resolve') || (moves?.reopen && moveForm === 'reopen')) && (
                   <ActionForm
                     title={resolved ? 'Reopen ticket' : 'Resolve ticket'}
                     name={resolved ? 'reopen' : 'resolve'}
                     mutate={(name, values) => mutate(name, Object.fromEntries(Object.entries(values).filter(([key, value]) => key !== 'reference' || value !== '')))}
                     disabled={busy}
+                    close={() => setMoveForm('')}
                   >
                     <Field
                       name="reason"
@@ -1000,10 +1015,10 @@ export function CaseFile({
                 )}
               </>
             )}
-            {handOverTo && <HandOver people={handOverTo} mutate={mutate} busy={busy} />}
+            {handOverTo && moveForm === 'hand_over' && <HandOver people={handOverTo} mutate={mutate} busy={busy} close={() => setMoveForm('')} />}
             {/* #1492: a ticket raised by accident or no longer needed closes as Cancelled, not Resolved. */}
-            {moves?.cancel && (
-              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy}
+            {moves?.cancel && moveForm === 'cancel' && (
+              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy} close={() => setMoveForm('')}
                 reason="For a ticket raised by accident or no longer needed. It closes as Cancelled and can be reopened.">
                 <Field name="reason" title="Why it is cancelled" />
               </ActionForm>
