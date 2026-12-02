@@ -21,15 +21,20 @@ export function LookOnly({ viewing: given, act = actAs }: { viewing?: Viewing; a
   const look = !!viewing?.lookOnly
   useEffect(() => {
     if (!look) return
-    const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement | null)?.blur?.(); setAsked(true) }
-    // capture on the document, before the page's own handlers: the button does nothing, the field takes no typing
+    const ask = () => setAsked(true)
+    const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); ask() }
+    const field = (e: Event) => isWriteField(e.target as Element)
+    // capture on the document, before the page's own handlers: a button does nothing, a field takes no focus and no typing
+    const onDown = (e: MouseEvent) => { if (field(e)) stop(e) }
     const onClick = (e: MouseEvent) => { if (isWriteControl(e.target as Element)) stop(e) }
-    const onFocus = (e: FocusEvent) => { if (isWriteField(e.target as Element)) stop(e) }
-    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Tab' && e.key !== 'Escape' && isWriteField(e.target as Element)) stop(e) }
-    document.addEventListener('click', onClick, true)
-    document.addEventListener('focusin', onFocus, true)
-    document.addEventListener('keydown', onKey, true)
-    return () => { document.removeEventListener('click', onClick, true); document.removeEventListener('focusin', onFocus, true); document.removeEventListener('keydown', onKey, true) }
+    // focus that arrives another way (Tab): moved off once it has landed, as focus can't be refused while it lands
+    const onFocus = (e: FocusEvent) => { if (field(e)) { const el = e.target as HTMLElement; setTimeout(() => el.blur()); ask() } }
+    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Tab' && e.key !== 'Escape' && field(e)) stop(e) }
+    // any text that would still land (paste, autofill, an input method)
+    const onInput = (e: Event) => { if (field(e)) stop(e) }
+    const listeners: [string, (e: never) => void][] = [['mousedown', onDown], ['click', onClick], ['focusin', onFocus], ['keydown', onKey], ['beforeinput', onInput]]
+    for (const [type, f] of listeners) document.addEventListener(type, f as EventListener, true)
+    return () => { for (const [type, f] of listeners) document.removeEventListener(type, f as EventListener, true) }
   }, [look])
   if (!viewing || !look) return null
   const name = viewing.name ?? 'this person'
