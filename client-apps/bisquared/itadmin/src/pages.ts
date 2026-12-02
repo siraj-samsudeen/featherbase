@@ -7,6 +7,7 @@ export type Page = { id: string; table: string; title: string; summary: string; 
 
 export const PAGES: Page[] = [
   { id: 'assets', table: 'itadmin.asset', title: 'Assets Inventory', summary: 'Laptops, MS Office and software licences, and every other company asset.', newLabel: 'New Asset' },
+  { id: 'bills', table: 'itadmin.purchase_bill', title: 'Purchased Bills', summary: 'Asset purchases: bill, amount, vendor and their contact, warranty and the bill file.', newLabel: 'New Bill' },
   { id: 'subscriptions', table: 'itadmin.subscription', title: 'Subscriptions', summary: 'Every subscription: vendor, plan, seats, cost, billing cycle and renewal date.', newLabel: 'New Subscription' },
 ]
 

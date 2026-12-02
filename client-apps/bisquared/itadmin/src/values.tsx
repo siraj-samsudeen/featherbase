@@ -20,6 +20,7 @@ export function CellValue({ column, value, titles }: { column: Column; value: un
     case 'Int': case 'Float': return <span className="tabular-nums">{Number(value).toLocaleString('en-IN')}</span>
     case 'Date': return <>{fmtDate(String(value).slice(0, 10))}</>
     case 'Check': return <>{value ? 'Yes' : 'No'}</>
+    case 'Attach': case 'Attach Image': return <a className="text-action" href={String(value)} target="_blank" rel="noreferrer">Open file</a>
     default: return <>{String(value)}</>
   }
 }
@@ -27,6 +28,7 @@ export function CellValue({ column, value, titles }: { column: Column; value: un
 /** This app's own status words, in the shared status colours: green in use, amber not yet or held up, grey finished. */
 const APP_STATUS: Record<string, 'green' | 'amber' | 'grey'> = {
   'in use': 'green', 'in stock': 'amber', 'in repair': 'amber', 'trial': 'amber',
+  'paid': 'green', 'unpaid': 'amber', 'partly paid': 'amber',
 }
 
 export const columnLabel =(column: Column) => column.label?.trim() || column.column_name

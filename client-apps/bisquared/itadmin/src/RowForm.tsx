@@ -1,6 +1,6 @@
 import { Button, Field, Notice, PageHeader, Select, TextInput, inputClasses } from '@featherbase/shop-floor'
 import { useState, type ReactElement } from 'react'
-import { ApiError, deleteRow, fieldColumns, getMeta, getRow, saveRow, type Column, type Row, type TableMeta } from './api'
+import { ApiError, deleteRow, fieldColumns, getMeta, getRow, saveRow, uploadFile, type Column, type Row, type TableMeta } from './api'
 import { useLoad, useTitles, type Titles } from './load'
 import { pageHref, type Page } from './pages'
 import { columnLabel } from './values'
@@ -87,7 +87,7 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
       {columns.map(column => <div key={column.column_name} className={column.column_type === 'Long Text' || column.column_type === 'Text' ? 'md:col-span-2' : ''}>
         <Field label={<>{columnLabel(column)}{column.reqd && <span className="text-negative"> *</span>}</>} error={problem?.fields?.[column.column_name]}>
           {input(column, values[column.column_name], value => { setSaved(false); setValues(v => ({ ...v, [column.column_name]: value })) },
-            !writable.has(column.column_name) || column.read_only, titles.data)}
+            !writable.has(column.column_name) || column.read_only, titles.data, { table: page.table, rowId: row?.row_id })}
         </Field>
       </div>)}
       <button type="submit" hidden />
@@ -97,9 +97,10 @@ function LoadedForm({ page, meta, row: loaded }: { page: Page; meta: TableMeta; 
 
 type FieldControl = ReactElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' }>
 
-function input(column: Column, value: string, set: (value: string) => void, readOnly: boolean, titles: Titles | undefined): FieldControl {
+function input(column: Column, value: string, set: (value: string) => void, readOnly: boolean, titles: Titles | undefined, on: { table: string; rowId?: string }): FieldControl {
   const common = { value, disabled: readOnly, onChange: (e: { target: { value: string } }) => set(e.target.value) }
   switch (column.column_type) {
+    case 'Attach': case 'Attach Image': return <AttachInput table={on.table} rowId={on.rowId} value={value} set={set} readOnly={readOnly} />
     case 'Choice':
       return <Select {...common}>
         <option value="">—</option>
@@ -119,4 +120,27 @@ function input(column: Column, value: string, set: (value: string) => void, read
     case 'Long Text': case 'Text': return <textarea rows={4} className={inputClasses()} {...common} />
     default: return <TextInput {...common} />
   }
+}
+
+/** A file on a saved row: upload, open or remove it. The row is saved with the file's address like any other change. */
+function AttachInput({ table, rowId, value, set, readOnly, ...field }: { table: string; rowId?: string; value: string; set: (value: string) => void; readOnly: boolean; id?: string }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  if (!rowId) return <p id={field.id} className="text-sm text-ink-muted">Save first, then attach the file.</p>
+  async function pick(file: File | undefined) {
+    if (!file) return
+    setBusy(true); setError(undefined)
+    try { set(await uploadFile(table, rowId!, file)) }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(false) }
+  }
+  return <div className="flex flex-wrap items-center gap-3 text-sm">
+    {value && <a className="text-action" href={value} target="_blank" rel="noreferrer">{decodeURIComponent(value.split('/').pop() ?? 'Open file').replace(/^[0-9a-f]{16}_/, '')}</a>}
+    {!readOnly && <label className="cursor-pointer text-action">
+      {busy ? 'Uploading…' : value ? 'Replace' : 'Upload file'}
+      <input {...field} type="file" className="sr-only" disabled={busy} onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
+    </label>}
+    {value && !readOnly && <button type="button" className="text-ink-muted" onClick={() => set('')}>Remove</button>}
+    {error && <span className="text-negative">{error}</span>}
+  </div>
 }

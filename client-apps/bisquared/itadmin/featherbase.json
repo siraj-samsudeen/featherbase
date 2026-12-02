@@ -9,14 +9,16 @@
   "entryTable": "itadmin.asset",
   "recordPages": {
     "itadmin.asset": "/itadmin/#page=assets&row={row}",
-    "itadmin.subscription": "/itadmin/#page=subscriptions&row={row}"
+    "itadmin.subscription": "/itadmin/#page=subscriptions&row={row}",
+    "itadmin.purchase_bill": "/itadmin/#page=bills&row={row}"
   },
   "roles": [
     "IT Admin"
   ],
   "records": {
     "itadmin.asset": {},
-    "itadmin.subscription": {}
+    "itadmin.subscription": {},
+    "itadmin.purchase_bill": {}
   },
   "sidebar": {
     "version": 1,
@@ -36,6 +38,12 @@
             "label": "Subscriptions",
             "address": "#page=subscriptions",
             "icon": "refresh"
+          },
+          {
+            "id": "bills",
+            "label": "Purchased Bills",
+            "address": "#page=bills",
+            "icon": "inbox"
           }
         ]
       }
@@ -179,6 +187,106 @@
           "column_type": "Long Text"
         }
       ]
+    },
+    {
+      "name": "itadmin.purchase_bill",
+      "label": "Purchased Bill",
+      "module": "Admin",
+      "id_pattern": "PB-.#####",
+      "title_column": "bill_no",
+      "columns": [
+        {
+          "column_name": "bill_no",
+          "label": "Bill No.",
+          "column_type": "Data",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "bill_date",
+          "label": "Bill Date",
+          "column_type": "Date",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "vendor",
+          "label": "Vendor",
+          "column_type": "Data",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "items",
+          "label": "Items Purchased",
+          "column_type": "Data",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "asset",
+          "label": "Asset",
+          "column_type": "Reference",
+          "reference_table": "itadmin.asset"
+        },
+        {
+          "column_name": "amount",
+          "label": "Amount",
+          "column_type": "Currency",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "payment_status",
+          "label": "Payment",
+          "column_type": "Choice",
+          "choices": "Paid\nUnpaid\nPartly Paid",
+          "default_value": "Unpaid",
+          "reqd": true,
+          "in_list_view": true
+        },
+        {
+          "column_name": "warranty_until",
+          "label": "Warranty Until",
+          "column_type": "Date",
+          "in_list_view": true
+        },
+        {
+          "column_name": "warranty_details",
+          "label": "Warranty Details",
+          "column_type": "Long Text"
+        },
+        {
+          "column_name": "vendor_contact",
+          "label": "Vendor Contact Person",
+          "column_type": "Data"
+        },
+        {
+          "column_name": "vendor_phone",
+          "label": "Vendor Phone",
+          "column_type": "Data"
+        },
+        {
+          "column_name": "vendor_email",
+          "label": "Vendor Email",
+          "column_type": "Data"
+        },
+        {
+          "column_name": "vendor_address",
+          "label": "Vendor Address",
+          "column_type": "Long Text"
+        },
+        {
+          "column_name": "bill_file",
+          "label": "Bill (file)",
+          "column_type": "Attach"
+        },
+        {
+          "column_name": "notes",
+          "label": "Notes",
+          "column_type": "Long Text"
+        }
+      ]
     }
   ],
   "permissions": [
@@ -191,6 +299,13 @@
     },
     {
       "table": "itadmin.subscription",
+      "role": "IT Admin",
+      "can_read": true,
+      "can_write": true,
+      "can_create": true
+    },
+    {
+      "table": "itadmin.purchase_bill",
       "role": "IT Admin",
       "can_read": true,
       "can_write": true,
@@ -209,6 +324,116 @@
       "fromVersion": "0.2.0",
       "toVersion": "0.3.0",
       "operations": []
+    },
+    {
+      "id": "purchased_bills",
+      "fromVersion": "0.3.0",
+      "toVersion": "0.4.0",
+      "operations": [
+        {
+          "kind": "addTable",
+          "table": {
+            "name": "itadmin.purchase_bill",
+            "label": "Purchased Bill",
+            "module": "Admin",
+            "id_pattern": "PB-.#####",
+            "title_column": "bill_no",
+            "columns": [
+              {
+                "column_name": "bill_no",
+                "label": "Bill No.",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "bill_date",
+                "label": "Bill Date",
+                "column_type": "Date",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "vendor",
+                "label": "Vendor",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "items",
+                "label": "Items Purchased",
+                "column_type": "Data",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "asset",
+                "label": "Asset",
+                "column_type": "Reference",
+                "reference_table": "itadmin.asset"
+              },
+              {
+                "column_name": "amount",
+                "label": "Amount",
+                "column_type": "Currency",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "payment_status",
+                "label": "Payment",
+                "column_type": "Choice",
+                "choices": "Paid\nUnpaid\nPartly Paid",
+                "default_value": "Unpaid",
+                "reqd": true,
+                "in_list_view": true
+              },
+              {
+                "column_name": "warranty_until",
+                "label": "Warranty Until",
+                "column_type": "Date",
+                "in_list_view": true
+              },
+              {
+                "column_name": "warranty_details",
+                "label": "Warranty Details",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "vendor_contact",
+                "label": "Vendor Contact Person",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "vendor_phone",
+                "label": "Vendor Phone",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "vendor_email",
+                "label": "Vendor Email",
+                "column_type": "Data"
+              },
+              {
+                "column_name": "vendor_address",
+                "label": "Vendor Address",
+                "column_type": "Long Text"
+              },
+              {
+                "column_name": "bill_file",
+                "label": "Bill (file)",
+                "column_type": "Attach"
+              },
+              {
+                "column_name": "notes",
+                "label": "Notes",
+                "column_type": "Long Text"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

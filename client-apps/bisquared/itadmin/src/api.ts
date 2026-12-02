@@ -4,16 +4,20 @@ export class ApiError extends Error {
   constructor(message: string, readonly status?: number, readonly fields?: Record<string, string>) { super(message) }
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+function headers(json: boolean): Record<string, string> {
   const token = localStorage.getItem('fc_token')
+  return {
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+    'X-Featherbase-App-Version': `itadmin@${version}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const isForm = body instanceof FormData
   const response = await fetch(path, {
-    method, credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Featherbase-App-Version': `itadmin@${version}`,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    method, credentials: 'same-origin', headers: headers(!isForm),
+    ...(body === undefined ? {} : { body: isForm ? body : JSON.stringify(body) }),
   })
   const result = response.status === 204 ? {} : await response.json()
   if (!response.ok) throw new ApiError(result.error?.message ?? 'Request failed', response.status, result.error?.fields)
@@ -67,6 +71,15 @@ export async function listRows(table: string, fields: string[]): Promise<Row[]> 
 
 export const getRow = (table: string, rowId: string) => api.get<Row>(`/api/table/${enc(table)}/${enc(rowId)}`)
 export const saveRow = (table: string, row: Record<string, unknown>) => api.post<Row>('/api/save_row', { table, row })
+/** Uploads a file onto a saved row, kept private: only people who may read the row can open it. Answers its address. */
+export async function uploadFile(table: string, rowId: string, file: File): Promise<string> {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('is_private', '1')
+  form.append('ref_table', table)
+  form.append('ref_name', rowId)
+  return (await request<{ file_url: string }>('/api/upload_file', 'POST', form)).file_url
+}
 export const deleteRow = (table: string, rowId: string) => api.delete(`/api/table/${enc(table)}/${enc(rowId)}`)
 
 /** Columns a person fills in: not layout breaks, not hidden. */
