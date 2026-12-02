@@ -40,8 +40,9 @@ export function reasonsFrom(rows: ReasonRow[]): Reason[] {
   }))
 }
 
-/** Whether a reason may be given for a number that way: its direction is that way, or both. */
-export const fitsWay = (r: Pick<Reason, 'direction'>, way: SalesWay) => r.direction === way || r.direction === 'both'
+/** Whether a reason may be given for a number that way: its direction is that way, or both. A reason whose direction
+ *  is not filled in yet (an official one carried over from change_reason before its columns are loaded) fits both. */
+export const fitsWay = (r: Pick<Reason, 'direction'>, way: SalesWay) => !r.direction || r.direction === way || r.direction === 'both'
 
 /**
  * The tiles offered (#1500 C10, C13): official reasons, never retired, whose direction fits the way the number went.

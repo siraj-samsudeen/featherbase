@@ -27,6 +27,11 @@ describe('the reasons offered as tiles', () => {
   it('explaining a day below the forecast adds the reasons used only there', () => {
     expect(codes(offeredFor(LIST, 'fewer', { explaining: true }))).toEqual(['stock_out_or_short', 'festival_or_event', 'sales_data_incomplete'])
   })
+  it('offers an official reason whose direction and used-in are not filled in yet both ways, in changes and days', () => {
+    const carried = reasonsFrom([row('stock_out_or_short', 'Stock out or short', null, { used_in: null })])
+    expect(codes(offeredFor(carried, 'more'))).toEqual(['stock_out_or_short'])
+    expect(codes(offeredFor(carried, 'fewer', { explaining: true }))).toEqual(['stock_out_or_short'])
+  })
   it('never offers a retired or a proposed reason as a tile', () => {
     const offered = [...offeredFor(LIST, 'more', { explaining: true }), ...offeredFor(LIST, 'fewer', { explaining: true })]
     expect(codes(offered)).not.toContain('old_reason')

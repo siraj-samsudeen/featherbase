@@ -9,6 +9,7 @@ const REASONS: Record<string, unknown>[] = [
   { row_id: 'festival_or_event', label: 'Festival or event', direction: 'both', used_in: 'both', status: 'official', merged_into: null },
   { row_id: 'store_execution_gap', label: 'Store execution gap', direction: 'fewer', used_in: 'both', status: 'official', merged_into: null },
   { row_id: 'sales_data_incomplete', label: 'Sales data incomplete', direction: 'fewer', used_in: 'explaining_a_day', status: 'official', merged_into: null },
+  { row_id: 'carried_over', label: 'Carried over', direction: null, used_in: null, status: 'official', merged_into: null },
   { row_id: 'water_logging', label: 'Water logging near store', direction: null, used_in: 'both', status: 'proposed', merged_into: null },
   { row_id: 'water_logged_road', label: 'Water logged road', direction: null, used_in: 'both', status: 'proposed', merged_into: 'water_logging' },
 ]
@@ -172,6 +173,10 @@ describe('a change on the managers\' pages (#1442)', () => {
       await expect(call('forecasting.forecast_change', 'u_tara', { ...up, reasons: given('stock_out_or_short') })).rejects.toThrow(/Stock out or short is a reason for fewer sales/)
       await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('new_stock_arriving') })).rejects.toThrow(/is a reason for more sales/)
       await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('sales_data_incomplete') })).rejects.toThrow(/explains a day/)
+    })
+    it('takes an official reason whose direction is not filled in yet either way', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, set_value_before_tax: 120000, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
     })
     it('takes a proposed reason either way, but never a merged one; refuses a number that is Feather Forecast', async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('water_logging') })).resolves.toBeTruthy()

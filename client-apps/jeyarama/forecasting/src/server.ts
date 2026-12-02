@@ -130,7 +130,8 @@ async function checkReasons(ctx: Context, reasons: unknown, way: Way, { explaini
     if (!r) ctx.reject(`${code} is not a reason that can be given now`)
     if (r.merged_into) ctx.reject(`${String(r.label)} was merged into another reason: give that one`)
     if (r.status !== 'official') continue
-    if (r.direction !== way && r.direction !== 'both') ctx.reject(`${String(r.label)} is a reason for ${way === 'more' ? 'fewer' : 'more'} sales`)
+    // a direction not filled in yet (a reason carried over from change_reason) fits both ways
+    if (r.direction && r.direction !== way && r.direction !== 'both') ctx.reject(`${String(r.label)} is a reason for ${way === 'more' ? 'fewer' : 'more'} sales`)
     if (r.used_in === 'explaining_a_day' && !explaining) ctx.reject(`${String(r.label)} explains a day; it is not a reason to change a forecast`)
   }
 }
