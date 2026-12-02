@@ -9,6 +9,7 @@ import { namingColumn, renameNamingColumn, tableSchemaToZod } from 'shared'
 import { changeColumnType, columnSchema, createTable, deleteTable, isLinkTypeChange, isSafeTypeChange, pgType, quoteRelation, RESERVED_COLUMNS, storedRelation, tableDefSchema, updateTable, type TableDef } from './table-engine'
 import { renameColumn, renameTable } from './table-rename'
 import { ensureHomePageForTable } from './home-pages'
+import { retireDeclaredRow, syncDeclaredRows } from './app-reference-rows'
 import { COLUMN_TYPE_VALUES, defaultValueFor, invalidateMeta, physicalRowKey } from './meta'
 
 export const packageVersion = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
@@ -61,10 +62,25 @@ const displayOnly = (to: z.infer<typeof alterable>) => Object.keys(to).every(key
 // one.
 const tableLabel = z.string().trim().min(1)
 
+// #1505: the fixed rows an app's code relies on, declared on the app's own
+// Table (`rows` on its entry in `tables`). Each row names its id and the
+// values of the columns the app fixes; install and upgrade keep them in step
+// (app-reference-rows.ts), and Admin cannot change them.
+const rowValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
+export const declaredRowId = z.string().regex(/^[a-z][a-z0-9_]{0,139}$/, 'A declared row id is snake_case, like new_stock_arriving')
+export const declaredRowSchema = z.object({ row_id: declaredRowId }).catchall(rowValue)
+export type DeclaredRow = z.infer<typeof declaredRowSchema>
+/** A Table as an app declares it: its definition, and the rows it must hold. */
+export const declaredTableSchema = tableDefSchema.extend({ rows: z.array(declaredRowSchema).optional() })
+export type DeclaredTable = z.infer<typeof declaredTableSchema>
+// What a declared row may fix: a column holding one plain value in the row.
+const DECLARABLE = new Set(['Data', 'Int', 'Float', 'Currency', 'Check', 'Choice', 'Date', 'Datetime', 'Text', 'Long Text', 'Reference'])
+const rowFields = z.record(columnName, rowValue)
+
 export const operationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('addAccessPolicy'), table: z.string(), policy: accessPolicySchema }).strict(),
-  z.object({ kind: z.literal('addTable'), table: tableDefSchema }).strict(),
-  z.object({ kind: z.literal('dropTable'), table: tableDefSchema, destructive: z.boolean().optional() }).strict(),
+  z.object({ kind: z.literal('addTable'), table: declaredTableSchema }).strict(),
+  z.object({ kind: z.literal('dropTable'), table: declaredTableSchema, destructive: z.boolean().optional() }).strict(),
   z.object({ kind: z.literal('addColumn'), table: z.string(), column, position: z.number().int().min(1).optional(), backfill: fill.optional() }).strict(),
   z.object({ kind: z.literal('alterColumn'), table: z.string(), column: columnName, from: alterable, to: alterable,
     destructive: z.boolean().optional(), backfill: fill.optional() }).strict(),
@@ -78,6 +94,12 @@ export const operationSchema = z.discriminatedUnion('kind', [
   // #1277: an app's own Table its scope provider comes to read is marked as deciding scope, which makes it a
   // security Table (only a System Manager writes it). No row changes. The mark is never taken off by a step.
   z.object({ kind: z.literal('markDecidesScope'), table: z.string() }).strict(),
+  // #1505: a declared row: added (or, on an instance that already holds a row
+  // with that id, adopted), changed (`from` and `to` name the same columns;
+  // null means not declared), or retired (never deleted, so links keep working).
+  z.object({ kind: z.literal('addRow'), table: z.string(), row: declaredRowSchema }).strict(),
+  z.object({ kind: z.literal('alterRow'), table: z.string(), row_id: declaredRowId, from: rowFields, to: rowFields }).strict(),
+  z.object({ kind: z.literal('retireRow'), table: z.string(), row: declaredRowSchema }).strict(),
 ])
 export type Operation = z.infer<typeof operationSchema>
 export const migrationSchema = z.object({
@@ -87,6 +109,12 @@ export const migrationSchema = z.object({
   operations: z.array(operationSchema),
 }).strict().superRefine((migration, ctx) => {
   migration.operations.forEach((op, index) => {
+    if (op.kind === 'alterRow') {
+      const keys = Object.keys(op.from).sort().join(',')
+      if (!keys || keys !== Object.keys(op.to).sort().join(','))
+        ctx.addIssue({ code: 'custom', path: ['operations', index], message: 'alterRow names the same columns in from and to' })
+      return
+    }
     if (op.kind !== 'alterColumn') return
     const from = Object.keys(op.from).sort().join(',')
     if (!from || from !== Object.keys(op.to).sort().join(','))
@@ -113,27 +141,31 @@ export const migrationLedger = (migrations: PackageMigration[]): MigrationEntry[
   migrations.map(m => ({ id: m.id, checksum: checksum(m) }))
 
 type Column = TableDef['columns'][number]
+type State = DeclaredTable[]
 type Alterable = z.infer<typeof alterable>
 
 // Unset, null and false mean the same thing in a declaration (the engine
 // stores `reqd ?? false`), so they compare equal.
+// #1505: except a Table's declared rows, where false and null are values the
+// app fixes; no rows and an empty list are the same.
 function norm(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(norm)
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => [k, norm(v)]))
+    return Object.fromEntries(Object.entries(value).filter(([k, v]) => v !== undefined && v !== null && v !== false && !(k === 'rows' && Array.isArray(v) && !v.length))
+      .map(([k, v]) => [k, k === 'rows' ? [...(v as DeclaredRow[])].sort((a, b) => a.row_id.localeCompare(b.row_id)) : norm(v)]))
   return value === null || value === false ? undefined : value
 }
 const same = (a: unknown, b: unknown) => canonical(norm(a)) === canonical(norm(b))
-const byName = (tables: TableDef[]) => [...tables].sort((a, b) => a.name.localeCompare(b.name))
+const byName = (tables: State) => [...tables].sort((a, b) => a.name.localeCompare(b.name))
 
 /** Do two declarations describe the same Tables (in any order)? */
-export const sameDeclaration = (a: TableDef[], b: TableDef[]) => same(byName(a), byName(b))
+export const sameDeclaration = (a: State, b: State) => same(byName(a), byName(b))
 
 function mustOwn(app: string, ...names: string[]) {
   for (const name of names)
     if (!name.startsWith(`${app}.`)) refuse(`An app's migrations change only its own Tables (${app}.*); ${name} is not one`)
 }
-function tableIn(state: TableDef[], name: string, what: string): TableDef {
+function tableIn(state: State, name: string, what: string): DeclaredTable {
   const table = state.find(t => t.name === name)
   if (!table) refuse(`${what}: ${name} is not one of the app's Tables at this point in its history`)
   return table
@@ -143,19 +175,24 @@ function columnIn(table: TableDef, name: string, what: string): Column {
   if (!found) refuse(`${what}: ${table.name} has no column ${name} at this point in its history`)
   return found
 }
-function linksTo(state: TableDef[], name: string): string[] {
+function linksTo(state: State, name: string): string[] {
   return state.flatMap(t => t.name === name ? [] : t.columns
     .filter(c => c.reference_table === name || c.row_table === name)
     .map(c => `${t.name}.${c.column_name}`))
 }
-function renameLinks(state: TableDef[], from: string, to: string) {
+function renameLinks(state: State, from: string, to: string) {
   for (const t of state) for (const c of t.columns) {
     if (c.reference_table === from) c.reference_table = to
     if (c.row_table === from) c.row_table = to
   }
 }
-function renameColumnIn(table: TableDef, from: string, to: string) {
+function renameColumnIn(table: DeclaredTable, from: string, to: string) {
   columnIn(table, from, `renameColumn ${table.name}.${from}`).column_name = to
+  // #1505: a declared row's value follows its column.
+  for (const row of table.rows ?? []) if (from in row) {
+    row[to] = row[from]
+    delete row[from]
+  }
   if (table.title_column === from) table.title_column = to
   // #1346 (Codex round 3): the searched columns follow it, as the rename does in the database.
   if (table.search_columns?.includes(from)) table.search_columns = table.search_columns.map((c) => c === from ? to : c)
@@ -173,7 +210,7 @@ function setProperties(target: Column, values: Alterable) {
 // What a new or changed column may name: a Sub-table the app holds at that
 // point, and a link to one of the app's own Tables that exists by then.
 // Links to platform Tables are checked by the engine when the step runs.
-function checkColumns(app: string, state: TableDef[], table: TableDef, columns: Column[], what: string) {
+function checkColumns(app: string, state: State, table: TableDef, columns: Column[], what: string) {
   for (const c of columns) {
     if (RESERVED_COLUMNS.includes(c.column_name)) refuse(`${what}: ${c.column_name} is a standard column name`)
     if (c.column_type === 'Choice' && !c.choices) refuse(`${what}: Choice column ${c.column_name} needs choices`)
@@ -186,7 +223,54 @@ function checkColumns(app: string, state: TableDef[], table: TableDef, columns: 
   }
 }
 
-function forward(app: string, state: TableDef[], op: Operation) {
+// #1505: rows are declared only on the app's own stored Table that takes a
+// given id and does not decide scope (a row there would change who sees what,
+// which an upgrade never does on its own, #1169).
+function checkRowTable(app: string, table: DeclaredTable, what: string) {
+  mustOwn(app, table.name)
+  if ((table.kind ?? 'table') !== 'table' || table.data_source || table.system)
+    refuse(`${what}: rows are declared only on one of the app's own stored Tables`)
+  if (table.decides_scope) refuse(`${what}: ${table.name} decides scope; its rows are the instance's to set, never the app's`)
+  if (table.id_pattern?.startsWith('opaque:') || namingColumn(table.id_pattern))
+    refuse(`${what}: ${table.name} names its own rows, so a row cannot be declared with a fixed id`)
+}
+function checkRowFields(table: DeclaredTable, fields: Record<string, unknown>, what: string) {
+  for (const name of Object.keys(fields)) {
+    if (name === 'row_id') continue
+    if (RESERVED_COLUMNS.includes(name)) refuse(`${what}: ${name} is a standard column, which a declared row does not set`)
+    const column = table.columns.find(c => c.column_name === name)
+    if (!column) refuse(`${what}: ${table.name} has no column ${name} at this point in its history`)
+    if (!DECLARABLE.has(column.column_type)) refuse(`${what}: ${name} is a ${column.column_type} column, which a declared row does not set`)
+  }
+}
+function checkRow(table: DeclaredTable, row: DeclaredRow, what: string) {
+  checkRowFields(table, row, what)
+  for (const c of table.columns)
+    if (c.reqd && c.default_value == null && DECLARABLE.has(c.column_type) && (row[c.column_name] ?? null) === null)
+      refuse(`${what}: ${c.column_name} is required, so the row names it`)
+}
+const rowIn = (table: DeclaredTable, id: string) => (table.rows ?? []).find(r => r.row_id === id)
+function setRows(table: DeclaredTable, rows: DeclaredRow[]) {
+  if (rows.length) table.rows = rows
+  else delete table.rows
+}
+
+/** #1505: the rows a declaration names, checked as each step checks them. */
+export function validateDeclaredRows(app: string, tables: State) {
+  for (const table of tables) {
+    if (!table.rows?.length) continue
+    const what = `${table.name} rows`
+    checkRowTable(app, table, what)
+    const ids = new Set<string>()
+    for (const row of table.rows) {
+      if (ids.has(row.row_id)) refuse(`${what}: ${row.row_id} is declared twice`)
+      ids.add(row.row_id)
+      checkRow(table, row, `${what}: ${row.row_id}`)
+    }
+  }
+}
+
+function forward(app: string, state: State, op: Operation) {
   switch (op.kind) {
     case 'addAccessPolicy': {
       mustOwn(app, op.table)
@@ -207,6 +291,7 @@ function forward(app: string, state: TableDef[], op: Operation) {
       if ((op.table.kind ?? 'table') === 'settings' || op.table.data_source || op.table.system || !op.table.label)
         refuse(`${what}: an app Table needs a label and its own storage (no settings, data_source or system)`)
       if (new Set(op.table.columns.map(c => c.column_name)).size !== op.table.columns.length) refuse(`${what}: duplicate column names`)
+      if (op.table.rows?.length) refuse(`${what}: a new Table declares no rows; add each with addRow after it`)
       checkColumns(app, state, op.table, op.table.columns, what)
       state.push(structuredClone(op.table))
       return
@@ -277,6 +362,8 @@ function forward(app: string, state: TableDef[], op: Operation) {
       if (table.title_column === name || namingColumn(table.id_pattern)?.column === name) refuse(`${what}: it is the Table's title column or names its rows`)
       if (name === 'amended_from' && table.is_submittable) refuse(`${what}: a submittable Table keeps amended_from`)
       if (table.columns.length === 1) refuse(`${what}: a Table keeps at least one column`)
+      const naming = (table.rows ?? []).filter(r => name in r).map(r => r.row_id)
+      if (naming.length) refuse(`${what}: the declared rows ${naming.join(', ')} still set it; take it out of them with alterRow first`)
       table.columns.splice(index, 1)
       return
     }
@@ -311,12 +398,51 @@ function forward(app: string, state: TableDef[], op: Operation) {
       const table = tableIn(state, op.table, what)
       if (table.decides_scope) refuse(`${what}: the Table already decides scope`)
       if (table.data_source || (table.kind && table.kind !== 'table')) refuse(`${what}: only a stored Table decides scope`)
+      if (table.rows?.length) refuse(`${what}: the Table holds declared rows, and a Table that decides scope holds none`)
       table.decides_scope = true
+      return
+    }
+    case 'addRow': {
+      const what = `addRow ${op.table} ${op.row.row_id}`
+      const table = tableIn(state, op.table, what)
+      checkRowTable(app, table, what)
+      if (rowIn(table, op.row.row_id)) refuse(`${what}: the row is already declared`)
+      checkRow(table, op.row, what)
+      setRows(table, [...(table.rows ?? []), structuredClone(op.row)])
+      return
+    }
+    case 'alterRow': {
+      const what = `alterRow ${op.table} ${op.row_id}`
+      const table = tableIn(state, op.table, what)
+      checkRowTable(app, table, what)
+      const row = rowIn(table, op.row_id)
+      if (!row) refuse(`${what}: the row is not declared at this point in its history`)
+      if ('row_id' in op.to) refuse(`${what}: a declared row keeps its id`)
+      for (const [key, value] of Object.entries(op.from))
+        if ((row[key] ?? null) !== value) refuse(`${what} does not hold ${key} ${JSON.stringify(value)}`)
+      checkRowFields(table, op.to, what)
+      for (const [key, value] of Object.entries(op.to)) {
+        if (value === null) delete row[key]
+        else row[key] = value
+      }
+      checkRow(table, row, what)
+      return
+    }
+    case 'retireRow': {
+      const what = `retireRow ${op.table} ${op.row.row_id}`
+      const table = tableIn(state, op.table, what)
+      mustOwn(app, op.table)
+      const row = rowIn(table, op.row.row_id)
+      if (!row) refuse(`${what}: the row is not declared at this point in its history`)
+      if (!same(rowsOnly(row), rowsOnly(op.row))) refuse(`${what} must declare the row as it stood before it was retired`)
+      setRows(table, table.rows!.filter(r => r !== row))
     }
   }
 }
+// Rows compare exactly: false and null are values a row fixes.
+const rowsOnly = (row: DeclaredRow) => ({ rows: [row] })
 
-function backward(state: TableDef[], op: Operation) {
+function backward(state: State, op: Operation) {
   switch (op.kind) {
     case 'addAccessPolicy': {
       const table = tableIn(state, op.table, 'addAccessPolicy')
@@ -384,6 +510,33 @@ function backward(state: TableDef[], op: Operation) {
       const table = tableIn(state, op.table, what)
       if (!table.decides_scope) refuse(`${what}: the Table as declared after it does not decide scope`)
       delete table.decides_scope
+      return
+    }
+    case 'addRow': {
+      const what = `addRow ${op.table} ${op.row.row_id}`
+      const table = tableIn(state, op.table, what)
+      const row = rowIn(table, op.row.row_id)
+      if (!row || !same(rowsOnly(row), rowsOnly(op.row))) refuse(`${what} does not match the row as declared after it`)
+      setRows(table, table.rows!.filter(r => r !== row))
+      return
+    }
+    case 'alterRow': {
+      const what = `alterRow ${op.table} ${op.row_id}`
+      const row = rowIn(tableIn(state, op.table, what), op.row_id)
+      if (!row) refuse(`${what}: the row is not declared after it`)
+      for (const [key, value] of Object.entries(op.to))
+        if ((row[key] ?? null) !== value) refuse(`${what}: the row as declared after it does not hold ${key} ${JSON.stringify(value)}`)
+      for (const [key, value] of Object.entries(op.from)) {
+        if (value === null) delete row[key]
+        else row[key] = value
+      }
+      return
+    }
+    case 'retireRow': {
+      const what = `retireRow ${op.table} ${op.row.row_id}`
+      const table = tableIn(state, op.table, what)
+      if (rowIn(table, op.row.row_id)) refuse(`${what}: the row is declared after it was retired`)
+      setRows(table, [...(table.rows ?? []), structuredClone(op.row)])
     }
   }
 }
@@ -392,7 +545,7 @@ function backward(state: TableDef[], op: Operation) {
  *  the declaration it meets. Refuses an operation outside the app's own
  *  Tables, a destructive one without `destructive: true`, and one whose
  *  declared starting point is not what the history holds. */
-export function replayForward(app: string, tables: TableDef[], operations: Operation[]): TableDef[] {
+export function replayForward(app: string, tables: State, operations: Operation[]): State {
   const state = structuredClone(tables)
   for (const op of operations) forward(app, state, op)
   return state
@@ -401,7 +554,8 @@ export function replayForward(app: string, tables: TableDef[], operations: Opera
 // Reverse/replay makes the final declaration and cumulative history one
 // contract: the baseline is the final declaration with the history undone,
 // and replaying the history forward from it must give the final declaration.
-export function validateMigrations(name: string, version: string, tables: TableDef[], migrations: PackageMigration[]) {
+export function validateMigrations(name: string, version: string, tables: State, migrations: PackageMigration[]) {
+  validateDeclaredRows(name, tables)
   const ids = new Set<string>()
   let previous: string | undefined
   for (const migration of migrations) {
@@ -486,11 +640,17 @@ const DRY_RUN = new Error('counting what an upgrade removes')
  *  transaction that is always rolled back, so each one meets the rows the
  *  steps before it left, and a step the upgrade would refuse is refused here
  *  too. Counts only, never values. */
-export async function countLosses(owner: string, migrations: PackageMigration[], opts: { ownsClient?: boolean; featherbase?: string[] } = {}): Promise<Loss[]> {
+/** #1505: the declared rows an upgrade brings in step after its steps run. */
+export interface RowSync { version: string; target: DeclaredTable[]; prior?: DeclaredTable[] }
+
+export async function countLosses(owner: string, migrations: PackageMigration[], opts: { ownsClient?: boolean; featherbase?: string[]; rows?: RowSync } = {}): Promise<Loss[]> {
   let losses: Loss[] = []
   try {
     await withTransaction(() => provisionApp(owner, async () => {
       losses = await applyMigrations(migrations, owner, 'Administrator', opts)
+      // A declared row the save would refuse is refused here too.
+      if (opts.rows) await syncDeclaredRows(owner, opts.rows.version, opts.rows.target,
+        { prior: opts.rows.prior, operations: migrations.flatMap(m => m.operations) })
       throw DRY_RUN
     }))
   } catch (error) {
@@ -544,7 +704,7 @@ async function writeFill(found: Stored, table: string, column: Column, value: un
   await sql.unsafe(`update ${found.relation} set ${quoteIdent(name)} = $1 where ${isEmpty(name)}`, [(parsed.data as Record<string, never>)[name]])
 }
 
-async function applyOperation(owner: string, op: Operation, actor: string, base: Omit<Loss, 'table'>, ownsClient: boolean, featherbase: string[] = []): Promise<Loss | null> {
+async function applyOperation(owner: string, op: Operation, actor: string, base: Omit<Loss, 'table'>, ownsClient: boolean, featherbase: string[], version: string): Promise<Loss | null> {
   switch (op.kind) {
     case 'addAccessPolicy': {
       await owned(op.table, owner, 'addAccessPolicy')
@@ -555,7 +715,8 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
     }
 
     case 'addTable': {
-      const meta = await createTable(op.table, owner)
+      const { rows: _rows, ...def } = op.table
+      const meta = await createTable(def, owner)
       await sql`update installed_app set tables = tables || ${sql.json([meta.name])} where name = ${owner}`
       // As an install does: an app without its own client keeps the
       // generated Table home page as its usable UI.
@@ -686,6 +847,16 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
       invalidateMeta(op.table)
       return null
     }
+    // #1505: added and changed rows are written once every step has run, from
+    // the version's own declaration (syncDeclaredRows). A retired one is
+    // retired here, under the Table's name at this point in the history.
+    case 'addRow':
+    case 'alterRow':
+      return null
+    case 'retireRow':
+      await owned(op.table, owner, `retireRow ${op.table} ${op.row.row_id}`)
+      await retireDeclaredRow(owner, op.table, op.row.row_id, version, actor)
+      return null
   }
 }
 
@@ -698,7 +869,7 @@ export async function applyMigrations(migrations: PackageMigration[], owner: str
   try {
     for (const migration of migrations) for (const [index, op] of migration.operations.entries()) {
       const base = { migration: migration.id, operation: index + 1, kind: op.kind, destructive: 'destructive' in op && op.destructive === true }
-      const loss = await applyOperation(owner, op, actor, base, opts.ownsClient ?? false, opts.featherbase)
+      const loss = await applyOperation(owner, op, actor, base, opts.ownsClient ?? false, opts.featherbase ?? [], migration.toVersion)
       if (loss) losses.push(loss)
     }
   } finally {

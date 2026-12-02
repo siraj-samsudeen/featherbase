@@ -637,6 +637,9 @@ export async function installApp(name: string): Promise<InstallResult> {
       const glossaryModule = await import('./glossary')
       const { glossary } = manifest.runtime_manifest as { glossary?: Parameters<typeof glossaryModule.syncAppGlossary>[1] }
       await glossaryModule.syncAppGlossary(name, glossary, 'Administrator')
+      // #1505: the rows its code relies on, declared on its own Tables.
+      const { tables } = manifest.runtime_manifest as { tables: import('./runtime-migrations').DeclaredTable[] }
+      await (await import('./app-reference-rows')).syncDeclaredRows(name, version, tables)
       return result
     })
   })

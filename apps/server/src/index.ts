@@ -1355,9 +1355,12 @@ app.get('/api/instance-settings/managed/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const name = c.req.param('name')
   await getDoc(table, name, who(c))
-  const { managedFieldsOf } = await import('./managed-settings')
+  const { managedFieldsOf, declaredFieldsOf, declaredFieldHint } = await import('./managed-settings')
   const { MANAGED_FIELD_HINT } = await import('shared')
-  return c.json({ fields: await managedFieldsOf(table, name), hint: MANAGED_FIELD_HINT })
+  // #1505: a row an app declares is locked by the app, not the settings file.
+  const declared = await declaredFieldsOf(table, name)
+  const title = declared && ((await import('./runtime-packages')).packageTitle(declared.app) ?? declared.app)
+  return c.json({ fields: await managedFieldsOf(table, name), hint: declared?.fields.length ? declaredFieldHint(title!) : MANAGED_FIELD_HINT })
 })
 
 // Instance health (#465 D8): every check with its state, why it matters, how
