@@ -1877,8 +1877,8 @@ async function deleteBoundDoc(
 export function retireDoc(table: string, name: string, reason: unknown, user = 'Administrator', opts: { skipPermissions?: boolean } = {}) {
   return appOperation(() => setRetirement(table, name, user, { reason }, opts))
 }
-export function reactivateDoc(table: string, name: string, user = 'Administrator', opts: { skipPermissions?: boolean } = {}) {
-  return appOperation(() => setRetirement(table, name, user, null, opts))
+export function reactivateDoc(table: string, name: string, user = 'Administrator') {
+  return appOperation(() => setRetirement(table, name, user, null))
 }
 const MAX_RETIRED_REASON = 1000
 async function setRetirement(

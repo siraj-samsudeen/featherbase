@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { afterCommitOf } from './action-transaction'
 import { sql, withTransaction } from './db'
 import { AppError } from './errors'
 import { viewsOf } from './views'
@@ -603,8 +602,7 @@ async function materialize(manifest: AppManifest, stored: unknown): Promise<Inst
 async function installAtomically<T>(name: string, fn: () => Promise<T>): Promise<T> {
   const wiredBefore = wired.has(name)
   try {
-    // #1505: what its saves set off (a declared row's email rule, webhook or hook) waits for the commit.
-    return await afterCommitOf(() => withTransaction(fn))
+    return await withTransaction(fn)
   } catch (error) {
     if (!wiredBefore) unwireHooks(name)
     invalidateMeta()
@@ -639,9 +637,6 @@ export async function installApp(name: string): Promise<InstallResult> {
       const glossaryModule = await import('./glossary')
       const { glossary } = manifest.runtime_manifest as { glossary?: Parameters<typeof glossaryModule.syncAppGlossary>[1] }
       await glossaryModule.syncAppGlossary(name, glossary, 'Administrator')
-      // #1505: the rows its code relies on, declared on its own Tables.
-      const { tables } = manifest.runtime_manifest as { tables: import('./runtime-migrations').DeclaredTable[] }
-      await (await import('./app-reference-rows')).syncDeclaredRows(name, version, tables)
       return result
     })
   })
