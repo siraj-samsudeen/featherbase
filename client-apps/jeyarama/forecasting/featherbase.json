@@ -2339,6 +2339,12 @@
           }
         }
       ]
+    },
+    {
+      "id": "change_a_total",
+      "fromVersion": "0.20.0",
+      "toVersion": "0.20.1",
+      "operations": []
     }
   ],
   "tables": [
