@@ -83,7 +83,7 @@ On the first adoption (a row that existed before any declaration), every field t
 
 ## 6. Forecasting's declaration (#1500)
 
-*Built as Forecasting 0.20.1, step `reasons_declared`, after #1500 landed `forecasting.reason` in 0.20.0. Locked: `direction`, `used_in`, `status: official`. Seeded: `label`, `description`, `sort_order`, `driver`. The descriptions are the owner's, from the agreed mockup. The paragraph below is the plan as first written.*
+*Built as Forecasting 0.20.2, step `reasons_declared`, after #1500 landed `forecasting.reason` in 0.20.0 (0.20.1 went to #1509). Locked: `direction`, `used_in`, `status: official`. Seeded: `label`, `description`, `sort_order`, `driver`. The descriptions are the owner's, from the agreed mockup. The paragraph below is the plan as first written.*
 
 The parallel #1500 session builds `forecasting.reason` (rename from `change_reason`, new columns, UI). This change provides the mechanism and the 10 `addRow` operations, which go into #1500's version step after its Table steps. Declared per row: `driver`, `label`, `direction`, `used_in`, `status: official`, and `sort_order` 1–10 in #1500's table order. `description` is not declared until the owner gives the wording (asked on the issue). On production, 9 rows are adopted and `sales_data_incomplete` is created. On staging, the 10 are created, and the 11 old rows stay as they are, undeclared.
 
