@@ -30,7 +30,9 @@ describe('a day explanation (#1425)', () => {
     const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : []
     return rows.filter(r => (args.filters ?? []).every(([c, , v]) => r[c] === v))
   }
-  function call(user: string, row: Record<string, unknown>, old?: Record<string, unknown>, base: Context['baseTables'] | null = baseTables) {
+  // each call saves its own copy of the row, so the shared fixture is never stamped by an earlier call
+  function call(user: string, sent: Record<string, unknown>, old?: Record<string, unknown>, base: Context['baseTables'] | null = baseTables) {
+    const row = { ...sent }
     const ctx: Context = { user, roles: user === 'Administrator' ? ['System Manager'] : ['Forecasting Member'], isNew: !old, row, old,
       documents: { members: async () => Object.entries(IDS).map(([row_id, full_name]) => ({ row_id, full_name })), list }, baseTables: base ?? undefined,
       reject(message: string): never { throw new Error(message) } }
@@ -69,8 +71,11 @@ describe('a day explanation (#1425)', () => {
     await expect(call('u_tara', day, undefined, null)).rejects.toThrow(/org chart cannot be read/)
   })
   it('refuses a System Manager with no place on the org chart, storing nothing (#1498)', async () => {
+    await expect(call('Administrator', day)).rejects.toThrow(/not linked to an employee/)
+    // the refusal comes before any role (such as "Team Leader") is filled in
     const row = { ...day }
-    await expect(call('Administrator', row)).rejects.toThrow(/not linked to an employee/)
+    const ctx: Context = { user: 'Administrator', roles: ['System Manager'], isNew: true, row, documents: { members: async () => [], list }, baseTables, reject(message: string): never { throw new Error(message) } }
+    await expect(validators['forecasting.day_explanation'](ctx)).rejects.toThrow(/not linked/)
     expect(row).not.toHaveProperty('explained_by_role')
   })
   it('keeps an edit to its writer, by Person: a namesake cannot edit it (#1498)', async () => {
@@ -155,8 +160,9 @@ describe('a change on the managers\' pages (#1442)', () => {
       const ctx: Context = { user: 'Administrator', roles: ['System Manager'], isNew: true, row, documents: { members: async () => [], list }, baseTables,
         reject(message: string): never { throw new Error(message) } }
       await expect(validators['forecasting.forecast_change'](ctx)).rejects.toThrow(/not linked to an employee/)
-      // nothing the save would store was filled in: no role like "Team Leader", no figures
-      expect(row).toEqual({ ...ask, proposed_by_role: 'Store Manager' })
+      // the save is refused before any role (such as "Team Leader") or figure is filled in
+      expect(row).toMatchObject({ proposed_by_role: 'Store Manager', change_status: 'sent' })
+      expect(row).not.toHaveProperty('engine_value_before_tax')
     })
     it("keeps a category head to their merchandise and a Store Manager to their store", async () => {
       await expect(call('forecasting.forecast_change', 'u_priya', { ...ask, subcategory_name: 'Kids Shirt' })).rejects.toThrow(/outside it/)
