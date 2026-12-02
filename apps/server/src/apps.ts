@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { afterCommitOf } from './action-transaction'
 import { sql, withTransaction } from './db'
 import { AppError } from './errors'
 import { viewsOf } from './views'
@@ -602,7 +603,8 @@ async function materialize(manifest: AppManifest, stored: unknown): Promise<Inst
 async function installAtomically<T>(name: string, fn: () => Promise<T>): Promise<T> {
   const wiredBefore = wired.has(name)
   try {
-    return await withTransaction(fn)
+    // #1505: what its saves set off (a declared row's email rule, webhook or hook) waits for the commit.
+    return await afterCommitOf(() => withTransaction(fn))
   } catch (error) {
     if (!wiredBefore) unwireHooks(name)
     invalidateMeta()

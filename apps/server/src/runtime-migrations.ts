@@ -10,6 +10,7 @@ import { changeColumnType, columnSchema, createTable, deleteTable, isLinkTypeCha
 import { renameColumn, renameTable } from './table-rename'
 import { ensureHomePageForTable } from './home-pages'
 import { retireDeclaredRow, syncDeclaredRows } from './app-reference-rows'
+import { discardingEffects } from './action-transaction'
 import { COLUMN_TYPE_VALUES, defaultValueFor, invalidateMeta, physicalRowKey } from './meta'
 
 export const packageVersion = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
@@ -231,6 +232,8 @@ function checkRowTable(app: string, table: DeclaredTable, what: string) {
   if ((table.kind ?? 'table') !== 'table' || table.data_source || table.system)
     refuse(`${what}: rows are declared only on one of the app's own stored Tables`)
   if (table.decides_scope) refuse(`${what}: ${table.name} decides scope; its rows are the instance's to set, never the app's`)
+  // A submitted row takes no change, so it could never be kept in step.
+  if (table.is_submittable) refuse(`${what}: ${table.name} is submittable, and a declared row must stay changeable by the app`)
   if (table.id_pattern?.startsWith('opaque:') || namingColumn(table.id_pattern))
     refuse(`${what}: ${table.name} names its own rows, so a row cannot be declared with a fixed id`)
 }
@@ -646,13 +649,13 @@ export interface RowSync { version: string; target: DeclaredTable[]; prior?: Dec
 export async function countLosses(owner: string, migrations: PackageMigration[], opts: { ownsClient?: boolean; featherbase?: string[]; rows?: RowSync } = {}): Promise<Loss[]> {
   let losses: Loss[] = []
   try {
-    await withTransaction(() => provisionApp(owner, async () => {
+    await discardingEffects(() => withTransaction(() => provisionApp(owner, async () => {
       losses = await applyMigrations(migrations, owner, 'Administrator', opts)
       // A declared row the save would refuse is refused here too.
       if (opts.rows) await syncDeclaredRows(owner, opts.rows.version, opts.rows.target,
         { prior: opts.rows.prior, operations: migrations.flatMap(m => m.operations) })
       throw DRY_RUN
-    }))
+    })))
   } catch (error) {
     if (error !== DRY_RUN) {
       if (error instanceof AppError) throw error

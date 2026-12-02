@@ -28,6 +28,7 @@ import { logActivity } from './audit'
 import { getMeta, invalidateMeta } from './meta'
 import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
 import { syncDeclaredRows } from './app-reference-rows'
+import { afterCommitOf, discardingEffects } from './action-transaction'
 
 // Public v1 hook contract is structural: packages never import core classes.
 interface PackageHookContext {
@@ -1019,7 +1020,8 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
     try {
       // Provisioning: the app's Tables answer the engine while it rebuilds
       // them, enabled or not. Everything below is one transaction.
-      await withTransaction(() => provisionApp(name, async () => {
+      // #1505: what its saves set off (email rules, webhooks, after-commit hooks) waits for the commit.
+      await afterCommitOf(() => withTransaction(() => provisionApp(name, async () => {
         // Only the grants this app owns: an adopted, pre-existing grant stays.
         // Withdrawn first, under the names the Tables have before any rename.
         for (const p of prepared.withdrawn) {
@@ -1076,7 +1078,7 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
         await syncDeclaredRows(name, version, prepared.target.manifest.tables,
           { prior: prepared.prior.manifest.tables, operations: prepared.pending.flatMap(m => m.operations), actor })
         await applyJobPlan(name, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
-      }))
+      })))
     } catch (error) {
       invalidateMeta()
       if (error instanceof AppError) throw error
@@ -1148,12 +1150,12 @@ export async function rehearseAppUpgrades(paths: string[]): Promise<string[]> {
   for (const upgrade of await shippedUpgrades(installed, paths)) {
     const label = `app ${upgrade.name} ${upgrade.from} to ${upgrade.to}`
     try {
-      const losses = (await sql.begin(() => provisionApp(upgrade.name, async () => {
+      const losses = (await sql.begin(() => discardingEffects(() => provisionApp(upgrade.name, async () => {
         const removed = await applyMigrations(upgrade.migrations, upgrade.name, 'Administrator', { ownsClient: upgrade.ownsClient, featherbase: upgrade.featherbase })
         await syncDeclaredRows(upgrade.name, upgrade.rows.version, upgrade.rows.target,
           { prior: upgrade.rows.prior, operations: upgrade.migrations.flatMap(m => m.operations) })
         return removed
-      }))).filter(removesData)
+      })))).filter(removesData)
       lines.push(`${label}: rehearsed; ${losses.length ? `it removes ${losses.map(describeLoss).join('; ')}` : 'it removes no data'}`)
     } catch (error) {
       lines.push(`${label}: the upgrade would fail: ${errorMessage(error)}`)
