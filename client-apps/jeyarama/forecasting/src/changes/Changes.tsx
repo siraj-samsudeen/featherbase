@@ -34,7 +34,7 @@ function Write({ label, placeholder, send, onSend, onCancel }: { label: string; 
   )
 }
 
-export function Changes({ month, who, changes, questions, actor, me, people = {}, hrefFor, onAsk, onAnswer, problem = null }: {
+export function Changes({ month, who, changes, questions, actor, writes = true, me, people = {}, hrefFor, onAsk, onAnswer, problem = null }: {
   /** The Run's month, as people read it ("December 2026"). */
   month: string
   /** Who the page is for, in words ("Selvi · Store Manager · LKS"). */
@@ -42,6 +42,8 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   changes: FeedChange[]; questions: FeedQuestion[]
   /** Whose buttons are drawn (the rule's person), and the name their own changes and questions carry. */
   actor: Person | null; me: string
+  /** False while View as only looks (#1497): no Ask a question, no Answer. */
+  writes?: boolean
   /** The org chart's people → their Employee rows, for their links. */
   people?: Record<string, string>
   /** Where a change's line opens, for the viewer; none when they have no page that shows it. */
@@ -71,7 +73,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
         : q.askedOf === me
           ? answering === q.id
             ? <Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} />
-            : <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
+            : writes && <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
           : <div className="fr-waiting">Waiting for {q.askedOf} to answer.</div>}
     </div>)
 
@@ -100,7 +102,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
             // a question put to the viewer and still open is at the top of the page, not here again
             const mine = c.by === me, about = questions.filter(q => q.change === c.id && !forMe.includes(q))
             // one rule for the button, the server's own; nobody asks themselves
-            const mayAsk = !mine && can(actor, 'ask', c.line)
+            const mayAsk = writes && !mine && can(actor, 'ask', c.line)
             return (
               <Fragment key={c.id}>
                 <tr data-key={c.id} data-standing={c.standing}>
