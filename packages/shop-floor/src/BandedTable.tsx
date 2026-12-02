@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import { cx } from './cx'
 import { fmtCount } from './format'
 import { ChevronRight } from './icons'
-import { cellClasses, headCellClasses, TABLE_CLASSES } from './TableLook'
+import { cellClasses, headCellClasses, isNumberKind, TABLE_CLASSES, type ColumnKind } from './TableLook'
 
 // #1410: a table for a screen built from data (a runtime page), in the list view's look (TableLook).
 // It draws what it is given and knows nothing of where the rows came from.
@@ -10,14 +10,14 @@ import { cellClasses, headCellClasses, TABLE_CLASSES } from './TableLook'
 export interface BandedColumn {
   key: string
   header: ReactNode
-  /** `end` for figures: right-aligned, tabular numerals. */
-  align?: 'start' | 'end'
+  /** What the column holds; it alone decides the alignment and digits of the header and cells (#1501). Text when left out. */
+  kind?: ColumnKind
   /** The column's share of the table's width, in parts: 1 for a figure and 2 for anything else when left out. */
   width?: number
 }
 
 /** A column's share of the width, in parts. Set from the columns alone, so no row, open group or saved value can move a column. */
-const partsOf = (column: BandedColumn) => column.width ?? (column.align === 'end' ? 1 : 2)
+const partsOf = (column: BandedColumn) => column.width ?? (isNumberKind(column.kind) ? 1 : 2)
 /** The least room one part is given before the table scrolls sideways in its box. */
 const PART_REM = 5
 
@@ -73,7 +73,7 @@ export function BandedTable<Row>({ caption, columns, bands = [], rows = [], grou
   const corners = (first: boolean, end: boolean, upper: boolean) =>
     hasBands ? cx(first && (upper ? 'rounded-tl-lg' : 'rounded-bl-lg'), end && (upper ? 'rounded-tr-lg' : 'rounded-br-lg')) : cx(first && 'rounded-l-lg', end && 'rounded-r-lg')
   const bodyCell = (i: number, column: BandedColumn, more?: string) =>
-    cellClasses({ first: i === 0, last: i === last, className: cx('text-ink wrap-break-word [&_*]:wrap-break-word', column.align === 'end' && 'text-right tabular-nums', i === 0 && 'text-left font-medium', more) })
+    cellClasses({ kind: column.kind, first: i === 0, last: i === last, className: cx('text-ink wrap-break-word [&_*]:wrap-break-word', i === 0 && 'font-medium', more) })
   const dataRow = (row: Row, indent?: string) => (
     <tr key={rowKey(row)} className="group" data-row={rowKey(row)}>
       {columns.map((column, i) => i === 0
@@ -109,7 +109,7 @@ export function BandedTable<Row>({ caption, columns, bands = [], rows = [], grou
           <tr>
             {columns.map((column, i) => (
               <th key={column.key} scope="col" data-column={column.key}
-                className={headCellClasses({ className: cx(column.align === 'end' && 'text-right', corners(i === 0, i === last, false)) })}>
+                className={headCellClasses({ kind: column.kind, className: corners(i === 0, i === last, false) })}>
                 {column.header}
               </th>
             ))}

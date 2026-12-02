@@ -13,9 +13,9 @@ const LINES: Line[] = [
 ]
 const COLUMNS: BandedColumn[] = [
   { key: 'item', header: 'Item' },
-  { key: 'sold', header: 'Sold', align: 'end' },
-  { key: 'returned', header: 'Returned', align: 'end' },
-  { key: 'suggested', header: 'Suggested', align: 'end' },
+  { key: 'sold', header: 'Sold', kind: 'count' },
+  { key: 'returned', header: 'Returned', kind: 'count' },
+  { key: 'suggested', header: 'Suggested', kind: 'count' },
 ]
 const cell = (line: Line, column: BandedColumn) => String(line[column.key as keyof Line])
 const lineKey = (line: Line) => line.id
@@ -42,7 +42,7 @@ describe('plain rows', () => {
 })
 
 describe('figures', () => {
-  test('a column aligned to the end is right-aligned with tabular numerals, header and cells alike', () => {
+  test('a column of numbers is right-aligned with tabular numerals, header and cells alike', () => {
     render(<BandedTable caption="Reorder plan" columns={COLUMNS} rows={LINES} cell={cell} rowKey={lineKey} />)
     expect(screen.getByRole('columnheader', { name: 'Sold' }).className).toMatch(/\btext-right\b/)
     const figure = within(screen.getByRole('row', { name: /Notebook A5/ })).getByText('820')

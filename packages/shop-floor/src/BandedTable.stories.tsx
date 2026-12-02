@@ -16,10 +16,10 @@ const LINES: Line[] = [
 ]
 const COLUMNS: BandedColumn[] = [
   { key: 'item', header: 'Category' },
-  { key: 'sold', header: 'Sold', align: 'end' },
-  { key: 'returned', header: 'Returned', align: 'end' },
-  { key: 'suggested', header: 'Suggested', align: 'end' },
-  { key: 'planned', header: 'Planned', align: 'end' },
+  { key: 'sold', header: 'Sold', kind: 'count' },
+  { key: 'returned', header: 'Returned', kind: 'count' },
+  { key: 'suggested', header: 'Suggested', kind: 'count' },
+  { key: 'planned', header: 'Planned', kind: 'count' },
 ]
 const BANDS: BandedBand[] = [
   { label: 'Last Month', columns: ['sold', 'returned'] },
@@ -52,7 +52,7 @@ function Grouped({ bands, controls = false }: { bands?: BandedBand[]; controls?:
  * header row: each label spans exactly its own columns, and a column in no band has an empty cell above
  * it. `groups` in place of `rows` draws one row per group (its name, how many rows it holds, a total under
  * each column that has one); the open group's rows show directly under it, and the caller holds which
- * group is open. `align: "end"` is for figures. Every record a cell names is a RecordLink, which the
+ * group is open. A column of figures declares a number `kind`. Every record a cell names is a RecordLink, which the
  * caller's `cell` draws. A metadata Table uses the Admin list view instead; a hand-built list that turns
  * into cards on a phone uses DataList.
  */

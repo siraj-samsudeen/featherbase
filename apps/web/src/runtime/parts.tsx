@@ -99,7 +99,8 @@ function TablePart({ part, place }: PartProps) {
   const shown = (part.columns as PageTableColumn[]).filter((column) => column.visible === undefined || Boolean(resolve(column.visible)))
   const byId = new Map(shown.map((column) => [column.id, column]))
   const columns: BandedColumn[] = shown.map((column, i) => ({
-    key: column.id, header: asText(resolve(column.header)), align: column.align,
+    // A figure's column (end) is money or a count; anything else is text.
+    key: column.id, header: asText(resolve(column.header)), kind: column.align === 'end' ? (column.format === 'currency' ? 'money' : 'count') : 'text',
     // Controls drawn in each row (a box and its buttons) need more room than a figure; the first column names the row.
     width: column.cell && i > 0 ? 3 : undefined,
   }))
