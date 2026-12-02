@@ -25,7 +25,7 @@ import { ReachDayReviewPage } from './reach/ReachDayReviewPage'
 import { ReachAttentionPage } from './reach/ReachAttentionPage'
 import type { Reach } from './reach/live'
 import { ChangesPage } from './changes/ChangesPage'
-import { LookOnlyLine } from './shared/LookOnly'
+import { LookOnly } from './shared/LookOnly'
 
 const VIEWS = [
   { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'building' as SidebarIcon },
@@ -207,7 +207,7 @@ export function ForecastingApp() {
     <div className="fc-shell">
       <Sidebar current={view} />
       <main key={moves} className="fc-page" data-testid={`page-${view}`}>
-        <LookOnlyLine />
+        <LookOnly />
         {(view === 'days' || view === 'attention') && <ReachFilters view={view} />}
         {CHAIN_PAGES[view as ChainView] ? <ChainPage view={view as ChainView} />
           : view === 'changes' ? <ChangesPage as={params.get('as')} lineHref={(page, store, line) => address(page, { line, ...(page === 'store-review' ? { store } : {}) })} />

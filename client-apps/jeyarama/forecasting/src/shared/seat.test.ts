@@ -44,22 +44,3 @@ describe('An administrator\'s buttons are their own (#1496)', () => {
     expect(['LKS', 'RVR'].map(store => approves(storeSeat(managingLks, ravi, people, store), store))).toEqual([true, false])
   })
 })
-
-describe('View as only looks (#1497): no page draws a write action', () => {
-  const looking = { ...signedInSelvi, lookOnly: true }
-  const section = { id: 'LKS-kids', teamLeaderIds: ['E-tl'] }
-  it('every seat a page draws its buttons for is nobody, so every action is hidden', () => {
-    expect(storeSeat(looking, selvi, people, 'LKS')).toBeNull()
-    expect(storeSeat({ ...administrator, lookOnly: true }, null, people, 'RVR')).toBeNull()
-    expect(actorOf(looking, selvi)).toBeNull()
-    expect(sectionActor(looking, 'LKS', section)).toBeNull()
-    for (const action of ACTIONS) expect(can(storeSeat(looking, selvi, people, 'LKS'), action, lineAt(at('LKS')))).toBe(false)
-  })
-  it('acting, or not viewing at all, the same person\'s buttons show as before', () => {
-    for (const me of [signedInSelvi, { ...signedInSelvi, lookOnly: false }]) {
-      expect(approves(storeSeat(me, selvi, people, 'LKS'), 'LKS')).toBe(true)
-      expect(actorOf(me, selvi)).toEqual(signedInSelvi.person)
-      expect(sectionActor(me, 'LKS', section)).toEqual(signedInSelvi.person)
-    }
-  })
-})

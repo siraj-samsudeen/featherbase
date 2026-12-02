@@ -33,6 +33,7 @@ import { Crumbs, PendingTab, type RbQuestion } from './RbParts'
 import { LineCard, NodeCard, type Kid } from './RbCard'
 import '../shared/forecasting.css'
 import './rb.css'
+import { Writes } from '../shared/LookOnly'
 
 /** One row of tabs, Help last (the prototype's views()). */
 const SCREENS = ['forecast', 'approvals', 'help']
@@ -64,12 +65,12 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Chief Executive' })
   // RB changes any line, final at once, and asks about it (#1467); a button is drawn only where the rule says so
   const actor = actorOf(me, person)
-  const answer = (l: Line) => <>
+  const answer = (l: Line) => <Writes>
     {can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
       onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent']} aop
       title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />}
     <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? t => void review.actions.ask(l, t) : undefined} />
-  </>
+  </Writes>
   const [screen, setScreen] = useView(SCREENS)
   const [view, setView] = useState(MANAGER_VIEW)
   const [sort, setSort] = useState<SortKey>('aop')

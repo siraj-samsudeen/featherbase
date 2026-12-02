@@ -40,9 +40,6 @@ export interface SignedIn {
   names: string[]
   /** Whether they see the Changes page: a Store Manager, a head, a Chief Executive today, or an administrator. */
   changes: boolean
-  /** Set on the page, never by the server (#1497, shared/viewing.ts): View as is on and only looks, so the page draws
-   *  no write action (shared/seat.ts gives it nobody to draw them for). */
-  lookOnly?: boolean
 }
 
 const day = (v: unknown) => {
