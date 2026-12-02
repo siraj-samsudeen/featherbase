@@ -14,7 +14,7 @@ The owner decided on 02-Dec-2026 that a row an app's code relies on belongs to t
   - A row the instance already holds under the same id is taken over, never duplicated.
   - A row the version stops declaring is retired, never deleted.
   - Rows the instance made itself are left alone.
-- What the app fixes in a row can't be changed in Admin. If it was changed anyway, the next upgrade puts the app's value back and records it.
+- Owner, 02-Dec-2026 (#1500): what the code relies on in a row (a reason's direction, where it is used) can't be changed in Admin, and the next upgrade puts back and records a value changed anyway. The row's wording and order are filled in once and then left to people.
 - Fixed rows are allowed only in the app's own tables, never Featherbase's, another app's, or one that decides people's scope.
 
 ## Capabilities

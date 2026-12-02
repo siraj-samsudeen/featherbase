@@ -20,7 +20,12 @@ Per Table, on the Table's own entry in `tables`:
 - Each other key is a column of that Table. The value is a JSON scalar (text, number, true/false) or null.
 - **Which Tables may hold rows:** only the app's own (`<app>.*`) stored Tables (`kind: table`). The Table's id pattern must accept a given id: not `opaque:` and not named from a column. A Table that decides scope (#559) may not hold rows, because a row there changes who sees what (#1169).
 - **Which columns may be declared:** the Table's own declared columns that hold a value in the row. Standard columns (`created_by`, `retired_at`, …), Sub-tables and multi-select link lists are excluded. A required column without a default must be named. The save itself checks the rest (kind, choices, links) when the row is written.
-- **Locked in Admin.** The declared fields of a declared row are read-only on every save path, by the same lock instance settings uses (`managed-settings.ts`). The form shows them read-only with "Set by the Forecasting app. It changes only with a new version of the app." A declared row cannot be deleted, retired or renamed by hand. Its other columns stay editable: Forecasting does not declare `description` until its wording is agreed, so an admin can write it meanwhile. The break-glass CLI can still change a declared row, as it can a locked setting; the next upgrade puts it back and records that.
+- **Locked or seeded** (owner, 02-Dec-2026, on #1500: "lock what would break the app if it were missing or changed, and leave wording and order to people").
+  - **Locked:** the row's declared columns, except the Table's `seeded_columns`. They are read-only on every save path, by the same lock instance settings uses (`managed-settings.ts`), and enforced on every install and upgrade. The form says "The Forecasting app relies on this. It changes only with a new version of the app."
+  - **Seeded** (`seeded_columns` on the Table, such as `label`, `description`, `sort_order` and `driver`): filled when the row is made, or while the instance's row holds none. Then they are people's to edit and never overwritten.
+  - A declared row cannot be deleted, retired or renamed by hand. Columns it doesn't declare stay editable.
+  - The break-glass CLI can still change a locked value, as it can a locked setting. The next upgrade puts it back and records that.
+  - Which columns are seeded changes only by a `seedColumns` step (`from`/`to`), so it replays like the rest.
 
 ## 2. Install and upgrade
 
@@ -77,6 +82,8 @@ On the first adoption (a row that existed before any declaration), every field t
 - Code-registered (in-process) apps keep their `fixtures`.
 
 ## 6. Forecasting's declaration (#1500)
+
+*Built as Forecasting 0.20.1, step `reasons_declared`, after #1500 landed `forecasting.reason` in 0.20.0. Locked: `direction`, `used_in`, `status: official`. Seeded: `label`, `description`, `sort_order`, `driver`. The descriptions are the owner's, from the agreed mockup. The paragraph below is the plan as first written.*
 
 The parallel #1500 session builds `forecasting.reason` (rename from `change_reason`, new columns, UI). This change provides the mechanism and the 10 `addRow` operations, which go into #1500's version step after its Table steps. Declared per row: `driver`, `label`, `direction`, `used_in`, `status: official`, and `sort_order` 1–10 in #1500's table order. `description` is not declared until the owner gives the wording (asked on the issue). On production, 9 rows are adopted and `sales_data_incomplete` is created. On staging, the 10 are created, and the 11 old rows stay as they are, undeclared.
 

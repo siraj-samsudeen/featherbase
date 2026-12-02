@@ -24,9 +24,10 @@ secret or host detail goes there.
     changes it.
 
   Never seed it with a script, an Admin import or instance settings. The test:
-  would the app break if this row were missing or different? Declare only the
-  columns the code reads, so the rest stay editable in Admin. Rows people add
-  as they work are not declared.
+  would the app break if this row were missing or different? Lock what the
+  code reads (a reason's direction). List wording and order in the Table's
+  `seeded_columns`: they are filled once, then edited in Admin and never
+  overwritten. Rows people add as they work are not declared.
 
   When designing an app or a change, list these rows with the Tables. Give each
   one a fixed snake_case id: the code names the row by that id, and production

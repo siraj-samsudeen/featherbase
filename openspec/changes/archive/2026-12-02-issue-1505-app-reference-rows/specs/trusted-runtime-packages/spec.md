@@ -30,19 +30,19 @@ A new version SHALL add, change and retire its fixed rows. A row it stops declar
 - **WHEN** an upgrade runs on an instance where people added a reason of their own
 - **THEN** that reason is as they left it
 
-### Requirement: The app's fixed values are changed only by the app
-What an app fixes in a row SHALL be read-only everywhere else, with a note that the app sets it. The row SHALL NOT be removed, retired or renamed by hand, and its other columns stay editable. A value changed outside the app anyway SHALL be put back by the next upgrade, which records that it did.
+### Requirement: What the code relies on is changed only by the app
+In a row the app declares, what its code relies on, such as a reason's direction, SHALL be read-only everywhere else, with a note that the app relies on it. Its wording and order SHALL be filled in once, when the row is made or while it has none, and SHALL then be left to people. The row SHALL NOT be removed, retired or renamed by hand. A relied-on value changed outside the app anyway SHALL be put back by the next upgrade, which records that it did.
 
-#### Scenario: Admin can't rename a fixed reason
+#### Scenario: Admin rewords a reason but can't change its direction
 
 - **WHEN** an admin opens a reason the app declares
-- **THEN** its fixed fields are read-only, with a note that the app sets them
-- **AND** the admin can still write its description
+- **THEN** its direction is read-only, with a note that the app relies on it
+- **AND** the admin can rename it and write its description, and later upgrades keep those words
 
 #### Scenario: A hand change is put back and recorded
 
-- **WHEN** a fixed reason's name was changed outside the app, and the app is upgraded
-- **THEN** the reason has the app's name again
+- **WHEN** a reason's direction was changed outside the app, and the app is upgraded
+- **THEN** the reason has the app's direction again
 - **AND** the activity log records that the upgrade overwrote it
 
 ### Requirement: Fixed rows stay within the app and its history
@@ -55,5 +55,5 @@ An app SHALL fix rows only in its own tables, never Featherbase's, another app's
 
 #### Scenario: A reason changed without a step is refused
 
-- **WHEN** a new version renames a fixed reason but has no step that says so
+- **WHEN** a new version changes a reason's direction but has no step that says so
 - **THEN** the upgrade is refused before anything runs
