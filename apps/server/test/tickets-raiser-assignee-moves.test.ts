@@ -199,4 +199,11 @@ describe('Tickets: the raiser and the assignee move a plain ticket (#1492)', () 
     const access = await w.raise('access', { email: 'raiser@example.com', scope: 'Gold sales, read only' })
     await refused(w.raiser, 'cancel', access, { reason: 'Oops' }, /Not authorized to change this request/)
   })
+
+  test('an assignee without support rights is told they are assignable, so their Assigned To Me view shows; a raiser is not', async ({ admin, createUser }) => {
+    const w = await world(admin, createUser)
+    expect((await read(w.worker, 'session')).capabilities).toMatchObject({ support: false, assignable: true })
+    expect((await read(w.support, 'session')).capabilities).toMatchObject({ support: true, assignable: true })
+    expect((await read(w.raiser, 'session')).capabilities).toMatchObject({ support: false, assignable: false })
+  })
 })
