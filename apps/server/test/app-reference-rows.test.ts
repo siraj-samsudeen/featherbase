@@ -25,15 +25,16 @@ const REASON = {
   ],
 }
 type Row = { row_id: string } & Record<string, string | number | boolean | null>
-const reason = (rows?: Row[]): DeclaredTable => structuredClone({ ...REASON, ...(rows ? { rows } : {}) }) as DeclaredTable
+const reason = (rows?: Row[], seeded?: string[]): DeclaredTable =>
+  structuredClone({ ...REASON, ...(rows ? { rows } : {}), ...(seeded ? { seeded_columns: seeded } : {}) }) as DeclaredTable
 
 // The `other` test app at `version`, holding other.reason with `rows`, after `migrations`.
-async function otherAt(version: string, rows: Row[], migrations: unknown[] = []) {
+async function otherAt(version: string, rows: Row[], migrations: unknown[] = [], seeded?: string[]) {
   const directory = await mkdtemp(resolve('test/.reference-rows-'))
   await cp(resolve('../..', 'test-apps/other'), directory, { recursive: true })
   const manifest = JSON.parse(await readFile(resolve(directory, 'featherbase.json'), 'utf8'))
   const pkg = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'))
-  manifest.tables.push(reason(rows))
+  manifest.tables.push(reason(rows, seeded))
   manifest.migrations = migrations
   await writeFile(resolve(directory, 'package.json'), JSON.stringify({ ...pkg, version }))
   await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(manifest))
@@ -70,7 +71,7 @@ describe('declared reference rows: install and Admin (#1505)', () => {
 
       // The form learns which fields are the app's, and why.
       expect(await admin.get('/api/instance-settings/managed/other.reason/alpha')).toEqual({
-        fields: ['label', 'direction', 'sort_order'], hint: 'Set by the Other tasks app. It changes only with a new version of the app.' })
+        fields: ['label', 'direction', 'sort_order'], hint: 'The Other tasks app relies on this. It changes only with a new version of the app.' })
       const { updated_at } = await stored('alpha')
       await expectRefused(admin.post('/api/save_row', { table: 'other.reason', row: { row_id: 'alpha', updated_at, label: 'Renamed' } }),
         403, 'Reason on other.reason alpha is set by the other app, so it cannot be changed here')
@@ -117,7 +118,8 @@ describe('declared reference rows: upgrade (#1505)', () => {
       expect(await stored('mine')).toMatchObject({ label: 'Mine', sort_order: 9, retired_at: null })
       expect(await activity('app_row_overwritten')).toEqual([
         'app_row_overwritten other@2.0.0: other.reason delta (label)',
-        'app_row_overwritten other@2.0.0: other.reason gamma (label, direction, sort_order)',
+        // Its blank direction and order are only filled.
+        'app_row_overwritten other@2.0.0: other.reason gamma (label)',
       ])
       expect(await activity('app_row_retired')).toEqual(['app_row_retired other@2.0.0: other.reason beta'])
       // The change is in the row's history, by the app.
@@ -128,6 +130,39 @@ describe('declared reference rows: upgrade (#1505)', () => {
       expect(await stored('beta')).toMatchObject({ label: 'Beta', retired_at: null })
       expect(await activity('app_row_reactivated')).toEqual(['app_row_reactivated other@3.0.0: other.reason beta'])
     } finally { for (const d of [v1, v2, v3]) await rm(d, { recursive: true, force: true }) }
+  })
+
+  test('seeded columns are filled once, where the instance holds none, and are then people\'s', async ({ admin }) => {
+    const seeded = ['label', 'description', 'sort_order']
+    const E = { row_id: 'epsilon', label: 'Epsilon', direction: 'more', description: 'The app\'s words', sort_order: 5 }
+    const v1 = await otherAt('0.0.1', [{ ...A, description: 'Stock on its way' }], [], seeded)
+    const A2 = { ...A, label: 'Alpha two', description: 'Stock on its way', direction: 'both' }
+    const v2 = await otherAt('2.0.0', [A2, E], [{ id: 'more', fromVersion: '0.0.1', toVersion: '2.0.0', operations: [
+      { kind: 'alterRow', table: 'other.reason', row_id: 'alpha', from: { label: 'Alpha', direction: 'more' }, to: { label: 'Alpha two', direction: 'both' } },
+      { kind: 'addRow', table: 'other.reason', row: E },
+    ] }], seeded)
+    try {
+      await discoverPackages([v1])
+      await admin.post('/api/install_app', { name: 'other' })
+      expect(await stored('alpha')).toMatchObject({ label: 'Alpha', description: 'Stock on its way', sort_order: 1 })
+      // Only what the code relies on is locked; the wording and order are the instance's.
+      expect(await admin.get('/api/instance-settings/managed/other.reason/alpha')).toMatchObject({ fields: ['direction'] })
+      const { updated_at } = await stored('alpha')
+      await admin.post('/api/save_row', { table: 'other.reason', row: { row_id: 'alpha', updated_at, label: 'Our alpha', description: null } })
+      await expectRefused(admin.post('/api/save_row', { table: 'other.reason', row: { row_id: 'alpha', updated_at: (await stored('alpha')).updated_at, direction: 'fewer' } }), 403, 'Direction')
+      // The instance's row under a declared id, with no wording yet.
+      await admin.post('/api/save_row', { table: 'other.reason', row: { row_id: 'epsilon', label: 'Our epsilon', direction: 'fewer' } })
+
+      await upgrade(admin, [v1, v2], '2.0.0')
+      // Edited wording kept, a blank one filled; the locked value enforced.
+      expect(await stored('alpha')).toMatchObject({ label: 'Our alpha', description: 'Stock on its way', direction: 'both' })
+      expect(await stored('epsilon')).toMatchObject({ label: 'Our epsilon', description: 'The app\'s words', sort_order: 5, direction: 'more' })
+      expect(await activity('app_row_filled')).toEqual([
+        'app_row_filled other@2.0.0: other.reason alpha (description)',
+        'app_row_filled other@2.0.0: other.reason epsilon (description, sort_order)',
+      ])
+      expect(await activity('app_row_overwritten')).toEqual(['app_row_overwritten other@2.0.0: other.reason epsilon (direction)'])
+    } finally { for (const d of [v1, v2]) await rm(d, { recursive: true, force: true }) }
   })
 
   test('a preview sets nothing off for a row it would write; the upgrade does, once', async ({ admin }) => {
@@ -215,6 +250,15 @@ describe('declared reference rows: the declaration (#1505)', () => {
     expect(() => validate([reason([A, { ...A }])])).toThrow('alpha is declared twice')
     expect(() => validate([reason([{ row_id: 'blank', sort_order: 1 }])])).toThrow('label is required, so the row names it')
     expect(declaredTableSchema.safeParse(reason([{ row_id: 'Bad Id', label: 'x' }])).success).toBe(false)
+  })
+
+  it('changes which columns are seeded only by a step, replayed both ways', () => {
+    const history = step([{ kind: 'seedColumns', table: 'other.reason', from: [], to: ['sort_order', 'label'] }])
+    expect(validateMigrations('other', '2.0.0', [reason([A], ['label', 'sort_order'])], history)).toEqual([reason([A])])
+    expect(sameDeclaration(replayForward('other', [reason([A])], []), [reason([A], ['label'])])).toBe(false)
+    expect(() => validate([reason([A], ['colour'])])).toThrow('other.reason has no column colour')
+    expect(() => replayForward('other', [reason([A], ['sort_order'])], [{ kind: 'dropColumn', table: 'other.reason', column: { ...reason().columns[2] }, destructive: true }]))
+      .toThrow('take it out with seedColumns first')
   })
 
   it('keeps the history honest around rows', () => {

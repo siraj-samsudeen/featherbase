@@ -73,11 +73,11 @@ describe('declared reference rows upgrade from the released version (#1505)', ()
     JSON.parse(git('show', `${ref}:client-apps/jeyarama/forecasting/featherbase.json`)))
   const withRows = (stepped: boolean) => {
     const prior = here('forecasting')
-    const row = { row_id: 'stock_out_or_short', reason_code: 'stock_out_or_short', label: 'Stock out or short', sort_order: 2 }
+    const row = { row_id: 'weather', label: 'Weather', direction: 'both', used_in: 'both', status: 'official' }
     const manifest = structuredClone(prior.manifest) as unknown as { tables: { name: string; rows?: unknown[] }[]; migrations: unknown[] }
-    manifest.tables.find(t => t.name === 'forecasting.change_reason')!.rows = [row]
-    manifest.migrations.push({ id: 'reasons_declared', fromVersion: prior.version, toVersion: '99.0.0',
-      operations: stepped ? [{ kind: 'addRow', table: 'forecasting.change_reason', row }] : [] })
+    manifest.tables.find(t => t.name === 'forecasting.reason')!.rows!.push(row)
+    manifest.migrations.push({ id: 'weather_declared', fromVersion: prior.version, toVersion: '99.0.0',
+      operations: stepped ? [{ kind: 'addRow', table: 'forecasting.reason', row }] : [] })
     return { ...prior, version: '99.0.0', manifest: parseManifest(manifest) }
   }
   it('upgrades when a step adds them', () => {
