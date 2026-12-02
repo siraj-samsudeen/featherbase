@@ -2,7 +2,7 @@
 // of a Table the caller may read and the person columns asked for: each person's name, their label
 // (code · role · place, #1345) and, when the person was put there by a tester acting as them, that
 // tester (act_as_change, #1469). Apps draw it with PersonLabel; none works it out itself.
-import type { PersonLabel } from 'shared'
+import type { NamedPerson, RowPeople, RowPerson } from 'shared'
 import { AppError } from './errors'
 import { actingByColumn } from './act-as'
 import { actorNames } from './actor-names'
@@ -10,13 +10,10 @@ import { getList } from './query'
 import { getMeta, ROW_KEY } from './meta'
 import { personLabels } from './person-labels'
 
-export interface NamedPerson { id: string; name: string; label?: PersonLabel; can_open: boolean }
-export type RowPerson = NamedPerson & { acting?: { tester: NamedPerson } }
-
 /** Columns every Table names a person in. */
 const STAMPS = ['created_by', 'updated_by', 'retired_by']
 
-export async function rowPeople(table: unknown, rows: unknown, columns: unknown, viewer: string): Promise<Record<string, Record<string, RowPerson>>> {
+export async function rowPeople(table: unknown, rows: unknown, columns: unknown, viewer: string): Promise<RowPeople> {
   if (typeof table !== 'string' || !Array.isArray(rows) || rows.length > 500 || rows.some((r) => typeof r !== 'string')
     || !Array.isArray(columns) || !columns.length || columns.length > 12 || columns.some((c) => typeof c !== 'string'))
     throw new AppError('ValidationError', 'Expected { table, rows: [row id, …] (at most 500), columns: [person column, …] }')
@@ -37,7 +34,7 @@ export async function rowPeople(table: unknown, rows: unknown, columns: unknown,
   for (const m of marks.values()) for (const x of Object.values(m)) ids.add(x.tester)
   const [names, labels] = await Promise.all([actorNames(ids), personLabels([...ids], viewer)])
   const named = (id: string): NamedPerson => ({ id, name: names.get(id) ?? 'Unknown person', ...(labels.has(id) ? { label: labels.get(id) } : {}), can_open: labels.has(id) })
-  const out: Record<string, Record<string, RowPerson>> = {}
+  const out: RowPeople = {}
   for (const [rowId, r] of byRow) {
     for (const c of people) {
       if (typeof r[c] !== 'string' || !r[c]) continue

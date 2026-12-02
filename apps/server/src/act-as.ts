@@ -118,20 +118,21 @@ export async function actingByColumn(table: string, rows: Map<string, Row>, colu
 }
 
 /**
- * For rows of one Table the caller may read: whether each was created while acting, and whether
- * its last change was. The last change is the tester's only while the row is as that change left it.
+ * For rows of one Table the caller may read: whether each was created while acting, whether its
+ * last change was, and whether it was retired while acting. The last change is the tester's only while the row is as that change left it.
  */
 export async function actingMarks(table: unknown, rows: unknown, user: string) {
   if (typeof table !== 'string' || !Array.isArray(rows) || rows.length > 500 || rows.some((r) => typeof r !== 'string'))
     throw new AppError('ValidationError', 'Expected { table, rows: [row id, …] } with at most 500 rows')
   if (!rows.length) return {}
-  const readable = (await getList(table, { fields: [ROW_KEY, 'updated_at'], filters: [[ROW_KEY, 'in', rows]], limit_page_length: rows.length, with_retired: true }, user)).data
+  const readable = (await getList(table, { fields: [ROW_KEY, 'updated_at', 'retired_by'], filters: [[ROW_KEY, 'in', rows]], limit_page_length: rows.length, with_retired: true }, user)).data
   if (!readable.length) return {}
-  const marks = await actingByColumn((await getMeta(table)).name, new Map(readable.map((r) => [String(r[ROW_KEY]), r])), ['created_by', 'updated_by'])
+  const marks = await actingByColumn((await getMeta(table)).name, new Map(readable.map((r) => [String(r[ROW_KEY]), r])), ['created_by', 'updated_by', 'retired_by'])
   const names = await actorNames([...marks.values()].flatMap((m) => Object.values(m).flatMap((x) => [x.tester, x.person])))
   const named = (m: ColumnMark) => ({ tester: m.tester, tester_name: names.get(m.tester) ?? 'Unknown person', person: m.person, person_name: names.get(m.person) ?? 'Unknown person' })
-  const out: Record<string, { created?: unknown; updated?: unknown }> = {}
-  for (const [row, m] of marks) out[row] = { ...(m.created_by ? { created: named(m.created_by) } : {}), ...(m.updated_by ? { updated: named(m.updated_by) } : {}) }
+  const out: Record<string, { created?: unknown; updated?: unknown; retired?: unknown }> = {}
+  for (const [row, m] of marks) out[row] = { ...(m.created_by ? { created: named(m.created_by) } : {}), ...(m.updated_by ? { updated: named(m.updated_by) } : {}),
+    ...(m.retired_by ? { retired: named(m.retired_by) } : {}) }
   return out
 }
 

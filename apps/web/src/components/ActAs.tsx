@@ -5,9 +5,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
-import { PrincipalLink } from '../lib/people'
+import { PrincipalLink, usePrincipalNameState } from '../lib/people'
+import { useCapabilities } from '../lib/session'
 import { useChangeFormat } from '../lib/change-format'
-import { Notice, RecordLink, TOP_LAYER_COVER, buttonClasses, cardClasses, fmtCount, fmtInstant, useTopLayerCover } from '@featherbase/shop-floor'
+import { ActingBy as SharedActingBy, Notice, RecordLink, TOP_LAYER_COVER, buttonClasses, cardClasses, fmtCount, fmtInstant, useTopLayerCover } from '@featherbase/shop-floor'
 
 /** Who really made a change that reads as someone else's. Names come with it where the server sends them. */
 export interface ActingMark {
@@ -18,20 +19,23 @@ export interface ActingMark {
 }
 
 /**
- * The mark after a person's name: " · by <tester>, acting as". When the name beside it is not the
- * person acted as (a change the system made in another's name during the request), it names them.
+ * The mark after a person's name: " · by <tester> (acting)" (#1496: the shared kit's ActingBy, the same words
+ * every app shows). When the name beside it is not the person acted as (a change the system made in another's
+ * name during the request), it reads "(acting as <person>)".
  */
 export function ActingBy({ mark, beside }: { mark?: ActingMark | null; beside?: string | null }) {
+  const caps = useCapabilities()
+  // A mark from a Version carries ids only; their names are looked up, as any actor's.
+  const testerName = usePrincipalNameState(mark && !mark.tester_name ? mark.tester : null).name
+  const personName = usePrincipalNameState(mark && !mark.person_name ? mark.person : null).name
   if (!mark) return null
-  return (
-    <span data-testid="acting-by" className="text-ink-muted">
-      {' · by '}<span className="font-medium text-ink"><PrincipalLink id={mark.tester} name={mark.tester_name} /></span>, acting as
-      {beside != null && beside !== mark.person && <>{' '}<PrincipalLink id={mark.person} name={mark.person_name} /></>}
-    </span>
-  )
+  const canOpen = Boolean(caps && (caps.manage || caps.tables.includes('Person')))
+  const person = { id: mark.person, name: mark.person_name ?? personName ?? 'Unknown person', can_open: canOpen }
+  return <SharedActingBy tester={{ id: mark.tester, name: mark.tester_name ?? testerName ?? 'Unknown person', can_open: canOpen }} person={person.name}
+    actedAs={beside != null && beside !== mark.person ? person : undefined} />
 }
 
-export type ActingMarks = Record<string, { created?: ActingMark; updated?: ActingMark }>
+export type ActingMarks = Record<string, { created?: ActingMark; updated?: ActingMark; retired?: ActingMark }>
 
 /** For the rows shown: which were created, or last changed, by a tester acting as the person named. */
 export function useActingMarks(table: string, rows: string[], enabled = true, stamp?: unknown) {
@@ -48,7 +52,7 @@ export function useActingMarks(table: string, rows: string[], enabled = true, st
 export const ActingMarksContext = createContext<ActingMarks | undefined>(undefined)
 export function useRowActingMark(row: string, column: string): ActingMark | undefined {
   const marks = useContext(ActingMarksContext)?.[row]
-  return column === 'created_by' ? marks?.created : column === 'updated_by' ? marks?.updated : undefined
+  return column === 'created_by' ? marks?.created : column === 'updated_by' ? marks?.updated : column === 'retired_by' ? marks?.retired : undefined
 }
 
 export interface ActSessionChange {

@@ -9,11 +9,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, vi } from 'vitest'
 import { rowHref, tableSlug } from 'shared'
 import type { TestClient } from 'feather-testing-postgres'
-import { WORK, actAsWorld, exit, removeActAsApps, start } from 'server/test/act-as-app'
+import { WORK, actAsWorld, exit, pinned, removeActAsApps, start } from 'server/test/act-as-app'
 import { sql } from 'server/src/db'
 import { test, expect, renderApp, renderSession } from './pg-test'
 import { ActSessionChanges, ActingBy, ActingMarksContext, AccessLogSession, countOf, namesOf, sessionInScope } from '../src/components/ActAs'
 import { ListCell } from '../src/components/ListRows'
+import { RetiredNotice } from '../src/components/RowRetirement'
 import { DEFAULT_SETTINGS } from '../src/lib/settings'
 
 const WAIT = { timeout: 10_000 }
@@ -42,12 +43,12 @@ test('a row\'s Activity names both people on a change made while acting, and on 
   const timeline = await screen.findByTestId('activity-timeline', {}, WAIT)
   await waitFor(() => expect(within(timeline).getAllByTestId('activity-version')).toHaveLength(2), WAIT)
   const [first, second] = within(timeline).getAllByTestId('activity-version')
-  expect(first).toHaveTextContent(/^Meena Leader · by Priya Tester, acting as edited · /)
+  expect(first).toHaveTextContent(/^Meena Leader · by Priya Tester \(acting\) edited · /)
   expect(within(first!).getByTestId('acting-by')).toBeInTheDocument()
   expect(second).toHaveTextContent(/^Meena Leader edited · /)
   expect(within(second!).queryByTestId('acting-by')).toBeNull()
   // A comment written while acting says so too.
-  expect(within(timeline).getByTestId('activity-comment')).toHaveTextContent(/^.*Meena Leader · by Priya Tester, acting as commented · /)
+  expect(within(timeline).getByTestId('activity-comment')).toHaveTextContent(/^.*Meena Leader · by Priya Tester \(acting\) commented · /)
   // Both names are links to the people (the Administrator may open them).
   expect(within(first!).getByTestId('acting-by').querySelector('a[data-table="Person"]')).toHaveTextContent('Priya Tester')
 })
@@ -57,9 +58,9 @@ test('a row made while acting says so on its creation line, and the form says wh
   const { session } = await renderSession(rowHref(WORK, 'made'), admin)
   // The save state's card: last changed by Meena, by Priya acting as her.
   await userEvent.hover(await screen.findByTestId('save-state', {}, WAIT))
-  await waitFor(() => expect(screen.getByTestId('save-state-detail')).toHaveTextContent(/by Meena Leader · by Priya Tester, acting as$/), WAIT)
+  await waitFor(() => expect(screen.getByTestId('save-state-detail')).toHaveTextContent(/by Meena Leader · by Priya Tester \(acting\)$/), WAIT)
   await session.click('Activity')
-  expect(await screen.findByTestId('activity-created', {}, WAIT)).toHaveTextContent(/^Meena Leader · by Priya Tester, acting as created this · /)
+  expect(await screen.findByTestId('activity-created', {}, WAIT)).toHaveTextContent(/^Meena Leader · by Priya Tester \(acting\) created this · /)
 })
 
 test('a Version record of a change made while acting names both people', async ({ admin, createUser }) => {
@@ -67,7 +68,7 @@ test('a Version record of a change made while acting names both people', async (
   const [version] = await sql`select row_id from version where ref_name = 'meena-1'`
   await renderApp(`/featherbase/admin/table/${tableSlug('Version')}/row/${version!.row_id}`, admin)
   const header = await screen.findByTestId('change-header', {}, WAIT)
-  await waitFor(() => expect(header).toHaveTextContent(/Changed by Meena Leader · by Priya Tester, acting as · /), WAIT)
+  await waitFor(() => expect(header).toHaveTextContent(/Changed by Meena Leader · by Priya Tester \(acting\) · /), WAIT)
   expect(within(header).getByRole('link', { name: 'Priya Tester' })).toHaveAttribute('href', expect.stringContaining(encodeURIComponent(priya.user!)))
   void meena
 })
@@ -165,7 +166,7 @@ test('the words: how many changes, and as whom', () => {
 
 test('the mark names the person acted as when the name beside it is someone else\'s', () => {
   shown(<ActingBy mark={{ tester: 'psn_tester', tester_name: 'Priya Tester', person: 'psn_meena', person_name: 'Meena Leader' }} beside="psn_maker" />)
-  expect(screen.getByTestId('acting-by')).toHaveTextContent('· by Priya Tester, acting as Meena Leader')
+  expect(screen.getByTestId('acting-by')).toHaveTextContent('· by Priya Tester (acting as Meena Leader)')
 })
 
 test('a list\'s created by and last changed by cells carry the mark', async ({ admin, createUser }) => {
@@ -175,13 +176,43 @@ test('a list\'s created by and last changed by cells carry the mark', async ({ a
   const mark = { tester: priya.user!, tester_name: 'Priya Tester', person: meena.user!, person_name: 'Meena Leader' }
   const column = (column_name: string) => ({ column_name, label: column_name, column_type: 'Reference', reference_table: 'Person' }) as Parameters<typeof ListCell>[0]['col']
   shown(
-    <ActingMarksContext.Provider value={{ made: { created: mark, updated: mark }, 'meena-1': {} }}>
+    <ActingMarksContext.Provider value={{ made: { created: mark, updated: mark, retired: mark }, 'meena-1': {} }}>
       {['created_by', 'updated_by', 'retired_by'].map((name) => <div key={name} data-testid={`made-${name}`}><ListCell row={{ row_id: 'made', [name]: meena.user }} col={column(name)} table={WORK} settings={DEFAULT_SETTINGS} first={false} /></div>)}
       <div data-testid="plain"><ListCell row={{ row_id: 'meena-1', created_by: meena.user }} col={column('created_by')} table={WORK} settings={DEFAULT_SETTINGS} first={false} /></div>
     </ActingMarksContext.Provider>,
   )
-  for (const name of ['created_by', 'updated_by'])
-    await waitFor(() => expect(screen.getByTestId(`made-${name}`)).toHaveTextContent('Meena Leader · by Priya Tester, acting as'), WAIT)
-  expect(within(screen.getByTestId('made-retired_by')).queryByTestId('acting-by')).toBeNull()
+  // #1496: retired by too.
+  for (const name of ['created_by', 'updated_by', 'retired_by'])
+    await waitFor(() => expect(screen.getByTestId(`made-${name}`)).toHaveTextContent('Meena Leader · by Priya Tester (acting)'), WAIT)
   expect(within(screen.getByTestId('plain')).queryByTestId('acting-by')).toBeNull()
+})
+
+// #1496: the places that named who changed a row without the mark.
+test('a row retired while acting says so in its retired notice', async ({ admin, createUser }) => {
+  const { meena, priya } = await actAsWorld(admin, createUser)
+  const own = await save(meena, { row_id: 'meena-1', title: 'Count the shelf' })
+  await start(priya, meena.user)
+  await priya.post(`/api/table/${WORK}/meena-1:retire`, { reason: 'Not needed' })
+  await exit(priya)
+  expect(await pinned(admin).post('/api/acting_marks', { table: WORK, rows: ['meena-1'] })).toEqual({ 'meena-1': {
+    updated: expect.objectContaining({ tester_name: 'Priya Tester' }), retired: expect.objectContaining({ tester_name: 'Priya Tester', person_name: 'Meena Leader' }) } })
+  const [row] = await sql`select row_id, retired_at, retired_by, retired_reason, updated_at from actionproof.work`
+  expect(own.row_id).toBe('meena-1')
+  const { setSession } = await import('../src/lib/api')
+  setSession(admin.token!, { row_id: admin.user!, email: null, full_name: 'Administrator' })
+  shown(<RetiredNotice row={{ ...row!, retired_at: String(row!.retired_at), updated_at: String(row!.updated_at) }} table={WORK} />)
+  await waitFor(() => expect(screen.getByTestId('retired-notice')).toHaveTextContent(/by Meena Leader · by Priya Tester \(acting\) — Not needed$/), WAIT)
+})
+
+test('the team feed says a change was made while acting, and by whom', async ({ admin, createUser }) => {
+  const { meena, changed } = await acted(admin, createUser)
+  type Feed = { items: { who_name: string; kind: string; label: string; acting?: { tester_name: string } }[] }
+  const { items } = await pinned(admin).get<Feed>('/api/activity_feed?scope=team')
+  const mine = items.filter((i) => i.kind === 'change' && i.who_name === 'Meena Leader')
+  expect(mine.map((i) => [i.label, i.acting ?? null])).toEqual(expect.arrayContaining([['made', { tester_name: 'Priya Tester' }], ['meena-1', { tester_name: 'Priya Tester' }]]))
+  // Meena's own change afterwards is a run of its own, unmarked.
+  await save(meena, { row_id: 'meena-1', title: 'Hers', updated_at: changed.updated_at })
+  const again = (await pinned(admin).get<Feed>('/api/activity_feed?scope=team')).items.find((i) => i.kind === 'change' && i.label === 'meena-1')
+  expect(again).toMatchObject({ who_name: 'Meena Leader' })
+  expect(again!.acting).toBeUndefined()
 })

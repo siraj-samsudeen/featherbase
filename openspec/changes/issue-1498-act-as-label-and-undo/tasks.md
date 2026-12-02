@@ -1,9 +1,9 @@
 ## 1. One label from the platform
 
-- [ ] 1.1 `/api/acting_marks` answers named Link-to-Person columns too (`columns`), with person labels
-- [ ] 1.2 `PersonLabel` takes `acting`; the mark reads " · by <tester> (acting)" with its hover words
-- [ ] 1.3 The marks hook moves to shop-floor; the Admin uses it and the shared label
-- [ ] 1.4 Admin gaps: form bookkeeping line, retired notice, phone and card lists, home activity
+- [x] 1.1 `/api/acting_marks` answers named Link-to-Person columns too (`columns`), with person labels
+- [x] 1.2 `PersonLabel` takes `acting`; the mark reads " · by <tester> (acting)" with its hover words
+- [x] 1.3 The marks hook moves to shop-floor; the Admin uses it and the shared label
+- [x] 1.4 Admin gaps: form bookkeeping line, retired notice, phone and card lists, home activity
 
 ## 2. Forecasting names people by Person
 
@@ -14,11 +14,11 @@
 
 ## 3. Undo retires and puts grids back
 
-- [ ] 3.1 Each change's before and after hold the row's grid rows
-- [ ] 3.2 Undo retires a row the session made, through the Table's hooks with `ctx.undo`
-- [ ] 3.3 Undo puts a changed row's grid rows back
+- [x] 3.1 Each change's before and after hold the row's grid rows
+- [x] 3.2 Undo retires a row the session made, through the Table's hooks with `ctx.undo`
+- [x] 3.3 Undo puts a changed row's grid rows back
 - [ ] 3.4 Forecasting accepts a retire only from an Undo
-- [ ] 3.5 Summary counts retired and put back
+- [x] 3.5 Summary counts retired and put back
 
 ## 4. Ship
 

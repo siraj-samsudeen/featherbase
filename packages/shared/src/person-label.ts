@@ -76,3 +76,15 @@ export function needsEmail<T extends { title: string; person?: PersonLabel }>(pe
   }
   return new Set([...seen.values()].filter((same) => same.length > 1).flat())
 }
+
+/** #1496: a person named on a row, as POST /api/row_people answers: name, label, whether the viewer may open them. */
+export interface NamedPerson { id: string; name: string; label?: PersonLabel; can_open: boolean }
+/** #1496: …and, when a tester acting as them put them there (#1469), that tester. */
+export type RowPerson = NamedPerson & { acting?: { tester: NamedPerson } }
+/** #1496: POST /api/row_people's answer: row id → person column → who. */
+export type RowPeople = Record<string, Record<string, RowPerson>>
+
+/** #1496: the words of the Act as mark, after the person's name: ` · by <tester> (acting)`. */
+export const ACTING_WORD = '(acting)'
+/** #1496: the mark's hover words. */
+export const actingTitle = (tester: string, person: string) => `${tester} made this change while acting as ${person}. It counts as theirs.`
