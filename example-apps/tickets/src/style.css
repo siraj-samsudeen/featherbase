@@ -335,23 +335,25 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 /* #1463: a ticket's link to where its work is done, drawn as a secondary button. */
 .open-link { display: inline-block; margin-top: 12px; padding: 7px 14px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-action); font-weight: 600; text-decoration: none; }
 .open-link:hover { background: var(--color-subtle); }
-/* #1492: ticket states in the usual status colours: new blue, in progress amber, waiting violet, blocked red, done green, closed grey. */
-.status-new { background: var(--color-chip-blue, #dbeafe); color: var(--color-chip-blue-ink, #1e40af); }
-.status-active { background: var(--color-chip-amber, #fef3c7); color: var(--color-chip-amber-ink, #92400e); }
-.status-waiting { background: var(--color-chip-violet, #ede9fe); color: var(--color-chip-violet-ink, #5b21b6); }
-.status-blocked { background: var(--color-chip-red, #fee2e2); color: var(--color-chip-red-ink, #991b1b); }
-.status-done { background: var(--color-chip-green, #dcfce7); color: var(--color-chip-green-ink, #166534); }
-.status-closed { background: var(--color-chip-grey, #f1f2f4); color: var(--color-chip-grey-ink, #4b5563); }
-.status-other { background: var(--color-missing-tint); color: var(--color-ink); }
-/* #1492: the status control: the next move leads in the colour of the state it moves to (Start and Reopen amber for
-   in progress, Resolve green for done); the others open under its ▾, each with its colour. */
+/* #1492: ticket states in Featherbase's status palette, each a soft pill with a dot: raised or new blue, in progress
+   amber, waiting violet, blocked crimson, resolved emerald, closed or cancelled grey. */
+.status-new { --status-fill: #eff6ff; --status-ink: #1d4ed8; }
+.status-active { --status-fill: #fef3c7; --status-ink: #b45309; }
+.status-waiting { --status-fill: #f3e8ff; --status-ink: #7e22ce; }
+.status-blocked { --status-fill: #fee2e2; --status-ink: #b91c1c; }
+.status-done { --status-fill: #dcfce7; --status-ink: #15803d; }
+.status-closed { --status-fill: #f3f4f6; --status-ink: #4b5563; }
+.status-other { --status-fill: #f3f4f6; --status-ink: #1f2937; }
+.pill[class*="status-"] { gap: 6px; background: var(--status-fill); color: var(--status-ink); }
+.pill[class*="status-"]::before, .status-dot { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.status-closed::before { opacity: 0.6; }
+/* #1492: the status control shows the ticket's state in its colour with a ▾; every move a person may make is in its
+   menu, each marked with the colour of the state it leads to. */
 .status-menu { position: relative; display: flex; flex: none; }
-.status-menu > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.status-menu > .status-caret { padding: 5px 8px; border-left: 1px solid rgb(255 255 255 / 0.45); border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.status-menu > button:only-child { border-radius: var(--radius-control); }
+.header-actions button.status-trigger { display: inline-flex; align-items: center; gap: 7px; border: 1px solid color-mix(in srgb, var(--status-ink) 35%, transparent); background: var(--status-fill); color: var(--status-ink); font-weight: 600; }
+.header-actions button.status-trigger:hover:not(:disabled) { border-color: var(--status-ink); background: var(--status-fill); }
+.status-arrow { margin-left: 2px; font-size: 11px; }
 .status-menu .status-options { left: 0; right: auto; }
-.header-actions button.move-start, .header-actions button.move-reopen, .move-dot.move-start, .move-dot.move-reopen { background: var(--color-caution); border-color: var(--color-caution); color: #fff; }
-.header-actions button.move-resolve, .move-dot.move-resolve { background: var(--color-positive); border-color: var(--color-positive); color: #fff; }
-.move-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
-.header-actions .status-menu button.move-start:hover:not(:disabled), .header-actions .status-menu button.move-reopen:hover:not(:disabled) { border-color: var(--color-caution); background: var(--color-caution); filter: brightness(0.9); }
-.header-actions .status-menu button.move-resolve:hover:not(:disabled) { border-color: var(--color-positive); background: var(--color-positive); filter: brightness(0.9); }
+.move-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
+.move-dot.move-start, .move-dot.move-reopen { background: #b45309; }
+.move-dot.move-resolve { background: #15803d; }

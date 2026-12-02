@@ -16,7 +16,7 @@ import { configuredTypes, display, fields, kindLabel, person, short, stateLabel,
 import { Label, Structured, TypeSelect } from './ticket-fields'
 import { REPORT_FEEDBACK } from './report-feedback'
 import { ReportFeedbackFacts } from './report-feedback-facts'
-import { StatePill } from './ticket-state'
+import { StatePill, status } from './ticket-state'
 import { RulesCard, type Rule } from './rules'
 import { CoveredRowsCard, coveredFact, type Covered } from './covered-rows'
 import { SubTicketsCard, TicketLink, subTicketsFact } from './sub-tickets'
@@ -246,19 +246,21 @@ function availableActions(now: {
 function TicketActions({
   actions: all,
   choose,
+  ticket,
 }: {
   actions: HeaderAction[]
   choose: (action: HeaderAction) => void
+  ticket: Ticket
 }) {
   // #1492: Cancel stands apart at the row's right end, red, never under More; the status moves
   // (Start, Resolve, Reopen) are one control at its start, the next one leading, the rest under its ▾.
   const cancel = all.find((item) => item.key === 'cancel')
-  const status = all.filter((item) => STATUS_MOVES.includes(item.key))
-  const actions = all.filter((item) => item !== cancel && !status.includes(item))
+  const moving = all.filter((item) => STATUS_MOVES.includes(item.key))
+  const actions = all.filter((item) => item !== cancel && !moving.includes(item))
   const end = useRef<HTMLButtonElement>(null)
   const start = useRef<HTMLDivElement>(null)
   // #1233 (UX spec 4): the next state first, as the primary button, then Add note, then the rest.
-  const lead = status.length ? undefined : actions.find((item) => !SIDE_ACTIONS.includes(item.key))
+  const lead = moving.length ? undefined : actions.find((item) => !SIDE_ACTIONS.includes(item.key))
   const note = actions.find((item) => item.key === 'note')
   const ordered = [lead, note, ...actions.filter((item) => item !== lead && item !== note)].filter((item) => !!item)
   // #1252: as many show as buttons as fit the row; only the rest go under More, recounted on resize.
@@ -278,14 +280,14 @@ function TicketActions({
     const observer = new ResizeObserver(recount)
     observer.observe(row.current)
     return () => observer.disconnect()
-  }, [keys, !!cancel, status.map((item) => item.key).join()])
-  if (!ordered.length && !cancel && !status.length) return null
+  }, [keys, !!cancel, moving.map((item) => item.key).join()])
+  if (!ordered.length && !cancel && !moving.length) return null
   const shown = ordered.slice(0, fits)
   const menu = ordered.slice(fits)
   const style = (item: HeaderAction) => (item === lead ? 'primary' : 'secondary')
   return (
     <div className="header-actions" role="group" aria-label="Actions on this ticket" ref={row}>
-      {status.length > 0 && <StatusMenu moves={status} choose={choose} box={start} />}
+      {moving.length > 0 && <StatusMenu moves={moving} choose={choose} box={start} ticket={ticket} />}
       {shown.map((item) => (
         <button key={item.key} type="button" className={style(item)} onClick={() => choose(item)}>{item.label}</button>
       ))}
@@ -306,7 +308,7 @@ function TicketActions({
 const ACTION_GAP = 6
 const STATUS_MOVES = ['start', 'resolve', 'reopen']
 // #1492: the next status move leads in its own colour; the others open under its ▾, each marked with its colour.
-function StatusMenu({ moves, choose, box }: { moves: HeaderAction[]; choose: (action: HeaderAction) => void; box: React.RefObject<HTMLDivElement | null> }) {
+function StatusMenu({ moves, choose, box, ticket }: { moves: HeaderAction[]; choose: (action: HeaderAction) => void; box: React.RefObject<HTMLDivElement | null>; ticket: Ticket }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
@@ -317,16 +319,15 @@ function StatusMenu({ moves, choose, box }: { moves: HeaderAction[]; choose: (ac
     document.addEventListener('keydown', close)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
   }, [open])
-  const [lead, ...rest] = moves
   return (
-    <div className={`status-menu move-${lead.key}`} ref={box}>
-      <button type="button" className={`primary move-${lead.key}`} onClick={() => choose(lead)}>{lead.label}</button>
-      {rest.length > 0 && (
-        <button type="button" className={`primary move-${lead.key} status-caret`} aria-label="Other status changes" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>▾</button>
-      )}
+    <div className="status-menu" ref={box}>
+      <button type="button" className={`status-trigger status-${status(ticket)}`} aria-label={`Change status from ${ticket.ticket_state}`}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="status-dot" aria-hidden="true" />{stateLabel(ticket.ticket_state)}<span className="status-arrow" aria-hidden="true">▾</span>
+      </button>
       {open && (
-        <div className="more-menu status-options" role="menu" aria-label="Other status changes">
-          {rest.map((item) => (
+        <div className="more-menu status-options" role="menu" aria-label="Change status">
+          {moves.map((item) => (
             <button key={item.key} type="button" role="menuitem" onClick={() => { setOpen(false); choose(item) }}>
               <span className={`move-dot move-${item.key}`} aria-hidden="true" />{item.label}
             </button>
@@ -673,6 +674,7 @@ export function CaseFile({
           <a className="open-link" href={openLink.href} target="_blank" rel="noreferrer">{openLink.label} →</a>
         )}
         <TicketActions
+          ticket={ticket}
           actions={actions}
           choose={(chosen) => {
             const move = chosen.transition

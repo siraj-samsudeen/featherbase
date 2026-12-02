@@ -37,10 +37,10 @@ const shownActions = () => within(actions()).getAllByRole('button').filter(b => 
 describe('the ticket page reads at a glance (#1233)', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-  // #1492: the status moves are one control at the row's start (Start, its ▾ holding Resolve ticket) and the red
+  // #1492: the status moves are one control at the row's start (the state, New ▾, holding Start and Resolve ticket) and the red
   // ✕ Cancel ticket (140) stands at its end; neither goes under More. The rest fit in what they leave:
   // Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92, More ▾ 68, 6px between.
-  const STATUS = ['Start', '▾']
+  const STATUS = ['New▾']
   const REST = ['Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work']
   const CANCEL = '✕ Cancel ticket'
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
@@ -52,10 +52,12 @@ describe('the ticket page reads at a glance (#1233)', () => {
     expect(shownActions()).toEqual([...STATUS, ...REST, CANCEL])
     expect(within(actions()).queryByRole('button', { name: 'More ▾' })).toBeNull()
     expect(within(actions()).getByRole('button', { name: 'Cancel ticket' })).toHaveClass('danger')
-    fireEvent.click(within(actions()).getByRole('button', { name: 'Other status changes' }))
-    const statusMenu = within(actions()).getByRole('menu', { name: 'Other status changes' })
-    expect(within(statusMenu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Resolve ticket'])
-    fireEvent.click(within(actions()).getByRole('button', { name: 'Other status changes' }))
+    const change = within(actions()).getByRole('button', { name: 'Change status from New' })
+    expect(change).toHaveClass('status-new')
+    fireEvent.click(change)
+    const statusMenu = within(actions()).getByRole('menu', { name: 'Change status' })
+    expect(within(statusMenu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Start', 'Resolve ticket'])
+    fireEvent.click(change)
     resize(500)
     expect(shownActions()).toEqual([...STATUS, 'Add note', 'Edit request', 'More ▾', CANCEL])
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
@@ -92,9 +94,9 @@ describe('the ticket page reads at a glance (#1233)', () => {
     await open(t, 'Support')
     resize(300)
     const shown = within(actions()).getAllByRole('button').filter(b => !b.closest('[role=menu]'))
-    expect(shown[0]).toHaveTextContent('Start')
-    expect(shown[0]).toHaveClass('primary', 'move-start')
-    // #1492: the status control's ▾ shares its colour; every other button is secondary.
+    // #1492: the status control comes first, showing the ticket's state in its colour; every other button is secondary.
+    expect(shown[0]).toHaveTextContent('New')
+    expect(shown[0]).toHaveClass('status-trigger', 'status-new')
     expect(shown.filter(b => !b.closest('.status-menu')).every(b => b.classList.contains('secondary'))).toBe(true)
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const items = within(within(actions()).getByRole('menu')).getAllByRole('menuitem').map(b => b.textContent)
