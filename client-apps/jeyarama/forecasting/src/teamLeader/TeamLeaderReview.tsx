@@ -17,6 +17,7 @@ import { MyQuestions, Questions } from '../shared/Questions'
 import { HelpTab } from '../shared/Help'
 import { ShortOfStock } from '../shared/PriceBands'
 import '../shared/forecasting.css'
+import { Writes } from '../shared/LookOnly'
 
 const groupKey = (g: Group) => `group:${g.index}`
 
@@ -113,12 +114,12 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
     return (
       <LinePanel item={l} header={header} storeStep={storeStep} aop={view.aop} width={width} band={band} onBand={setBand}
         onHelp={topic => { setTab('help'); setHelp({ at: topic, from: row.key }) }}
-        answer={own && (actions ? <>
+        answer={own && (actions ? <Writes>
           <ChangeForm key={`${own.rowId}:${state.answers[own.name]?.status ?? ''}`} l={own} answer={state.answers[own.name]} month={header.month}
             onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={p => { void actions.propose(own, p); setOpen(null) }}
             {...(final ? { sendLabel: 'Save my change', doneWords: 'You set', doneTail: '' } : {})} />
           <Questions l={own} questions={state.questions.filter(q => q.line === own.name)} initial={header.person.slice(0, 1)} onAsk={text => void actions.ask(own, text)} />
-        </> : <p className="fr-dim" data-testid="look-only">Only this section's own people and its Store Manager answer its subcategories. You can look, and change your own subcategories from your own review.</p>)} />
+        </Writes> : <p className="fr-dim" data-testid="look-only">Only this section's own people and its Store Manager answer its subcategories. You can look, and change your own subcategories from your own review.</p>)} />
     )
   }
 
