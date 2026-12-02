@@ -2341,9 +2341,15 @@
       ]
     },
     {
-      "id": "reasons_declared",
+      "id": "change_a_total",
       "fromVersion": "0.20.0",
       "toVersion": "0.20.1",
+      "operations": []
+    },
+    {
+      "id": "reasons_declared",
+      "fromVersion": "0.20.1",
+      "toVersion": "0.20.2",
       "operations": [
         {
           "kind": "seedColumns",

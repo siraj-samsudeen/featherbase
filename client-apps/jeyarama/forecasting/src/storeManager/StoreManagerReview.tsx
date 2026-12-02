@@ -23,7 +23,7 @@ import { aopText, aopTone } from '../shared/Aop'
 import { useReasons } from '../shared/reasons'
 import { ReasonList } from '../shared/records'
 import { chainHeader, reviewLines, type ChainPageProps } from '../shared/chainPage'
-import { can, type Action } from '../shared/can'
+import { can, roleForTotal, type Action } from '../shared/can'
 import { lineAt, storeSeat } from '../shared/seat'
 import type { SortKey } from '../shared/MeasureTable'
 import { boardOrder, focusOpen, fullyAnswered, meterWidth, sectionKey, sectionLine, sectionsOf, type SectionSummary } from './sections'
@@ -59,6 +59,8 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const header = chainHeader(chain, manager?.name ?? (STORE ? 'Store Manager' : 'Every Store Manager'), 'Store Manager', STORE)
   // a button is drawn only where the rule says this person may (#1467), for each line's own store (shared/seat.ts)
   const may = (action: Action, l: Line) => can(storeSeat(me, person, chain.people, l.store), action, lineAt(l))
+  // #1509: a total is theirs to change when every line under it is, at that level (shared/can.ts)
+  const mayTotal = (level: Parameters<typeof roleForTotal>[1], ls: Line[]) => ls.length > 0 && ls.every(l => roleForTotal(storeSeat(me, person, chain.people, l.store), level, lineAt(l)) !== null)
   // every proposal the person may decide, read once; each figure below keeps to the lines the bar leaves
   const review = useChainReview(chain.proposals.filter(p => mineIds.has(p.line)), { chain, person: me?.id ?? '', role: 'Store Manager' })
   const storeStep = useMemo(() => storeStepOf(all), [all])
@@ -142,7 +144,8 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={lv} totalLabel={totalLabel} firstHeading={firstHeading}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={id => setOpenNodes(s => toggle(s, id))}
       open={open} onOpen={setOpen} hrefFor={hrefFor} answer={answer} onHelp={onHelp} flash={flash}
-      linePills={l => review.linePills(l, may('approve', l))} nodePills={n => nodeWaiting(review.waitingIn(n.lines), n.lines.some(l => may('approve', l)))} nodeSub={nodeSub} valueOnly={valueOnly} finalOf={review.finalOf} />
+      linePills={l => review.linePills(l, may('approve', l))} nodePills={n => nodeWaiting(review.waitingIn(n.lines), n.lines.some(l => may('approve', l)))} nodeSub={nodeSub} valueOnly={valueOnly} finalOf={review.finalOf}
+      totals={review.totals(mayTotal, STORE ? { prefix: [['Store', STORE]], pagePath: [['Store', STORE]] } : {})} />
   )
   const storeTable = <>
     <ReviewToolbar value={view} onChange={setView} toggles={['measure', 'groups', 'shape']} lead={pivotChoice} wrap />

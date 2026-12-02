@@ -23,7 +23,7 @@ import { useChainReview } from '../shared/useChainReview'
 import { nodeWaiting } from '../shared/Proposals'
 import { ChangeForm } from '../shared/ChangeForm'
 import { Questions } from '../shared/Questions'
-import { can } from '../shared/can'
+import { can, mayChangeTotal } from '../shared/can'
 import { actorOf, lineAt } from '../shared/seat'
 import { HelpTab } from '../shared/Help'
 import { chainHeader, type ChainPageProps } from '../shared/chainPage'
@@ -127,6 +127,9 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
 
   // ---- Forecast: where you stand, its card, the next level ----
   const c = crumb.slice(0, levels.length), here = linesAt(lines, levels, c)
+  // #1509: the total the breadcrumb stands on, and the real subcategories behind a folded row
+  const prefix: [string, string][] = c.map((k, i) => [levels[i].name, k])
+  const unfold = (ls: Line[]) => ls.flatMap(l => (isFolded(l) ? chain.lines.filter(x => `fold:${x.store}|${x.category}` === l.rowId && x.fc < SMALL_UNDER) : [l]))
   const level = c.length ? levels[c.length - 1].name : 'Region', next = levels[c.length] ?? null
   const nameOf = (lv: Level | null, key: string) => (lv?.name === 'Store' ? [key, storeName(key)].filter(Boolean).join(' ') : key)
   const title = c.length ? nameOf(levels[c.length - 1], c[c.length - 1]) : regionName
@@ -159,7 +162,8 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
     <ReviewTree header={header} view={shown} lines={here} levels={next ? [next] : []} totalLabel={title} firstHeading={next?.name ?? 'Subcategory'}
       sort={sort} onSort={setSort} openNodes={new Set()} onToggleNode={() => {}} open={null} onOpen={() => {}} hrefFor={hrefFor} smallUnder={SMALL_UNDER}
       linePills={l => review.linePills(l, false)} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} finalOf={review.finalOf} />
+      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} finalOf={review.finalOf}
+      totals={review.totals((lv, ls) => mayChangeTotal(actor, lv, ls.map(lineAt)), { prefix, pagePath: c.length ? prefix : region !== 'Both' ? [['Region', region]] : undefined, unfold })} />
   </>
   const paneView = pane && (
     <DrillPane place={place} onClose={() => setPane(null)}

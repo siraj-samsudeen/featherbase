@@ -30,6 +30,8 @@ export interface TableRow {
   /** A tree node: clicking runs this instead of opening a panel, and `expanded` turns its chevron. */
   onClick?: () => void
   expanded?: boolean
+  /** #1509: a panel drawn under the row whatever it opens (a total's change form). */
+  extra?: ReactNode
 }
 /** What the managers' tables sort by, from three headings: Feather Forecast (biggest first), Last year under
  *  Value vs (biggest change in rupees first), AOP under Value vs (furthest behind the plan first). */
@@ -59,7 +61,7 @@ export function parentsOf(rows: Pick<TableRow, 'key' | 'depth' | 'look'>[]): Map
   return parent
 }
 
-export function MeasureTable({ header, view, rows, total, totalLabel = 'Section', firstHeading = 'Subcategory', open, onToggle, panel, flash, vsAop = false, sort, onSort, valueOnly, rowEnd, finalOf }: {
+export function MeasureTable({ header, view, rows, total, totalLabel = 'Section', firstHeading = 'Subcategory', open, onToggle, panel, flash, vsAop = false, sort, onSort, valueOnly, rowEnd, finalOf, totalAfter, totalExtra }: {
   header: Header; view: ViewChoices; rows: TableRow[]; total: Item; totalLabel?: string; firstHeading?: string
   /** #1500 D14: a line's agreed number (its Feather Forecast when unchanged). Given, the table opens with Final and
    *  Change; a group's Final is its lines' Finals added up, so its Change nets everything under it. */
@@ -72,6 +74,8 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
   open: string | null; onToggle: (key: string | null) => void
   /** A row whose quantity means nothing (pieces of different categories, RB 28-Nov) shows its value only. */
   valueOnly?: (item: Item) => boolean
+  /** #1509: what follows the total row's name (Change total), and a panel under it. */
+  totalAfter?: ReactNode; totalExtra?: ReactNode
   /** A last cell on each row (RB's ⓘ, opening the row's card in the side pane). */
   rowEnd?: (row: TableRow) => ReactNode
   /** The panel an open row shows, given its width (the visible table's). */
@@ -187,10 +191,12 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
                 {figures(r.item, true, r.key)}
                 {rowEnd && <td className="fr-rowend">{rowEnd(r)}</td>}
               </tr>
+              {r.extra && <tr className="fr-panelrow"><td colSpan={columns}><div className="fr-panel" style={width ? { width } : undefined}>{r.extra}</div></td></tr>}
               {isOpen && !r.onClick && <tr className="fr-panelrow"><td colSpan={columns}>{panel(r, width)}</td></tr>}
             </Fragment>)
         })}</tbody>
-        <tfoot><tr><td className={al('text')}>{totalLabel}</td>{agreed(total)}{figures(total, false, null)}{rowEnd && <td />}</tr></tfoot>
+        <tfoot><tr><td className={al('text')}><span className="fr-name">{totalLabel}{totalAfter}</span></td>{agreed(total)}{figures(total, false, null)}{rowEnd && <td />}</tr>
+          {totalExtra && <tr className="fr-panelrow"><td colSpan={columns}><div className="fr-panel" style={width ? { width } : undefined}>{totalExtra}</div></td></tr>}</tfoot>
       </table>
     </div>
   )
