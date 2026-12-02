@@ -293,6 +293,8 @@ describe('#432: every write entry point is covered', () => {
     amendDoc: (id) => documentModule.amendDoc(AL, id),
     retireDoc: (id) => documentModule.retireDoc(AL, id, 'forged'),
     reactivateDoc: (id) => documentModule.reactivateDoc(AL, id),
+    // #1498: the retirement Retire and Act as Undo share.
+    writeRetirement: async (id) => documentModule.writeRetirement(sql, await getMeta(AL), { row_id: id }, 'Administrator', 'forged'),
     saveSingle: () => documentModule.saveSingle(AL, {}),
   }
 

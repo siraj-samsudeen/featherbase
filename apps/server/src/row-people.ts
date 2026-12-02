@@ -4,27 +4,25 @@
 // tester (act_as_change, #1469). Apps draw it with PersonLabel; none works it out itself.
 import type { NamedPerson, RowPeople, RowPerson } from 'shared'
 import { AppError } from './errors'
-import { actingByColumn } from './act-as'
+import { actingByColumn, stampsOf } from './act-as'
 import { actorNames } from './actor-names'
 import { getList } from './query'
 import { getMeta, ROW_KEY } from './meta'
 import { personLabels } from './person-labels'
-
-/** Columns every Table names a person in. */
-const STAMPS = ['created_by', 'updated_by', 'retired_by']
 
 export async function rowPeople(table: unknown, rows: unknown, columns: unknown, viewer: string): Promise<RowPeople> {
   if (typeof table !== 'string' || !Array.isArray(rows) || rows.length > 500 || rows.some((r) => typeof r !== 'string')
     || !Array.isArray(columns) || !columns.length || columns.length > 12 || columns.some((c) => typeof c !== 'string'))
     throw new AppError('ValidationError', 'Expected { table, rows: [row id, …] (at most 500), columns: [person column, …] }')
   const meta = await getMeta(table)
-  const people = (columns as string[]).filter((c) => STAMPS.includes(c)
+  const stamps: readonly string[] = stampsOf(meta)
+  const people = (columns as string[]).filter((c) => stamps.includes(c)
     || meta.columns.some((d) => d.column_name === c && d.column_type === 'Reference' && d.reference_table === 'Person'))
   const strange = (columns as string[]).filter((c) => !people.includes(c))
-  if (strange.length) throw new AppError('ValidationError', `${strange.join(', ')} ${strange.length === 1 ? 'is not a column' : 'are not columns'} of ${meta.name} that name a person`)
+  if (strange.length) throw new AppError('ValidationError', `${strange.join(', ')} ${strange.length === 1 ? 'is not a column' : 'are not columns'} of ${meta.name} that ${strange.length === 1 ? 'names' : 'name'} a person`)
   if (!rows.length) return {}
   // Only rows, and columns, the viewer may read.
-  const readable = (await getList(meta.name, { fields: [ROW_KEY, 'updated_at', ...people], filters: [[ROW_KEY, 'in', rows]],
+  const readable = (await getList(meta.name, { fields: [ROW_KEY, 'updated_at', ...people, ...(people.includes('retired_by') ? ['retired_at'] : [])], filters: [[ROW_KEY, 'in', rows]],
     limit_page_length: rows.length, with_retired: true }, viewer)).data
   if (!readable.length) return {}
   const byRow = new Map(readable.map((r) => [String(r[ROW_KEY]), r]))

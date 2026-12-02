@@ -84,6 +84,9 @@ export type RowPerson = NamedPerson & { acting?: { tester: NamedPerson } }
 /** #1496: POST /api/row_people's answer: row id → person column → who. */
 export type RowPeople = Record<string, Record<string, RowPerson>>
 
+/** #1496: the columns every Table names a person in: who created, last changed and (where rows can be retired) retired a row. */
+export const PERSON_STAMPS = ['created_by', 'updated_by', 'retired_by'] as const
+
 /** #1496: the words of the Act as mark, after the person's name: ` · by <tester> (acting)`. */
 export const ACTING_WORD = '(acting)'
 /** #1496: the mark's hover words. */

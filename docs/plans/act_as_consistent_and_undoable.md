@@ -15,16 +15,11 @@ from one source.
 `act_as_change` (tester, person, table, row, kind, before, after) stays the only truth. Nothing
 copies the tester onto app rows.
 
-- **Server**: `/api/acting_marks` (already there) answers, for rows of one Table, whether each was
-  created while acting and whether its last change was. It is extended to also answer **named
-  columns** (for example Forecasting's `decided_by`): for a Link-to-Person column, the change
-  that set it is found in `act_as_change` by its `after`, so "Decided by" carries the mark too.
-- **Shared UI**: the mark moves from `apps/web/src/components/ActAs.tsx` into
-  `@featherbase/shop-floor`, beside `PersonLabel`, as one component and one hook:
-  - `PersonLabel` gains an optional `acting` prop and draws the mark after the meta.
-  - `useActingMarks(table, rows)` lives in shop-floor, so the Admin and every app read the
-    same endpoint the same way.
-  - `ActingBy` in apps/web becomes a re-export, then goes.
+- **Server**: `POST /api/row_people {table, rows, columns}` answers each person column of each row
+  with the person's name, label and, where a tester acting as them put them there, the tester.
+  One function (`actingByColumn`) reads `act_as_change`; `/api/acting_marks` (the Admin's) uses it too.
+- **Shared UI**: `ActingBy`, `PersonLabel`'s `acting` and `RowPersonLabel` in `@featherbase/shop-floor`;
+  the Admin's mark is the shared one.
 
 ## The label (wording proposed; needs the owner's yes)
 

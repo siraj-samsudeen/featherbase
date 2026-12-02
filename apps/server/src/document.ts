@@ -1943,6 +1943,8 @@ async function setRetirement(
  */
 export async function writeRetirement(tx: typeof sql, meta: TableMeta, existing: RowValues, user: string, reason: string | null, undo?: { session: string }): Promise<RowValues> {
   const retire = reason != null
+  // Here as well as in Retire's own checks: Act as Undo reaches a row only through this.
+  assertRowsWritable(meta, retire ? 'retired' : 'reactivated')
   const table = meta.name
   const name = String(existing[meta.row_key])
   const tbl = await tableRelation(table)

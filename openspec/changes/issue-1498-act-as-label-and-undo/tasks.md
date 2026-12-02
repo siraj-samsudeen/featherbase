@@ -1,8 +1,8 @@
 ## 1. One label from the platform
 
-- [x] 1.1 `/api/acting_marks` answers named Link-to-Person columns too (`columns`), with person labels
+- [x] 1.1 `POST /api/row_people` answers person columns (stamps and Link-to-Person) with labels and the mark
 - [x] 1.2 `PersonLabel` takes `acting`; the mark reads " · by <tester> (acting)" with its hover words
-- [x] 1.3 The marks hook moves to shop-floor; the Admin uses it and the shared label
+- [x] 1.3 The Admin draws the shared mark (its marks hook stays in the Admin; apps use `RowPersonLabel` with `row_people`)
 - [x] 1.4 Admin gaps: form bookkeeping line, retired notice, phone and card lists, home activity
 
 ## 2. Forecasting names people by Person

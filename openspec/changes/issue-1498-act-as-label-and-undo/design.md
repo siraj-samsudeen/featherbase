@@ -2,10 +2,12 @@
 
 ### D1. Apps read the mark from the platform; nothing copies the tester onto app rows
 
-`act_as_change` stays the only record. `/api/acting_marks` answers, for rows of one Table, who
-created and who last changed each row while acting, and, for named Link-to-Person columns
-(Forecasting's `decided_by`), the change that set the value. A shared hook and `PersonLabel`
-in `@featherbase/shop-floor` draw it.
+`act_as_change` stays the only record, read by one function (`actingByColumn`). Apps ask
+`POST /api/row_people` for the person columns of their rows (created, changed, retired by, and
+Link-to-Person columns such as Forecasting's `decided_by`): each person's name, label and, where a
+tester acting as them put them there, the tester. `RowPersonLabel` / `PersonLabel` in
+`@featherbase/shop-floor` draw it. The Admin keeps `/api/acting_marks` for its own cells, read by the
+same function, and draws the shared mark.
 
 Rejected: an `acting_tester` column stamped on each row by the save path. Every app Table
 would grow a platform column, a row changed twice would need history to tell which change it

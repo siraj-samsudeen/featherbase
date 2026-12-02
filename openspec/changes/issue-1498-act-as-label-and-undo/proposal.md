@@ -18,7 +18,7 @@ A tester acting as a Store Manager saved a forecast change on 02-Dec-2026. Forec
 
 ## Impact
 
-- Platform: `/api/acting_marks` also answers for named Person columns; Undo retires through the save path's hooks, with grid rows in each change's before and after.
+- Platform: `POST /api/row_people` names the people on rows, with the mark (one reading of `act_as_change`, shared with `/api/acting_marks`); Undo retires through the save path's hooks, with grid rows in each change's before and after.
 - Shared kit: `PersonLabel` takes the acting mark; the marks hook moves there from the Admin.
 - Admin: the places that name who changed a row without the mark (form bookkeeping line, retired notice, phone and card lists, home activity) gain it.
 - Forecasting: the seven columns, the rules in `server.ts`, every screen that names a person; a version step.

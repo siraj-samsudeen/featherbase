@@ -7,7 +7,7 @@ import { test } from './pg-test'
 import { sql } from '../src/db'
 import { tableRelation } from '../src/table-engine'
 import { grantRole, makeTable } from './fixtures'
-import { WORK, actAsWorld, answer, exit, pinned, removeActAsApps, send, start } from './act-as-app'
+import { WORK, actAsWorld, answer, exit, pinned, removeActAsApps, send, start, withGridAndDecider } from './act-as-app'
 
 afterEach(removeActAsApps)
 
@@ -259,5 +259,66 @@ describe('Act as: retiring a row', () => {
     expect((await answer(send(priya, 'POST', `/api/table/Shelf Label/${label.row_id}:retire`, { reason: 'No longer used' })))[0]).toBe(200)
     const [entry] = await sql`select data from version where ref_table = 'Shelf Label' and ref_name = ${label.row_id} and data ? 'retirement'`
     expect(entry.data.acting).toMatchObject({ tester: priya.user, person: meena.user })
+  })
+})
+
+// The review of #1496/#1498 (Fable, 02-Dec-2026).
+describe('Act as: review findings', () => {
+  test('marks are read on a Table whose rows cannot be retired', async ({ admin, createUser }) => {
+    await actAsWorld(admin, createUser)
+    expect(await admin.post('/api/acting_marks', { table: 'Table', rows: ['Person'] })).toEqual({})
+    expect(await admin.post('/api/row_people', { table: 'Table', rows: ['Person'], columns: ['created_by', 'updated_by'] })).toEqual({ Person: expect.any(Object) })
+    expect(await answer(send(admin, 'POST', '/api/row_people', { table: 'Table', rows: ['Person'], columns: ['retired_by'] }))).toEqual([417, 'retired_by is not a column of Table that names a person'])
+  })
+
+  test('a person deciding again themself is not marked as the tester', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser, withGridAndDecider)
+    const decidedBy = async () => (await pinned(admin).post<Record<string, Record<string, { acting?: unknown }>>>('/api/row_people', { table: WORK, rows: ['meena-1'], columns: ['decided_by'] }))['meena-1']?.decided_by
+    let row = await save(meena, WORK, { row_id: 'meena-1', title: 'One' })
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    row = await save(priya, WORK, { row_id: 'meena-1', decided_by: meena.user, updated_at: row.updated_at })
+    await exit(priya)
+    expect(await decidedBy()).toMatchObject({ acting: { tester: expect.objectContaining({ id: priya.user }) } })
+    // Meena clears it and decides again herself.
+    row = await save(meena, WORK, { row_id: 'meena-1', decided_by: null, updated_at: row.updated_at })
+    row = await save(meena, WORK, { row_id: 'meena-1', decided_by: meena.user, updated_at: row.updated_at })
+    expect((await decidedBy())!.acting).toBeUndefined()
+    // Undone instead: Meena's own decision after it is hers alone.
+    const other = await save(meena, WORK, { row_id: 'meena-2', title: 'Two' })
+    await start(priya, meena.user)
+    const second = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'meena-2', decided_by: meena.user, updated_at: other.updated_at })
+    await exit(priya)
+    expect(await undo(priya, second)).toMatchObject({ restored: 1 })
+    const [fresh] = await sql`select updated_at from actionproof.work where row_id = 'meena-2'`
+    await save(meena, WORK, { row_id: 'meena-2', decided_by: meena.user, updated_at: new Date(fresh!.updated_at as string).toISOString() })
+    expect((await pinned(admin).post<Record<string, Record<string, { acting?: unknown }>>>('/api/row_people', { table: WORK, rows: ['meena-2'], columns: ['decided_by'] }))['meena-2']!.decided_by!.acting).toBeUndefined()
+    expect(session).not.toBe(second)
+  })
+
+  test('a row whose retire is refused is left whole: its later changes are not taken back either', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    const made = await save(priya, WORK, { row_id: 'keep', title: 'Keep me' })
+    await save(priya, WORK, { row_id: 'keep', title: 'Other', updated_at: made.updated_at })
+    await exit(priya)
+    expect(await undo(priya, session)).toEqual({ retired: 0, restored: 0, already_undone: false, skipped: [{ table: WORK, row: 'keep', title: 'keep', reason: 'A row titled Keep me stays' }] })
+    expect(await sql`select title, retired_at from actionproof.work`).toEqual([{ title: 'Other', retired_at: null }])
+    expect((await priya.get<Session>(`/api/view_as/sessions/${session}`)).changes.map((c) => [c.kind, c.undone, c.skipped])).toEqual([
+      ['created', false, 'A row titled Keep me stays'], ['changed', false, 'A row titled Keep me stays']])
+  })
+
+  test('a row the session made and deleted is not brought back', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    const shelf = await shelfTable(admin)
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    const made = await save(priya, 'Shelf Count', { note: 'made and deleted' })
+    expect(await answer(send(priya, 'DELETE', `/api/table/Shelf Count/${made.row_id}`))).toEqual([200, ''])
+    await exit(priya)
+    expect(await undo(priya, session)).toEqual({ retired: 0, restored: 0, skipped: [], already_undone: false })
+    expect(await sql`select count(*)::int as n from ${sql(shelf)}`).toEqual([{ n: 0 }])
   })
 })

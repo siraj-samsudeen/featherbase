@@ -4,7 +4,7 @@ import { ModuleCrumb } from './ModuleCrumb'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { rowDisplayTitle, type ListLayout } from 'shared'
+import { rowDisplayTitle, type ListLayout, PERSON_STAMPS } from 'shared'
 import { ApiError, api, getToken, listResource } from '../lib/api'
 import { useNavigation } from '../lib/navigation'
 import { TreeOfAll } from './RelationTree'
@@ -444,7 +444,7 @@ export function ListView({
 
   const rows = list.isError ? [] : list.data?.data ?? []
   // #1469: asked only when the list shows who created or changed a row.
-  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => ['created_by', 'updated_by', 'retired_by'].includes(c.column_name)), list.dataUpdatedAt)
+  const actingMarks = useActingMarks(table, rows.map((row) => String(row.row_id)), columns.some((c) => (PERSON_STAMPS as readonly string[]).includes(c.column_name)), list.dataUpdatedAt)
   // #1340: what the app describing this Table says about the rows shown: its columns after the Table's own, and its
   // Record actions. Nothing when no app describes it, or not to this viewer.
   const listFacts = useListFacts(table, rows.map((r) => String(r.row_id)), Boolean(meta.data) && !list.isPending)
