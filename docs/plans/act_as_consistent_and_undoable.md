@@ -96,8 +96,8 @@ mention notices yes; **assignment notice, app bell notices, invitation email: no
    inline: after the meta. Hover on "(acting)": "Ravi Tester made this change while acting as
    Asha R. It counts as theirs." Replaces "…, acting as" in the Admin too.
 2. **Scope**: Forecasting first (with the shared label, the endpoint, the Admin gaps and Undo).
-   Dash, Equipment, Tasker and Tickets go to a cloud session that builds on the shared label once
-   it is pushed, merged when done.
+   Dash, Equipment, Tasker and Tickets: not now (owner, 02-Dec-2026). They can use `RowPersonLabel`
+   with `POST /api/row_people` when their turn comes.
 3. **All seven Forecasting name columns become Person**: `proposed_by` and `reviewer`,
    `explained_by`, `asked_by` are dropped for `created_by`; `decided_by`, `asked_of` and
    `answered_by` become Links to Person, filled by the server. Every rule compares ids.

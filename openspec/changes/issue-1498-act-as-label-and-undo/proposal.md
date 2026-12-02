@@ -22,4 +22,4 @@ A tester acting as a Store Manager saved a forecast change on 02-Dec-2026. Forec
 - Shared kit: `PersonLabel` takes the acting mark; the marks hook moves there from the Admin.
 - Admin: the places that name who changed a row without the mark (form bookkeeping line, retired notice, phone and card lists, home activity) gain it.
 - Forecasting: the seven columns, the rules in `server.ts`, every screen that names a person; a version step.
-- Dash, Equipment, Tasker, Tickets: follow in their own session, on the same label.
+- Dash, Equipment, Tasker, Tickets: not in this change (owner, 02-Dec-2026); they can use the same label later.
