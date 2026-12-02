@@ -120,7 +120,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
         may={{ approve: may('approve', l), sendBack: may('send_back', l) }} hrefFor={hrefFor} title={false} /></>}
       {p?.state !== 'waiting' && may('change', l) && (
         <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
-          onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent', 'days']} aop
+          onPropose={pr => review.actions.propose(l, pr)} onWithdraw={() => void review.actions.withdraw?.(l)} canAccept={false} modes={['month_value', 'month_percent', 'days']} aop
           title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />)}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? t => void review.actions.ask(l, t) : undefined} />
     </>
@@ -141,7 +141,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={lv} totalLabel={totalLabel} firstHeading={firstHeading}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={id => setOpenNodes(s => toggle(s, id))}
       open={open} onOpen={setOpen} hrefFor={hrefFor} answer={answer} onHelp={onHelp} flash={flash}
-      linePills={l => review.linePills(l, may('approve', l))} nodePills={n => nodeWaiting(review.waitingIn(n.lines), n.lines.some(l => may('approve', l)))} nodeSub={nodeSub} valueOnly={valueOnly} />
+      linePills={l => review.linePills(l, may('approve', l))} nodePills={n => nodeWaiting(review.waitingIn(n.lines), n.lines.some(l => may('approve', l)))} nodeSub={nodeSub} valueOnly={valueOnly} finalOf={review.finalOf} />
   )
   const storeTable = <>
     <ReviewToolbar value={view} onChange={setView} toggles={['measure', 'groups', 'shape']} lead={pivotChoice} wrap />

@@ -116,7 +116,7 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
       {/* a head's own change is final at once (#1467); the form is drawn only where the rule says they may change */}
       {p?.state !== 'waiting' && may('change', l) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
         modes={['month_value', 'month_percent', 'days']} aop title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail=""
-        onPropose={x => void review.actions.propose(l, x)} />}
+        onPropose={x => review.actions.propose(l, x)} onWithdraw={() => void review.actions.withdraw?.(l)} />}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? text => void review.actions.ask(l, text) : undefined} />
     </>
   }
@@ -128,7 +128,7 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={levels} totalLabel={o.total} firstHeading={o.first}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={toggleNode} open={open} onOpen={setOpen} hrefFor={hrefFor}
       answer={answer} linePills={linePills} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} />
+      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} finalOf={review.finalOf} />
   )
 
   // ---- the parts every layout starts with ----

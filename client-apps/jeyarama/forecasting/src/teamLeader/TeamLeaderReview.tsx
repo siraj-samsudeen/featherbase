@@ -66,11 +66,12 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
     const m = state.moved?.[name]
     if (m && !a) out.push(<Hover key="m" text={`Your answer was given when Feather Forecast was ${inr(m.from)}; it is now ${inr(m.to)}.`}><StatusPill tone="caution" className="fr-pill">Feather Forecast moved: answer again</StatusPill></Hover>)
     if (a?.status === 'accepted') out.push(<StatusPill key="a" tone="positive" className="fr-pill">Accepted</StatusPill>)
-    if (a?.status === 'change_proposed') out.push(<StatusPill key="c" tone="neutral" className="fr-pill">Change proposed</StatusPill>)
     if (qs.some(q => !q.answer)) out.push(<StatusPill key="q" tone="caution" className="fr-pill">Question open</StatusPill>)
     else if (qs.some(q => q.answer && !q.seen)) out.push(<StatusPill key="n" tone="neutral" className="fr-pill">New answer</StatusPill>)
     return out
   }
+  // #1500 D14: the line's agreed number on this page: the viewer's own changed number, else Feather Forecast
+  const finalOf = (l: Line) => { const a = state.answers[l.name]; return a?.status === 'change_proposed' && a.value != null ? a.value : l.fc }
   const lineRow = (l: Line, look: TableRow['look'] = []): TableRow => {
     const g = view.groups === 'off' ? groupOf(l.name) : undefined
     return {
@@ -115,7 +116,8 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
         onHelp={topic => { setTab('help'); setHelp({ at: topic, from: row.key }) }}
         answer={own && (actions ? <>
           <ChangeForm key={`${own.rowId}:${state.answers[own.name]?.status ?? ''}`} l={own} answer={state.answers[own.name]} month={header.month}
-            onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={p => { void actions.propose(own, p); setOpen(null) }}
+            onAccept={() => { void actions.accept(own); setOpen(null) }} onPropose={async p => { await actions.propose(own, p); setOpen(null) }}
+            onWithdraw={() => { void actions.accept(own); setOpen(null) }}
             {...(final ? { sendLabel: 'Save my change', doneWords: 'You set', doneTail: '' } : {})} />
           <Questions l={own} questions={state.questions.filter(q => q.line === own.name)} initial={header.person.slice(0, 1)} onAsk={text => void actions.ask(own, text)} />
         </> : <p className="fr-dim" data-testid="look-only">Only this section's own people and its Store Manager answer its subcategories. You can look, and change your own subcategories from your own review.</p>)} />
@@ -127,7 +129,7 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
       <ReviewToolbar value={view} onChange={setView} />
       <ShortOfStock lines={lines} header={header} onOpen={(name, b) => { jumpTo(name); setBand(b) }} />
       <PartsLegend />
-      <MeasureTable header={header} view={view} rows={rows} total={section} open={open} onToggle={setOpen} panel={panel} flash={flash} />
+      <MeasureTable header={header} view={view} rows={rows} total={section} open={open} onToggle={setOpen} panel={panel} flash={flash} finalOf={finalOf} />
     </div>
   )
 

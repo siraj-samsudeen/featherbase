@@ -30,6 +30,8 @@ export interface ReviewTreeProps {
   hrefFor: (l: Line) => string
   /** What an opened subcategory shows under the other models: the page's change form, a proposal, questions. */
   answer?: (l: Line) => ReactNode
+  /** #1500 D14: each line's agreed number, for the Final and Change columns. */
+  finalOf?: (l: Line) => number
   linePills?: (l: Line) => ReactNode
   nodePills?: (n: TreeNode) => ReactNode
   /** The muted line under a node (a section's Team Leader and progress); the level's own subLabel otherwise. */
@@ -133,6 +135,6 @@ export function ReviewTree(p: ReviewTreeProps) {
   }
   return (
     <MeasureTable header={header} view={view} rows={rows} total={total} totalLabel={p.totalLabel} firstHeading={p.firstHeading ?? headingOf(levels)}
-      open={open} onToggle={p.onOpen} panel={panel} flash={p.flash} vsAop sort={sort} onSort={p.onSort} valueOnly={p.valueOnly} rowEnd={p.rowEnd} />
+      open={open} onToggle={p.onOpen} panel={panel} flash={p.flash} vsAop sort={sort} onSort={p.onSort} valueOnly={p.valueOnly} rowEnd={p.rowEnd} finalOf={p.finalOf} />
   )
 }
