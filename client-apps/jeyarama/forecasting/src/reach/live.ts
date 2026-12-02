@@ -8,7 +8,8 @@ import type { OrgChart } from '../orgChart'
 import { BASIS_CODES, linesFrom, monthOfRun, type Base, type Line, type LineMonthRow, type PlanRow, type RunRow, type SalesRow } from '../shared/model'
 import { ITEM_HEALTH_FIELDS, needsAttention, type Finding, type ItemHealthRow } from '../shared/findings'
 import { MIX_FIELDS, STOCK_FIELDS, daysLeft, stockAsOf, type BandMixRow, type StockBandRow } from '../shared/bands'
-import { ACTUALS_DAY_FIELDS, DAY_EXPLANATION_FIELDS, FORECAST_DAY_FIELDS, explanationOf, loadedTo, type ActualsDayRow, type DayExplanation,
+import { linkedReasons } from '../shared/reasons'
+import { ACTUALS_DAY_FIELDS, DAY_EXPLANATION_FIELDS, DAY_REASON_TABLE, FORECAST_DAY_FIELDS, explanationOf, loadedTo, type ActualsDayRow, type DayExplanation,
   type DayExplanationRow, type ForecastDayRow, type SubDays } from '../shared/days'
 
 /** Whose page it is: one store (a Store Manager's), or a region (RB's). */
@@ -78,7 +79,9 @@ const ADDS = BASIS_CODES.map((_, i) => `adds_value_b${i + 1}`)
 export async function loadExplanations(s: ReachStore): Promise<(DayExplanation & { section: string })[]> {
   const said = await listReview<DayExplanationRow & { section_name: string }>('forecasting.day_explanation', [...DAY_EXPLANATION_FIELDS, 'section_name'],
     [['run_id', '=', s.run.run_id], ['store_code', '=', s.storeCode]])
-  return said.map(r => ({ ...explanationOf(r), section: r.section_name }))
+  // #1500: each explanation's reasons, from the one list
+  const why = await linkedReasons(DAY_REASON_TABLE, said.map(r => r.row_id))
+  return said.map(r => ({ ...explanationOf(r, why.get(r.row_id)), section: r.section_name }))
 }
 
 export async function loadStoreDays(s: ReachStore, days: number): Promise<StoreDays> {

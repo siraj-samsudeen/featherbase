@@ -111,7 +111,7 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
     const s0 = a.members[0], got = stores.get(s0.store ?? '')!
     const mine = replacing && replacing.by === speaker ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
     await saveRow('forecasting.day_explanation', { ...mine, run_id: got.store.run.run_id, store_code: got.store.storeCode, section_name: s0.section, subcategory_name: d.subcategory,
-      explained_date: `${monthKey}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note, explained_by: speaker })
+      explained_date: `${monthKey}-${String(d.day).padStart(2, '0')}`, direction: d.direction, reasons: d.reasons.map(reason_code => ({ reason_code })), note: d.note, explained_by: speaker })
     const fresh = await loadExplanations(got.store)
     setStores(m => new Map(m).set(got.store.store, { ...got, explanations: fresh }))
   }

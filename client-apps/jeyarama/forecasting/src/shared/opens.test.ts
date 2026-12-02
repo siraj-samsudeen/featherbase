@@ -16,8 +16,8 @@ afterEach(() => { vi.unstubAllGlobals(); forgetOpens() })
 
 describe('which records open (#1499)', () => {
   it('store staff, who may not read Employee: names stay plain text, and no Table description is asked', async () => {
-    const asked = serve(['forecasting.change_reason', 'Site'])
-    expect(await Promise.all(['Employee', 'Site', 'forecasting.change_reason'].map(canOpenTable))).toEqual([false, true, true])
+    const asked = serve(['forecasting.reason', 'Site'])
+    expect(await Promise.all(['Employee', 'Site', 'forecasting.reason'].map(canOpenTable))).toEqual([false, true, true])
     expect(asked).toEqual(['/api/navigable_tables'])
     expect(asked.some(url => url.includes(':meta') || url.includes('Employee'))).toBe(false)
   })

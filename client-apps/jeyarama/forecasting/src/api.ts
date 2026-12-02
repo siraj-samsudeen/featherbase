@@ -40,6 +40,9 @@ export async function listAll<T>(table: string, fields: string[]): Promise<T[]> 
 }
 
 export const saveRow = (table: string, row: Record<string, unknown>) => request<Record<string, unknown>>('/api/save_row', 'POST', { table, row })
+/** Retires a row (#859): it stays, named wherever it was used, and is no longer offered. Says why. */
+export const retireRow = (table: string, rowId: string, reason: string) =>
+  request<Record<string, unknown>>(`/api/table/${encodeURIComponent(table)}/${encodeURIComponent(rowId)}:retire`, 'POST', { reason })
 
 type Filter = [string, string, unknown]
 /** The rows of a Table that match the filters, page by page (the Team Leader screen reads one section, never a whole Run).

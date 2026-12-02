@@ -1,7 +1,10 @@
 // The day review's model (#1425; the agreed 26-Nov mockup): a section's month day by day, each day and the month to
 // date against Feather Forecast, and which days went more than 10% off and want a reason. Pure: the page, the story
 // and the tests go through it. Read from two copies of the warehouse feeds, forecast_line_day and actuals_day.
-import { linesOf, type Direction } from '../causes'
+/** Which way the day went: below the forecast, or above it. Stored with the explanation, so the warehouse can tell them apart. */
+export type Direction = 'below' | 'above'
+/** A day's direction from its % off the forecast. */
+export const directionOf = (off: number): Direction => (off > 0 ? 'above' : 'below')
 
 type Num = number | string | null | undefined
 const n = (v: Num) => (v == null || v === '' ? 0 : Number(v))
@@ -69,12 +72,14 @@ export const lineIsOff = (d: Pick<DayFigures, 'off' | 'mtdOff'>) => shown(d.off)
 /** The day's own % off decides its edge: under (red) or over (amber); none within 10%. */
 export const edgeOf = (off: number | null) => (off == null || Math.abs(off) <= OFF_POINTS ? null : off < 0 ? 'under' : 'over')
 
-/** A saved explanation, as the page reads it. */
-export interface DayExplanation { id: string; updatedAt: string; subcategory: string | null; day: number; direction: Direction; causes: string[]; tags: string[]; note: string; by: string }
-export interface DayExplanationRow { row_id: string; updated_at: string; subcategory_name: string | null; explained_date: string; direction: Direction; causes: string; tags: string | null; note: string | null; explained_by: string }
-export const DAY_EXPLANATION_FIELDS = ['subcategory_name', 'explained_date', 'direction', 'causes', 'tags', 'note', 'explained_by']
-export const explanationOf = (r: DayExplanationRow): DayExplanation => ({ id: r.row_id, updatedAt: r.updated_at, subcategory: r.subcategory_name || null,
-  day: Number(r.explained_date.slice(8, 10)), direction: r.direction, causes: linesOf(r.causes), tags: linesOf(r.tags), note: r.note ?? '', by: r.explained_by })
+/** A saved explanation, as the page reads it: its reasons are rows of the one list (#1500), by row id. */
+export interface DayExplanation { id: string; updatedAt: string; subcategory: string | null; day: number; direction: Direction; reasons: string[]; note: string; by: string }
+export interface DayExplanationRow { row_id: string; updated_at: string; subcategory_name: string | null; explained_date: string; direction: Direction; note: string | null; explained_by: string }
+export const DAY_EXPLANATION_FIELDS = ['subcategory_name', 'explained_date', 'direction', 'note', 'explained_by']
+/** The Table that links a day's explanation to its reasons. */
+export const DAY_REASON_TABLE = 'forecasting.day_explanation_reason'
+export const explanationOf = (r: DayExplanationRow, reasons: string[] = []): DayExplanation => ({ id: r.row_id, updatedAt: r.updated_at, subcategory: r.subcategory_name || null,
+  day: Number(r.explained_date.slice(8, 10)), direction: r.direction, reasons, note: r.note ?? '', by: r.explained_by })
 /** The newest explanation of a day, for the section (subcategory null) or one subcategory. */
 export const explanationFor = (all: DayExplanation[], day: number, subcategory: string | null) =>
   all.filter(e => e.day === day && e.subcategory === subcategory).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]

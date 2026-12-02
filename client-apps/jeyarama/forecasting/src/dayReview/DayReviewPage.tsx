@@ -11,8 +11,9 @@ import { NO_SECTION, officialRuns, orgOf, speaker, type Viewer } from '../teamLe
 import { BASIS_CODES, PARTS, day as dayText, inr, monthOfRun, pc, type Base, type RunRow } from '../shared/model'
 import { addsOf } from '../shared/built'
 import { HowBuilt } from '../shared/HowBuilt'
-import { ACTUALS_DAY_FIELDS, DAY_EXPLANATION_FIELDS, FORECAST_DAY_FIELDS, explanationOf, loadedTo, subDaysFrom,
+import { ACTUALS_DAY_FIELDS, DAY_EXPLANATION_FIELDS, DAY_REASON_TABLE, FORECAST_DAY_FIELDS, explanationOf, loadedTo, subDaysFrom,
   type ActualsDayRow, type DayExplanation, type DayExplanationRow, type ForecastDayRow, type SubDays } from '../shared/days'
+import { linkedReasons } from '../shared/reasons'
 import { DayReview, type DayMonth, type ExplainDraft } from '../shared/DayReview'
 import { can } from '../shared/can'
 import { sectionActor } from '../shared/seat'
@@ -54,13 +55,15 @@ async function loadDays(viewer: Viewer): Promise<Days | null> {
     listCopy<{ subcategory_name: string; plan_value_before_tax: number | string | null }>('forecasting.annual_plan_line', ['subcategory_name', 'plan_value_before_tax'],
       [...at, ['plan_month', '=', run.horizon_from.slice(0, 10)]]),
   ])
+  // #1500: each explanation's reasons, from the one list
+  const why = await linkedReasons(DAY_REASON_TABLE, said.map(r => r.row_id))
   const m = monthOfRun(run.horizon_from), month = { ...m, index: Number(run.horizon_from.slice(5, 7)) - 1 }
   const upTo = loadedTo(sold, run.horizon_from)
   const asOf = sold.reduce<string | null>((a, r) => (r.actuals_as_of_date && (!a || r.actuals_as_of_date > a) ? r.actuals_as_of_date.slice(0, 10) : a), null)
   return { run, storeCode, store, section, sectionRow: at0 ? { id: at0.id, teamLeaderIds: at0.teamLeaderIds } : undefined, month, person: speaker(viewer.name, at0?.teamLeaders),
     subs: subDaysFrom(lines.map(l => ({ name: l.subcategory_name, category: l.category_name, section })), fc, sold, storeCode, month.days, upTo)
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)),
-    rowIds: new Map(lines.map(l => [l.subcategory_name, l.row_id])), explanations: said.map(explanationOf), salesTo: asOf,
+    rowIds: new Map(lines.map(l => [l.subcategory_name, l.row_id])), explanations: said.map(r => explanationOf(r, why.get(r.row_id))), salesTo: asOf,
     built: lines.map(l => ({ name: l.subcategory_name, fc: Number(l.forecast_value_before_tax ?? 0),
       aop: plans.filter(p => p.subcategory_name === l.subcategory_name).reduce((t, p) => t + Number(p.plan_value_before_tax ?? 0), 0),
       bases: BASIS_CODES.map((code, i) => ({ code, own: null, w: null, mw: null, adds: Number(l[ADDS[i]] ?? 0) })) })) }
@@ -106,7 +109,7 @@ export function DayReviewPage({ viewer, href, monthHref }: {
   const save = async (d: ExplainDraft, replacing?: DayExplanation) => {
     const mine = replacing && replacing.by === speaksAs ? { row_id: replacing.id, updated_at: replacing.updatedAt } : {}
     await saveRow('forecasting.day_explanation', { ...mine, run_id: days.run.run_id, store_code: days.storeCode, section_name: days.section, subcategory_name: d.subcategory,
-      explained_date: `${days.run.horizon_from.slice(0, 7)}-${String(d.day).padStart(2, '0')}`, direction: d.direction, causes: d.causes.join('\n'), tags: d.tags.join('\n'), note: d.note, explained_by: speaksAs })
+      explained_date: `${days.run.horizon_from.slice(0, 7)}-${String(d.day).padStart(2, '0')}`, direction: d.direction, reasons: d.reasons.map(reason_code => ({ reason_code })), note: d.note, explained_by: speaksAs })
     await load()
   }
   const byRow = new Map([...days.rowIds].map(([name, id]) => [id, name]))
