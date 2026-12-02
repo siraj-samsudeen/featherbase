@@ -4,7 +4,8 @@
 // store's Store Managers. Everyone by Person id, from their Employee row. Withdraw tells the same people. A batch (one
 // change_batch: several subcategories, or several days of one) is one notice per person: each line's save asks for
 // the notice under the batch's key, counting the batch's lines saved so far, and the platform keeps the last one.
-// Never the person who made the change; never under Act as Undo (a tester taking back their own test).
+// Never the person who made the change; never under Act as Undo (a tester taking back their own test); never for the
+// withdrawal that a revision makes of the change it replaces (the revision itself is the news).
 import { orgCharts } from './orgChart'
 import { HEAD_ROLES } from './shared/can'
 import { inr } from './shared/model'
@@ -75,6 +76,9 @@ export async function tellOtherParty(ctx: NoticeContext): Promise<void> {
 }
 
 async function tell(ctx: NoticeContext, kind: 'changed' | 'withdrew', base: NonNullable<NoticeContext['baseTables']>): Promise<void> {
+  // a revision saves the new change first, then withdraws the one it replaces: only the new one is news (#1500)
+  if (kind === 'withdrew' && ctx.documents.list && (await ctx.documents.list('forecasting.forecast_change', { fields: ['row_id'], limit_page_length: 1,
+    filters: [['replaces_change', '=', ctx.row.row_id], ['change_status', '=', 'approved'], ['created_by', '=', ctx.row.created_by]] })).length) return
   const role = String(ctx.row.proposed_by_role)
   const lines = await linesOf(ctx)
   // each store's site code, from the Run's lines (a change names its store by its plant code)
