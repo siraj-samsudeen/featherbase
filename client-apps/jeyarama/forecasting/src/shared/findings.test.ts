@@ -12,8 +12,8 @@ const people: People = { subcategories: { X1: { buyer: 'Kavya', categoryHead: 'R
 // one subcategory, X, with its bands; 31 forecast pieces a band is one a day
 const band = (name: string, over: Partial<Band>): Band => ({ name, order: 1, fc: 0, fq: 31, share: 0, stock: 0, q28: 28, v28: 2800, shareSales: null, shareStock: null, sold: 1, n50: 1, n70: 1, items: [], ...over })
 const line = (bands: Band[], over: Partial<Line> = {}): Line => ({ ...lines[0], name: 'X', code: 'X1', l28: 5600, l28q: 56, fq: 62, bands, ...over })
-const item = (code: string, over: Partial<ItemHealthRow>): ItemHealthRow => ({ store_code: 'S', store_short_code: 'LKS', subcategory_code: 'X1', price_band: 'a', item_code: code, item_name: `Item ${code}`,
-  stock_qty: 0, warehouse_stock_qty: 0, days_since_stock_movement: 1, is_dead_stock: false, sales_qty_7d: 0, sales_qty_14d: 0, sales_qty_28d: 0, sales_value_before_tax_28d: 0, selling_price_90d_incl_tax: 100,
+const item = (code: string, over: Partial<ItemHealthRow>): ItemHealthRow => ({ store_code: 'S', store_short_code: 'LKS', subcategory_code: 'X1', price_band: 'a', price_band_order: 1, item_code: code, item_name: `Item ${code}`,
+  stock_qty: 0, warehouse_stock_qty: 0, days_since_stock_movement: 1, is_dead_stock: false, sales_qty_7d: 0, sales_qty_14d: 0, sales_qty_28d: 0, sales_qty_90d: 1, sales_value_before_tax_28d: 0, selling_price_90d_incl_tax: 100,
   other_stores_selling: 0, other_stores_sales_qty_14d: 0, ...over })
 // the same item at another store: that store's own item health row
 const at = (code: string, short: string, stock: number, sold: number): ItemHealthRow => item(code, { store_code: `P-${short}`, store_short_code: short, stock_qty: stock, sales_qty_28d: sold })
@@ -107,10 +107,23 @@ describe('Needs Your Attention (#1419, approved 28-Nov-2026)', () => {
     expect(f[0]).toMatchObject({ kind: 'hidden', colour: 'red', title: 'X: 1 item in stock but not selling here', action: 'Check they are on the shelf, in the right sizes and priced right' })
   })
 
-  it('counts dead stock (no sale in 90 days, or Never sold) apart from slow stock, at selling price, and asks the category head', () => {
-    const f = find(line([]), [item('1', { price_band: 'Never sold (90 d)', stock_qty: 10 }), item('2', { stock_qty: 5, days_since_stock_movement: 95 }), item('3', { stock_qty: 5, days_since_stock_movement: 40 })])
-    expect(f.map(x => `${x.kind} ${x.rupees} ${x.band}`)).toEqual(['dead 1500 Never sold (90 d)', 'slow 500 null'])
+  it('leaves items on no price band out of "in stock but not selling here", Offer items in', () => {
+    const hiddenOn = (price_band: string, price_band_order: number | null) =>
+      find(line([]), [item('1', { price_band, price_band_order, stock_qty: 5, other_stores_selling: 2, other_stores_sales_qty_14d: 14 })]).some(x => x.kind === 'hidden')
+    expect([hiddenOn('Offer', 90), hiddenOn('No price bands approved', 97), hiddenOn('No price', 98), hiddenOn('No band', 99), hiddenOn('No price', null)])
+      .toEqual([true, false, false, false, false])
+  })
+
+  it('counts dead stock (no sale in 90 days, or not moved in 90) apart from slow stock, at selling price, and asks the category head', () => {
+    const f = find(line([]), [item('1', { sales_qty_90d: 0, stock_qty: 10 }), item('2', { stock_qty: 5, days_since_stock_movement: 95 }), item('3', { stock_qty: 5, days_since_stock_movement: 40 })])
+    expect(f.map(x => `${x.kind} ${x.rupees} ${x.band}`)).toEqual(['dead 1500 null', 'slow 500 null'])
     expect(f[0].action).toBe('Move them off the best display; ask Ravi (category head) about a promotion or a return')
+  })
+
+  it('never reads No price as never sold, nor a missing 90-day figure as no sale', () => {
+    const kinds = (over: Partial<ItemHealthRow>) => find(line([]), [item('1', { stock_qty: 10, days_since_stock_movement: 40, ...over })]).map(x => x.kind)
+    expect(kinds({ price_band: 'No price', price_band_order: 98, sales_qty_90d: 6 })).toEqual(['slow', 'noband'])
+    expect(kinds({ sales_qty_90d: null })).toEqual(['slow'])
   })
 
   it("never puts dead stock above 100% of the subcategory's stock when an item is booked below zero", () => {
@@ -119,9 +132,18 @@ describe('Needs Your Attention (#1419, approved 28-Nov-2026)', () => {
   })
 
   it('folds items with no price band into data to fix, and ranks red, then purple, then grey, each by its own ₹', () => {
-    const f = find(line([band('a', { stock: 10 })]), [item('1', { price_band: 'No band', sales_value_before_tax_28d: 900, stock_qty: 2 }), item('2', { stock_qty: 5, days_since_stock_movement: 40 })])
+    const f = find(line([band('a', { stock: 10 })]), [item('1', { price_band: 'No band', price_band_order: 99, sales_value_before_tax_28d: 900, stock_qty: 2 }), item('2', { stock_qty: 5, days_since_stock_movement: 40 })])
     expect(f.map(x => x.colour)).toEqual(['red', 'purple', 'grey'])
     expect(f[2]).toMatchObject({ kind: 'noband', rupees: 900, title: 'X: 1 item has no price band' })
+  })
+
+  it('still asks for a price band when the subcategory has none approved (97) or the item has no price (98), never for Offer (90)', () => {
+    const noband = (price_band: string, price_band_order: number | null) =>
+      find(line([]), [item('1', { price_band, price_band_order, sales_value_before_tax_28d: 900, stock_qty: 2 })]).find(x => x.kind === 'noband')
+    expect(noband('No price bands approved', 97)).toMatchObject({ colour: 'grey', rupees: 900, band: 'No price bands approved' })
+    expect(noband('No price', 98)).toMatchObject({ colour: 'grey', band: 'No price' })
+    expect(noband('No price', null)).toBeDefined()
+    expect(noband('Offer', 90)).toBeUndefined()
   })
 
   it('names "your buyer" when Merchandise Assignment has no one for the subcategory', () => {
