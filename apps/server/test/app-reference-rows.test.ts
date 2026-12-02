@@ -15,6 +15,7 @@ import { registerController, unregisterController, type TableController } from '
 import { declaredTableSchema, replayForward, sameDeclaration, validateMigrations, type DeclaredTable, type PackageMigration } from '../src/runtime-migrations'
 import { expectRefused } from './fixtures'
 import { actorNames } from '../src/actor-names'
+import { quoteRelation, storedRelation } from '../src/table-engine'
 import { migrationSchema } from '../src/runtime-migrations'
 
 const REASON = {
@@ -24,6 +25,9 @@ const REASON = {
     { column_name: 'direction', label: 'Direction', column_type: 'Choice', choices: 'more\nfewer\nboth' },
     { column_name: 'sort_order', label: 'Order', column_type: 'Int' },
     { column_name: 'description', label: 'Description', column_type: 'Text' },
+    { column_name: 'in_use', label: 'In use', column_type: 'Check' },
+    { column_name: 'since', label: 'Since', column_type: 'Datetime' },
+    { column_name: 'notes', label: 'Notes', column_type: 'JSON' },
   ],
 }
 type Row = { row_id: string } & Record<string, string | number | boolean | null>
@@ -169,6 +173,31 @@ describe('declared reference rows: upgrade (#1505)', () => {
     } finally { for (const d of [v1, v2]) await rm(d, { recursive: true, force: true }) }
   })
 
+  test('a renamed Table keeps its rows; a retired row the instance no longer holds is skipped; yes/no and times compare as stored', async ({ admin }) => {
+    const Z = { row_id: 'zeta', label: 'Zeta', in_use: true, since: '2026-12-01T10:00:00Z' }
+    const v1 = await otherAt('0.0.1', [Z, B])
+    const directory = await otherAt('2.0.0', [], [{ id: 'cause', fromVersion: '0.0.1', toVersion: '2.0.0', operations: [
+      { kind: 'retireRow', table: 'other.reason', row: B },
+      { kind: 'renameTable', from: 'other.reason', to: 'other.cause' },
+    ] }])
+    const manifest = JSON.parse(await readFile(resolve(directory, 'featherbase.json'), 'utf8'))
+    manifest.tables = manifest.tables.filter((t: { name: string }) => t.name !== 'other.reason')
+    manifest.tables.push({ ...reason([Z]), name: 'other.cause' })
+    await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(manifest))
+    try {
+      await discoverPackages([v1])
+      await admin.post('/api/install_app', { name: 'other' })
+      // Gone from the instance by other means (the break-glass purge, say).
+      await sql`delete from other.reason where row_id = 'beta'`
+      await upgrade(admin, [v1, directory], '2.0.0')
+      const cause = quoteRelation(await storedRelation('other.cause'))
+      expect(await sql.unsafe(`select row_id, in_use from ${cause} order by row_id`)).toEqual([{ row_id: 'zeta', in_use: true }])
+      expect(await activity('app_row_retired')).toEqual([])
+      // Held as declared: nothing written again.
+      expect(await activity('app_row_changed')).toEqual([])
+    } finally { for (const d of [v1, directory]) await rm(d, { recursive: true, force: true }) }
+  })
+
   test('a preview sets nothing off for a row it would write; the upgrade does, once', async ({ admin }) => {
     const v1 = await otherAt('0.0.1', [A])
     const v2 = await otherAt('2.0.0', [A, B], [{ id: 'beta', fromVersion: '0.0.1', toVersion: '2.0.0',
@@ -269,6 +298,35 @@ describe('declared reference rows: the declaration (#1505)', () => {
     expect(() => validate([reason([A], ['colour'])])).toThrow('other.reason has no column colour')
     expect(() => replayForward('other', [reason([A], ['sort_order'])], [{ kind: 'dropColumn', table: 'other.reason', column: { ...reason().columns[2] }, destructive: true }]))
       .toThrow('take it out with seedColumns first')
+  })
+
+  it('refuses each row step that does not meet the declaration it finds', () => {
+    const v1 = [reason([A], ['label'])]
+    const refused: [unknown, string][] = [
+      [{ kind: 'alterRow', table: 'other.reason', row_id: 'nobody', from: { label: 'x' }, to: { label: 'y' } }, 'alterRow other.reason nobody: the row is not declared'],
+      [{ kind: 'alterRow', table: 'other.reason', row_id: 'alpha', from: { row_id: 'alpha' }, to: { row_id: 'omega' } }, 'a declared row keeps its id'],
+      [{ kind: 'retireRow', table: 'other.reason', row: { row_id: 'nobody' } }, 'retireRow other.reason nobody: the row is not declared'],
+      [{ kind: 'addRow', table: 'other.reason', row: A }, 'addRow other.reason alpha: the row is already declared'],
+      [{ kind: 'addRow', table: 'other.reason', row: { row_id: 'n', label: 'N', notes: '{}' } }, 'notes is a JSON column, which a declared row does not set'],
+      [{ kind: 'seedColumns', table: 'other.reason', from: [], to: ['label'] }, 'does not hold the seeded columns []'],
+      [{ kind: 'seedColumns', table: 'other.reason', from: ['label'], to: ['label', 'label'] }, 'a seeded column is named twice'],
+    ]
+    for (const [op, message] of refused) expect(() => replayForward('other', v1, [op as PackageMigration['operations'][number]])).toThrow(message)
+    // Backward: each step must meet the declaration after it.
+    const after = (operations: unknown[]) => () => validateMigrations('other', '2.0.0', v1, step(operations))
+    expect(after([{ kind: 'addRow', table: 'other.reason', row: { ...A, label: 'Other' } }])).toThrow('does not match the row as declared after it')
+    expect(after([{ kind: 'alterRow', table: 'other.reason', row_id: 'nobody', from: { label: 'x' }, to: { label: 'y' } }])).toThrow('the row is not declared after it')
+    expect(after([{ kind: 'retireRow', table: 'other.reason', row: A }])).toThrow('the row is declared after it was retired')
+    expect(after([{ kind: 'alterRow', table: 'other.reason', row_id: 'alpha', from: { label: 'Before' }, to: { label: 'Wrong' } }]))
+      .toThrow('the row as declared after it does not hold label "Wrong"')
+    // A column first declared by the step is undeclared before it.
+    expect(validateMigrations('other', '2.0.0', [reason([{ ...A, description: 'Now declared' }])],
+      step([{ kind: 'alterRow', table: 'other.reason', row_id: 'alpha', from: { description: null }, to: { description: 'Now declared' } }])))
+      .toEqual([reason([A])])
+    expect(after([{ kind: 'seedColumns', table: 'other.reason', from: [], to: ['sort_order'] }])).toThrow('does not hold the seeded columns ["sort_order"]')
+    // A seeded column renamed with its Table's other columns.
+    const renamed = replayForward('other', v1, [{ kind: 'renameColumn', table: 'other.reason', from: 'label', to: 'title' }])
+    expect(renamed[0].seeded_columns).toEqual(['title'])
   })
 
   it('keeps the history honest around rows', () => {
