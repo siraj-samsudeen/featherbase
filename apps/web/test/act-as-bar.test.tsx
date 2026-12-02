@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
-import { WORK, actAsWorld, removeActAsApps, start } from 'server/test/act-as-app'
+import { WORK, actAsWorld, exit, removeActAsApps, start } from 'server/test/act-as-app'
 import { sql } from 'server/src/db'
 import { test, expect } from './pg-test'
 import { setSession } from '../src/lib/api'
@@ -107,7 +107,7 @@ test('while acting the bar says whose changes these are, counts them, lists them
   await userEvent.click(count)
   const panel = await screen.findByTestId('acting-changes-panel', {}, WAIT)
   const change = await within(panel).findByTestId('act-change', {}, WAIT)
-  expect(within(panel).getByRole('heading')).toHaveTextContent('1 change by Priya Tester, acting as Meena Leader')
+  expect(within(within(panel).getByTestId('act-session')).getByRole('heading')).toHaveTextContent('1 change by Priya Tester, acting as Meena Leader')
   expect(change).toHaveTextContent('changed as Meena Leader')
   await waitFor(() => expect(change).toHaveTextContent('title: Count the shelf → Count the shelf twice'), WAIT)
   // The row is a link that opens it (as the person acted as, who may).
@@ -240,4 +240,30 @@ test("on an app's page, Exit's question opens in the bar's own root, over the ap
     delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
     delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
   }
+})
+
+// #1508: a change made before an Exit is in an earlier session; the bar's panel still finds it, and undoes it.
+test('the changes panel lists the tester\'s earlier sessions today, each with its changes and its own Undo', async ({ admin, createUser }) => {
+  const { priya, meena } = await actAsWorld(admin, createUser)
+  await start(priya, meena.user)
+  await save(priya, { row_id: 'earlier', title: 'Made in the first session' })
+  await exit(priya)
+  await start(priya, meena.user)
+  showBar(priya, 'Priya Tester', { user: meena.user, name: 'Meena Leader' })
+  const banner = await screen.findByTestId('view-as-banner', {}, WAIT)
+  await userEvent.click(within(banner).getByTestId('acting-changes'))
+  const panel = await screen.findByTestId('acting-changes-panel', {}, WAIT)
+  const earlier = await within(panel).findByTestId('earlier-act-sessions', {}, WAIT)
+  expect(within(earlier).getByRole('heading')).toHaveTextContent('Your earlier sessions today')
+  const session = await within(earlier).findByTestId('earlier-act-session', {}, WAIT)
+  expect(session).toHaveTextContent('1 change as Meena Leader')
+  await userEvent.click(within(session).getByRole('button', { expanded: false }))
+  const change = await within(session).findByTestId('act-change', {}, WAIT)
+  expect(within(change).getByRole('link', { name: 'earlier' })).toBeInTheDocument()
+  await userEvent.click(within(session).getByTestId('act-undo'))
+  expect(await within(session).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 retired · 0 put back.')
+  expect(await sql`select retired_at is not null as retired from actionproof.work where row_id = 'earlier'`).toEqual([{ retired: true }])
+  // Every session, not just today's, is one click away.
+  await userEvent.click(within(earlier).getByTestId('all-act-sessions'))
+  await waitFor(() => expect(within(panel).getByTestId('earlier-act-sessions')).toHaveTextContent('All your Act as sessions'), WAIT)
 })

@@ -16,7 +16,7 @@ import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER
 import { runInSession } from './session-context'
 import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { actingAs, runViewingAs } from './view-as-context'
-import { actSession, actingMarks, undoActSession } from './act-as'
+import { actSession, actingMarks, mySessions, undoActSession } from './act-as'
 import { rowPeople } from './row-people'
 import { actorNames } from './actor-names'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
@@ -796,6 +796,11 @@ app.post('/api/view_as/start', async (c) => {
   const body = (await c.req.json().catch(() => null)) as { person?: unknown; switch?: unknown } | null
   await startViewAs(c.get('user'), body?.person, body?.switch === true)
   return c.json(await viewAsState(c.get('user')))
+})
+// #1508: the signed-in tester's own Act as sessions: today's, or with ?all=1 every one.
+app.get('/api/view_as/sessions', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json(await mySessions(c.get('user'), c.req.query('all') === '1'))
 })
 // #1469: what one Act as session changed, and Undo: for its tester or a System Manager, as themself.
 app.get('/api/view_as/sessions/:id', async (c) => {
