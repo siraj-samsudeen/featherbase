@@ -8,6 +8,7 @@ Only Tickets support can move a ticket today. The person who raised it cannot ev
 - The assignee may hand the ticket to another person Tickets assigns work to. The new assignee is emailed; the old one loses the assignee's rights.
 - Each start, resolution, reopening and hand-over is in the ticket's history, which the raiser and the assignee now read as support does.
 - Access requests keep their approval steps; types with actions still move only through them; anyone else is refused by the server.
+- The raiser, the assignee and support may cancel a ticket raised by accident or no longer needed, with a reason; it closes as Cancelled, not Resolved, and can be reopened.
 - Not in this change: the managers above the raiser and the assignee, and attachments (#1493).
 
 ## Capabilities

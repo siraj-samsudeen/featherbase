@@ -45,3 +45,12 @@ Each start, resolution, reopening and hand-over SHALL be recorded with who made 
 
 - **WHEN** the assignee resolves the user's private request because "Toner replaced"
 - **THEN** the user reads, in the ticket's history, that the assignee moved it from In progress to Resolved because "Toner replaced"
+
+### Requirement: A ticket not needed is cancelled, not resolved
+
+The raiser, the assignee and support SHALL be able to cancel an open built-in ticket, other than an access request, with a reason. A cancelled ticket SHALL count as closed, SHALL be in the ticket's history like any other move, and SHALL be reopenable (#1492).
+
+#### Scenario: Raised by accident
+
+- **WHEN** the user cancels the general request they raised because "Raised by accident"
+- **THEN** the ticket is Cancelled, leaves the open queue, and the assignee reads why in its history

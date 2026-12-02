@@ -247,9 +247,11 @@ async function linkRows(ctx: ReadContext, field: TypeField, filters: ListArgs['f
   if (!linked(ctx, field.link_table)) return []
   return ctx.documents.list(field.link_table!, { fields: ['row_id', field.link_label!], filters, limit_page_length: 500 })
 }
+const CLOSED = ['Resolved', 'Cancelled']
 function isDone(ticket: Row, types: Map<string, TicketType>) {
   const type = types.get(String(ticket.kind))
-  return type ? type.done.includes(String(ticket.ticket_state)) : ticket.ticket_state === 'Resolved'
+  // #1492: a built-in ticket closes as Resolved, or as Cancelled when it was not needed.
+  return type ? type.done.includes(String(ticket.ticket_state)) : CLOSED.includes(String(ticket.ticket_state))
 }
 /** A kind a ticket may be given now: a built-in or an enabled configured type
  *  (`current` is the ticket's own kind, which it may keep while switched off). */
@@ -794,7 +796,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
       reference: text(ctx, p.reference, 'Evidence reference'), observed_at: observedAt, finding: text(ctx, p.finding, 'Manual finding'),
       ...(p.root_cause === undefined ? {} : { root_cause: text(ctx, p.root_cause, 'Root cause') }) })
     const types = await configuredTypes(ctx)
-    return { ticket: await bump(ctx, ticket, ticket.kind === 'access' || types.has(String(ticket.kind)) || ticket.ticket_state === 'Resolved' ? {} : { ticket_state: 'In progress' }) }
+    return { ticket: await bump(ctx, ticket, ticket.kind === 'access' || types.has(String(ticket.kind)) || isDone(ticket, types) ? {} : { ticket_state: 'In progress' }) }
   },
   async link(ctx) {
     const p = input(ctx, ['row_id', 'updated_at', 'url'])
@@ -820,7 +822,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     const { ticket, support } = await current(ctx, p, mover(ctx))
     if (ticket.kind === 'access') ctx.reject('Access must be completed through authorized fulfillment')
     const { types, type } = await plainType(ctx, ticket)
-    if (isDone(ticket, types)) ctx.reject('This ticket is already resolved')
+    if (isDone(ticket, types)) ctx.reject('This ticket is already closed')
     const state = type ? String(p.state ?? type.done[0] ?? '') : 'Resolved'
     if (type ? !type.done.includes(state) : p.state !== undefined) ctx.reject(type ? 'Choose one of this type\'s done states' : 'This type resolves as Resolved')
     const reason = text(ctx, p.reason, 'Resolution reason')
@@ -828,6 +830,17 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     const reference = support || (p.reference !== undefined && p.reference !== '') ? text(ctx, p.reference, 'Resolution evidence') : undefined
     return { ticket: await recordMove(ctx, ticket, 'resolve', { reason, ...(reference ? { reference } : {}), ...(type ? { state } : {}), from: ticket.ticket_state, to: state },
       { ticket_state: state }) }
+  },
+  // #1492: a built-in ticket raised by accident or no longer needed closes as Cancelled, not Resolved.
+  async cancel(ctx) {
+    const p = input(ctx, ['row_id', 'updated_at', 'reason'])
+    const { ticket } = await current(ctx, p, mover(ctx))
+    if (ticket.kind === 'access') ctx.reject('Access must be completed through authorized fulfillment')
+    const { types, type } = await plainType(ctx, ticket)
+    if (type) ctx.reject(`${type.label} closes in one of its own done states`)
+    if (isDone(ticket, types)) ctx.reject('Only an open ticket can be cancelled')
+    const reason = text(ctx, p.reason, 'Cancelling reason')
+    return { ticket: await recordMove(ctx, ticket, 'cancel', { reason, from: ticket.ticket_state, to: 'Cancelled' }, { ticket_state: 'Cancelled' }) }
   },
   // #1492: the assignee hands the ticket to someone Tickets assigns work to, and keeps nothing of it.
   async hand_over(ctx) {
@@ -1100,7 +1113,7 @@ export const reads = {
     // #1492: the moves this viewer may make on a plain ticket now, as the actions check them.
     if (!type?.transitions.length && mover(ctx)(ticket, support) && ticket.kind !== 'access') {
       const done = isDone(ticket, allTypes)
-      answer.moves = { start: !!startStep(ticket, type), resolve: !done, reopen: done }
+      answer.moves = { start: !!startStep(ticket, type), resolve: !done, reopen: done, cancel: !type && !done }
     }
     // The people the assignee may hand the ticket to: those Tickets assigns work to, by name.
     if (isAssignee(ctx, ticket)) {

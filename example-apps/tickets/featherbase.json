@@ -33,6 +33,7 @@
     "resolve": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "hand_over": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "reopen": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
+    "cancel": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "change_raiser": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "transition": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "open_details": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},

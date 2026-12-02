@@ -292,7 +292,7 @@ export function fitCount(widths: number[], more: number, available: number, gap:
 }
 // What any ticket offers beside its next state: working on it rather than moving it.
 const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note', 'hand_over']
-type Moves = { start: boolean; resolve: boolean; reopen: boolean }
+type Moves = { start: boolean; resolve: boolean; reopen: boolean; cancel?: boolean }
 type Person = { row_id: string; full_name: string }
 // #1492: the assignee hands the ticket to someone Tickets assigns work to; the server emails them.
 function HandOver({ people, mutate, busy }: { people: Person[]; mutate: Mutate; busy: boolean }) {
@@ -434,7 +434,7 @@ export function CaseFile({
   const state = ticket.ticket_state.toLowerCase().replace(/ /g, '_')
   const configured = configuredTypes[ticket.kind]
   const access = ticket.kind === 'access',
-    resolved = configured ? configured.done.includes(ticket.ticket_state) : state === 'resolved'
+    resolved = configured ? configured.done.includes(ticket.ticket_state) : state === 'resolved' || state === 'cancelled'
   const verification = detail.verification,
     approval = detail.approval
   const approvalAllowed =
@@ -1001,6 +1001,13 @@ export function CaseFile({
               </>
             )}
             {handOverTo && <HandOver people={handOverTo} mutate={mutate} busy={busy} />}
+            {/* #1492: a ticket raised by accident or no longer needed closes as Cancelled, not Resolved. */}
+            {moves?.cancel && (
+              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy}
+                reason="For a ticket raised by accident or no longer needed. It closes as Cancelled and can be reopened.">
+                <Field name="reason" title="Why it is cancelled" />
+              </ActionForm>
+            )}
           </>
         )}
         {tab === 'Evidence' &&

@@ -51,7 +51,7 @@ const EMPTY: Record<string, [string, string]> = {
   mine: ["You haven't raised a ticket yet", 'Create a request when you need a hand.'],
   assigned: ['Nothing assigned to you right now', 'Tickets assigned to you show here until they are done.'],
 }
-const BUILT_IN_STATES = ['New', 'Needs verification', 'Awaiting approval', 'Approved', 'Rejected', 'Policy review', 'In progress', 'Resolved']
+const BUILT_IN_STATES = ['New', 'Needs verification', 'Awaiting approval', 'Approved', 'Rejected', 'Policy review', 'In progress', 'Resolved', 'Cancelled']
 function App() {
   const [session, setSession] = useState<Session | null>(null),
     [tickets, setTickets] = useState<Ticket[]>([]),
