@@ -14,7 +14,7 @@ import { formatValue, useSettings, type Settings } from '../lib/settings'
 import { PrincipalLink, PrincipalName, usePrincipalLabels } from '../lib/people'
 import { OneLine } from './list-one-line'
 import { ActingBy, useRowActingMark } from './ActAs'
-import { Button, DataCards, LinkActions, Select, touchLinkClasses, useRecordHref, cellClasses, tagClasses, useRowDensity, type DataColumn } from '@featherbase/shop-floor'
+import { Button, DataCards, LinkActions, Select, touchLinkClasses, useRecordHref, cellClasses, headCellClasses, kindOfColumnType, tagClasses, useRowDensity, type ColumnKind, type DataColumn } from '@featherbase/shop-floor'
 import { ArrowDown, ArrowUp } from '@featherbase/shop-floor'
 import { RetiredBadge } from './RowRetirement'
 import { fmtCount, fmtDuration, pillClasses, StatusPill } from '@featherbase/shop-floor'
@@ -147,7 +147,7 @@ export function ListRow({
           </td>
         )}
         {columns.map((col, i) => (
-          <td key={col.column_name} data-title-cell={i === 0 ? '' : undefined} className={cellClasses({ density, first: i === 0 && !selectable && !expandable, className: `${isFigure(col) ? 'text-right tabular-nums' : ''} ${i === 0 ? 'sticky left-0 z-[1] bg-surface group-focus-visible:bg-hover' : 'group/cell relative'}` })}>
+          <td key={col.column_name} data-title-cell={i === 0 ? '' : undefined} className={cellClasses({ kind: columnKind(col), density, first: i === 0 && !selectable && !expandable, className: `${i === 0 ? 'sticky left-0 z-[1] bg-surface group-focus-visible:bg-hover' : 'group/cell relative'}` })}>
             <OneLine className={i === 0 ? NAME_CLIP : 'max-w-80'}>
               <ListCell row={row} col={col} table={table} settings={settings} first={i === 0} />
             </OneLine>
@@ -185,8 +185,8 @@ export function FactCell({ fact }: { fact: RecordFact }) {
 // One value of a row, the same in both shapes: the first column links to the
 // row's form, a Choice reads as its status dot and words, a person shows
 // their name, and everything else goes through the display settings.
-/** A number column: right-aligned in the table and on a card, so figures line up. */
-export const isFigure = (col: ListColumn) => ['Int', 'Float', 'Currency', 'Percent'].includes(col.column_type)
+/** What a column holds, from its column type (#1501): it aligns the header, the cells and a card's figure alike. */
+export const columnKind = (col: { column_type: string }): ColumnKind => kindOfColumnType(col.column_type)
 
 export function ListCell({
   row,
@@ -411,7 +411,7 @@ export function PhoneList({
     key: col.column_name,
     header: col.label,
     phone: col === titleCol ? 'title' : col === statusColumn ? 'status' : col.column_name === 'row_id' ? 'meta' : 'value',
-    align: isFigure(col) ? 'end' : 'start',
+    kind: columnKind(col),
     cell: (row) => <ListCell row={row} col={col} table={table} settings={settings} first={col === titleCol} quiet={col.column_name === 'row_id' && col !== titleCol} />,
   }))
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(key(r)))
@@ -559,7 +559,7 @@ function InlineChildGrid({
         <thead>
           <tr>
             {cols.map((c) => (
-              <th key={c.column_name} className="bg-subtle px-3 py-1 text-left font-medium text-ink-subtle">
+              <th key={c.column_name} className={headCellClasses({ kind: columnKind(c), className: 'h-auto rounded-none py-1 text-xs' })}>
                 {c.label ?? c.column_name}
               </th>
             ))}
@@ -569,7 +569,7 @@ function InlineChildGrid({
           {rows.map((r, i) => (
             <tr key={String(r.row_id ?? i)}>
               {cols.map((c) => (
-                <td key={c.column_name} className="px-3 py-1 text-ink">
+                <td key={c.column_name} className={cellClasses({ kind: columnKind(c), className: 'h-auto py-1 text-xs text-ink' })}>
                   {c.column_type === 'Reference' && c.reference_table && r[c.column_name] ? (
                     <NestedLink table={c.reference_base ?? c.reference_table} rowId={String(r[c.column_name])} />
                   ) : (

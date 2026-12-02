@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { columnAlignClasses, kindOfColumnType } from '@featherbase/shop-floor'
 import { NO_COLUMN_TYPES, useMeta, type ColumnDef } from '../lib/meta'
 import { useI18n } from '../lib/i18n'
 import type { Row } from './form-row'
@@ -100,10 +101,10 @@ export function ChildGrid({
   return (
     <div id={id} role="group" aria-labelledby={labelledBy} className="overflow-x-auto rounded-md border border-border" data-testid={`table-${field.column_name}`}>
       <table className="w-full text-sm">
-        <thead className="bg-subtle text-left">
+        <thead className="bg-subtle">
           <tr>
             {cols.map((c) => (
-              <th key={c.column_name} className={`border-b border-border px-2 py-1 text-xs font-medium text-ink-muted${c.column_type === 'Check' ? ' whitespace-nowrap' : ''}`}>
+              <th key={c.column_name} className={`border-b border-border px-2 py-1 text-xs font-medium text-ink-muted ${columnAlignClasses(kindOfColumnType(c.column_type))}${c.column_type === 'Check' ? ' whitespace-nowrap' : ''}`}>
                 {c.label ?? c.column_name}
               </th>
             ))}
@@ -114,7 +115,7 @@ export function ChildGrid({
           {rows.map((row, i) => (
             <tr key={rowKey(row)} className="border-b border-border last:border-0">
               {cols.map((c) => (
-                <td key={c.column_name} className="px-1 py-1">
+                <td key={c.column_name} className={`px-1 py-1 ${columnAlignClasses(kindOfColumnType(c.column_type))}`}>
                   {c.column_type === 'Reference' ? (
                     // #832: a link cell is picked from the linked Table's rows,
                     // with the form's own link picker; its list floats above
@@ -142,7 +143,7 @@ export function ChildGrid({
                     checked={c.column_type === 'Check' ? Boolean(row[c.column_name]) : undefined}
                     value={c.column_type === 'Check' ? undefined : String(row[c.column_name] ?? '')}
                     onChange={(e) => setCell(i, c.column_name, c.column_type === 'Check' ? e.target.checked : e.target.value)}
-                    className={c.column_type === 'Check' ? 'size-4 pointer-coarse:size-5' : CHILD_CELL_CLASSES}
+                    className={c.column_type === 'Check' ? 'size-4 pointer-coarse:size-5' : `${CHILD_CELL_CLASSES} ${columnAlignClasses(kindOfColumnType(c.column_type))}`}
                     data-childfield={c.column_name}
                     {...cellInvalid(i, row, c)}
                   />
@@ -155,7 +156,7 @@ export function ChildGrid({
                   )}
                 </td>
               ))}
-              <td className="whitespace-nowrap px-1 text-center">
+              <td className={`whitespace-nowrap px-1 ${columnAlignClasses()}`}>
                 <button
                   aria-label="Move row up"
                   onClick={() => move(i, -1)}

@@ -23,7 +23,7 @@ import { formatValue, useSettings } from '../lib/settings'
 import { useCapabilities, useIsSystemManager } from '../lib/session'
 import { ChecklistSwitch } from './ChecklistView'
 import { MoreColumnsHint, OneLine, useMoreToTheRight } from './list-one-line'
-import { Button, EmptyState, NARROW_QUERY, Notice, PageHeader, ProblemPage, Select, buttonClasses, cardClasses, inputClasses, pillClasses, touchRowClasses, useMediaQuery, raisedClasses, headCellClasses, RowDensityContext, Segmented, TABLE_CLASSES } from '@featherbase/shop-floor'
+import { Button, EmptyState, NARROW_QUERY, Notice, PageHeader, ProblemPage, Select, buttonClasses, cardClasses, inputClasses, pillClasses, touchRowClasses, useMediaQuery, raisedClasses, headCellClasses, columnJustifyClasses, RowDensityContext, Segmented, TABLE_CLASSES } from '@featherbase/shop-floor'
 import { ChevronDown, PanelLeft } from '@featherbase/shop-floor'
 import { Columns3, ListTree } from 'lucide-react'
 import { tableCanRetire } from './RowRetirement'
@@ -45,7 +45,7 @@ import { setPick, splitPicks } from '../lib/narrow'
 import { LayoutSwitch } from './LayoutSwitch'
 import { RecordCards } from './RecordCards'
 import { RecentStrip } from './RecentStrip'
-import { LinkCellFilter, ListRow, NAME_CLIP, PhoneList, cell, isFigure } from './ListRows'
+import { LinkCellFilter, ListRow, NAME_CLIP, PhoneList, cell, columnKind } from './ListRows'
 import { usePageTitle } from '../lib/page-title'
 import { summableColumn } from '../lib/column-kinds'
 
@@ -1329,7 +1329,7 @@ export function ListView({
         <LinkCellFilter.Provider value={cellFilter}>
         <table className={`${TABLE_CLASSES} text-sm`}>
           {/* #1249: the header row stays in view while the rows scroll under it. */}
-          <thead className="sticky top-0 z-[2] text-left">
+          <thead className="sticky top-0 z-[2]">
             <tr>
               {/* Selection exists only to feed the bulk bar — a read-only
                   source has neither (EDS-13: absent, not disabled). */}
@@ -1352,9 +1352,9 @@ export function ListView({
                 </th>
               )}
               {columns.map((col, i) => (
-                <th key={col.column_name} className={headCellClasses({ first: i === 0 && !expandable && isRowsReadOnly(meta.data), className: `px-0 ${i === 0 ? 'sticky left-0 z-[3]' : ''}` })}>
+                <th key={col.column_name} className={headCellClasses({ kind: columnKind(col), first: i === 0 && !expandable && isRowsReadOnly(meta.data), className: `p-0 ${i === 0 ? 'sticky left-0 z-[3]' : ''}` })}>
                   <button
-                    className={`flex h-9 w-full items-center px-3 font-medium text-ink-subtle hover:text-ink ${isFigure(col) ? 'justify-end text-right' : 'text-left'}`}
+                    className={`flex h-9 w-full items-center px-3 font-medium text-ink-subtle hover:text-ink ${columnJustifyClasses(columnKind(col))}`}
                     data-testid={`col-${col.column_name}`}
                     onClick={() => toggleSort(col.column_name)}
                   >
@@ -1366,7 +1366,7 @@ export function ListView({
               ))}
               {/* #1340: the app's columns, after the Table's own; worked out, so not sortable. */}
               {factColumns.map((c) => (
-                <th key={`fact-${c.key}`} className={headCellClasses({ className: 'text-left' })} data-testid={`fact-col-${c.key}`}>
+                <th key={`fact-${c.key}`} className={headCellClasses()} data-testid={`fact-col-${c.key}`}>
                   <OneLine className="max-w-80">{c.label}</OneLine>
                 </th>
               ))}
