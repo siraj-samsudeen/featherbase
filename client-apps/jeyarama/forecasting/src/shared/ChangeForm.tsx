@@ -7,7 +7,7 @@ import { Button, ChipButton, ChoiceChip, Notice, Segmented, TextInput, inputClas
 import { count, day, inr, pc, type Line } from './model'
 import { offeredFor, useReasons } from './reasons'
 import { ReasonList } from './records'
-import { changeWords, daysBetween, monthAfter, type Answer, type ChangeSpec, type Header, type Proposal } from './review'
+import { changeWords, daysBetween, formFrom, monthAfter, type Answer, type ChangeSpec, type Header, type Proposal } from './review'
 
 export type ChangeMode = 'month_value' | 'month_percent' | 'days'
 const MODE_LABEL: Record<ChangeMode, string> = { month_value: 'Month ₹', month_percent: 'Month ± %', days: 'Some days' }
@@ -39,6 +39,14 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, modes = ['mo
   const unitPrice = l.fc / l.fq
   const first = `${month.year}-${String(new Date(`${month.name} 1, ${month.year}`).getMonth() + 1).padStart(2, '0')}-01`
   const last = `${first.slice(0, 8)}${String(month.days).padStart(2, '0')}`
+  // Change on a saved change opens the form with it filled in (#1495); a kind this page doesn't offer opens as
+  // Month ₹ with the month's total
+  const fill = (a: Answer) => {
+    const f = formFrom(a), ok = modes.includes(f.mode)
+    setMode(ok ? f.mode : 'month_value'); setValue(ok ? f.value : ((a.value ?? 0) / 1e5).toFixed(2))
+    setFrom(ok ? f.from : ''); setTo(ok ? f.to : ''); setDayBy(f.dayBy)
+    setReasons(f.reasons); setNote(f.note)
+  }
 
   if (answer && !redo) {
     return <>
@@ -47,7 +55,10 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, modes = ['mo
         {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${inr(answer.value)} (${count((answer.value ?? 0) / unitPrice)} pcs)${doneTail}.`}
         {answer.change && answer.change.scope === 'day' ? ` ${changeWords(answer.change, inr, day)}.` : ''}
         {answer.reasons.length ? <>{' '}<ReasonList codes={answer.reasons} reasons={offered} />.</> : ''}{answer.note ? ` “${answer.note}”` : ''}{' '}
-        <button type="button" className="fr-link" onClick={e => { e.stopPropagation(); setRedo(true); setChanging(!canAccept) }}>Change</button>
+        <button type="button" className="fr-link" onClick={e => {
+          e.stopPropagation(); setRedo(true)
+          if (answer.status === 'change_proposed') { fill(answer); setChanging(true) } else setChanging(!canAccept)
+        }}>Change</button>
       </Notice>
     </>
   }
@@ -118,7 +129,8 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, modes = ['mo
             // a ₹ month change keeps the shape it always had; the other kinds carry their spec
             onPropose({ value: after, reasons, note: note.trim(), ...(mode === 'month_value' && modes.length === 1 ? {} : { change: spec }) }); reset(); setRedo(false)
           }}>{sendLabel}</Button>
-          <Button onClick={() => { reset(); if (!canAccept) setChanging(false) }}>Cancel</Button>
+          {/* back to the saved answer, if there is one (#1495) */}
+          <Button onClick={() => { reset(); setRedo(false) }}>Cancel</Button>
         </div>
       </div>)}
   </>
