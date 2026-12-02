@@ -119,7 +119,7 @@ async function tell(ctx: NoticeContext, kind: 'changed' | 'withdrew', base: NonN
 async function reasonsOf(ctx: NoticeContext): Promise<string[]> {
   const codes = (Array.isArray(ctx.row.reasons) ? ctx.row.reasons as Row[] : []).map(r => String(r.reason_code ?? '')).filter(Boolean)
   const labels = codes.length && ctx.documents.list
-    ? new Map((await ctx.documents.list('forecasting.change_reason', { fields: ['row_id', 'label'], filters: [['row_id', 'in', codes]] })).map(r => [String(r.row_id), String(r.label)]))
+    ? new Map((await ctx.documents.list('forecasting.reason', { fields: ['row_id', 'label'], filters: [['row_id', 'in', codes]] })).map(r => [String(r.row_id), String(r.label)]))
     : new Map<string, string>()
   const comment = String(ctx.row.explanation ?? '').trim()
   return [...(codes.length ? [`Why: ${codes.map(c => labels.get(c) ?? c).join(', ')}`] : []), ...(comment ? [`Comment: ${comment}`] : [])]

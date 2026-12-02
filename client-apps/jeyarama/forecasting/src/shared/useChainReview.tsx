@@ -56,6 +56,8 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
   const answer = (l: Line, a: Answer) => setState(s => ({ ...s, answers: { ...s.answers, [l.rowId]: a } }))
   const actions: ReviewActions = {
     accept: l => saved(() => writes!.accept(l), () => answer(l, { status: 'accepted', value: null, reasons: [], note: '' })),
+    // #1500 C12: the viewer's own change taken back; the line is back to Feather Forecast, unanswered
+    withdraw: l => saved(() => writes!.accept(l), () => setState(s => { const answers = { ...s.answers }; delete answers[l.rowId]; return { ...s, answers } })),
     propose: (l, p) => saved(() => writes!.propose(l, p), () => answer(l, { status: 'change_proposed', value: p.value, reasons: p.reasons, note: p.note, change: p.change })),
     ask: async (l, text) => {
       let id = ''
@@ -69,6 +71,12 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     },
   }
   const byLine = new Map(proposals.map(p => [p.line, p]))
+  /** What the viewer's own change, else an approved one, adds to a line's Feather Forecast. */
+  const deltaOf = (l: Line) => {
+    const p = byLine.get(l.rowId), own = state.answers[l.rowId]
+    if (own?.status === 'change_proposed' && own.value != null) return own.value - l.fc
+    return p?.state === 'approved' && p.final != null ? p.final - l.fc : 0
+  }
   const proposalOf = (l: Line) => byLine.get(l.rowId)
   return {
     proposals, proposalOf, proposalActions, state, actions,
@@ -78,15 +86,12 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     /** How many proposals wait among these lines. */
     waitingIn: (lines: Line[]) => lines.reduce((t, l) => t + (byLine.get(l.rowId)?.state === 'waiting' ? 1 : 0), 0),
     /** What approved changes and the viewer's own changes add to Feather Forecast among these lines. */
-    approvedDelta: (lines: Line[]) => lines.reduce((t, l) => {
-      const p = byLine.get(l.rowId), own = state.answers[l.rowId]
-      if (own?.status === 'change_proposed' && own.value != null) return t + own.value - l.fc
-      return t + (p?.state === 'approved' && p.final != null ? p.final - l.fc : 0)
-    }, 0),
-    /** A subcategory's pills: its proposal, the viewer's own change, an open question. */
+    approvedDelta: (lines: Line[]) => lines.reduce((t, l) => t + deltaOf(l), 0),
+    /** #1500 D14: a line's agreed number: the viewer's own change, else an approved one, else Feather Forecast. */
+    finalOf: (l: Line) => l.fc + deltaOf(l),
+    /** A subcategory's pills: its proposal and an open question. A change shows in the Change column (#1500 D18). */
     linePills: (l: Line, approver: boolean): ReactNode[] => {
       const out = proposalPills(byLine.get(l.rowId), approver)
-      if (state.answers[l.rowId]?.status === 'change_proposed') out.push(<StatusPill key="own" tone="neutral" className="fr-pill">You changed it</StatusPill>)
       if (state.questions.some(q => q.line === l.rowId && !q.answer)) out.push(<StatusPill key="q" tone="caution" className="fr-pill">Question open</StatusPill>)
       return out
     },

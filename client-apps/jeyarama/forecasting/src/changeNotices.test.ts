@@ -36,7 +36,7 @@ function run(user: string, role: string, row: Record<string, unknown>, { old, sa
   const ctx: SavedContext = { user, roles: ['Forecasting Member'], isNew: !old, row: withRole, old: old ? { ...withRole, ...old } : undefined,
     ...(undo ? { undo: { session: 'act_1' } } : {}),
     documents: { members: async () => [], list: async (table, args) => {
-      if (table === 'forecasting.change_reason') return REASONS
+      if (table === 'forecasting.reason') return REASONS
       if (table === 'forecasting.forecast_line_month') return [{ store_short_code: 'ATK', store_code: '9001' }, { store_short_code: 'BLR', store_code: '9002' }].filter(r => matches(r, args.filters))
       if (table === 'forecasting.forecast_change') return [...saved, withRole].map(r => ({ ...r, created_by: withRole.created_by, proposed_by_role: role })).filter(r => matches(r, args.filters))
       return []

@@ -10,7 +10,6 @@
 //     draw their buttons by; reviewer(), below);
 //   - a line's figures come from the Run's read-only copy (forecast_line_month), never from the page;
 //   - a row is retired only by Act as Undo (ctx.undo), which takes back what a tester did while acting (#1498).
-import { causesProblem, linesOf } from './causes'
 import { orgChart, orgCharts, type OrgChart } from './orgChart'
 import { noticesFor } from './notices'
 import { tellOtherParty, type NoticeContext } from './changeNotices'
@@ -110,6 +109,59 @@ async function reviewer(ctx: Context, line: Row, action: Action, { page, row = c
   if ('section_name' in ctx.row && sectionName && waitsForApproval(role)) ctx.row.section_name = sectionName
   return who(role)
 }
+// ---- the one list of reasons (#1500): forecasting.reason ---------------------------------------------------
+type Way = 'more' | 'fewer'
+/** The reason codes a row gives: its reasons sub-table, as sent ({ reason_code } rows). */
+const codesOf = (reasons: unknown) => (Array.isArray(reasons) ? reasons.map(r => String((r as Row)?.reason_code ?? '')).filter(Boolean) : [])
+/**
+ * A change or a day explanation gives at least one reason or a comment (#1500 C11), and each reason is one that may
+ * be given here: in the list and not retired or merged; an official one fitting the way the number went (its
+ * direction, or both) and used in changes, unless a day is being explained; a proposed one (written by someone in
+ * a comment) fits either way.
+ */
+async function checkReasons(ctx: Context, reasons: unknown, way: Way, { explaining, comment, field }: { explaining: boolean; comment: unknown; field: string }) {
+  const codes = codesOf(reasons)
+  if (!codes.length && !String(comment ?? '').trim()) ctx.reject('Tick a reason, or write a comment', { [field]: 'Required' })
+  if (!codes.length) return
+  if (new Set(codes).size !== codes.length) ctx.reject('A reason is given once')
+  const rows = await ctx.documents.list!('forecasting.reason', { fields: ['row_id', 'label', 'direction', 'used_in', 'status', 'merged_into'],
+    filters: [['row_id', 'in', codes]], limit_page_length: codes.length })
+  for (const code of codes) {
+    const r = rows.find(x => x.row_id === code)
+    if (!r) ctx.reject(`${code} is not a reason that can be given now`)
+    if (r.merged_into) ctx.reject(`${String(r.label)} was merged into another reason: give that one`)
+    if (r.status !== 'official') continue
+    // a direction not filled in yet (a reason carried over from change_reason) fits both ways
+    if (r.direction && r.direction !== way && r.direction !== 'both') ctx.reject(`${String(r.label)} is a reason for ${way === 'more' ? 'fewer' : 'more'} sales`)
+    if (r.used_in === 'explaining_a_day' && !explaining) ctx.reject(`${String(r.label)} explains a day; it is not a reason to change a forecast`)
+  }
+}
+
+/** A reason row (#1500 B5, B6): anyone in Forecasting may add one by writing it in a comment, and it is a proposed
+ *  reason, its words alone; a System Manager promotes it (driver, direction, description, official), merges it into
+ *  another (merged_into, then retired) or edits an official one. The same words as a reason already there are that
+ *  reason, not a new one. */
+async function prepareReason(ctx: Context) {
+  const { row } = ctx
+  const label = String(row.label ?? '').trim().replace(/\s+/g, ' ')
+  if (label.length < 3) ctx.reject('A reason has at least 3 letters', { label: 'Required' })
+  row.label = label
+  const others = (await ctx.documents.list!('forecasting.reason', { fields: ['row_id', 'label'], limit_page_length: 5000 }))
+    .filter(r => r.row_id !== row.row_id && String(r.label).trim().toLowerCase() === label.toLowerCase())
+  if (others.length) ctx.reject(`"${String(others[0].label)}" is already a reason: pick it`, { label: 'Already a reason' })
+  // who looks after the list (not acting for anyone: a System Manager's own change to a reason)
+  if (ctx.user === 'Administrator' || ctx.roles.includes('System Manager')) {
+    if (row.merged_into && row.merged_into === row.row_id) ctx.reject('A reason is not merged into itself', { merged_into: 'Another reason' })
+    if ((row.status ?? 'official') === 'official' && !row.merged_into && (!row.driver || !row.direction))
+      ctx.reject('An official reason has a driver and a direction', { ...(row.driver ? {} : { driver: 'Required' }), ...(row.direction ? {} : { direction: 'Required' }) })
+    row.used_in ||= 'both'
+    row.status ||= 'official'
+    return
+  }
+  if (!ctx.isNew) ctx.reject('Only a System Manager changes a reason')
+  Object.assign(row, { label: label.slice(0, 80), status: 'proposed', driver: null, direction: null, used_in: 'both', description: null, merged_into: null, sort_order: null })
+}
+
 const WORDS: Record<Action, string> = { change: 'change a line', approve: 'decide a sent change', send_back: 'decide a sent change', ask: 'ask about a line', explain_day: 'explain a day' }
 /** The columns a save moved, other than `keep` and the platform's own stamps. */
 const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -128,7 +180,6 @@ async function prepareChange(ctx: Context) {
   if (!ctx.isNew) return moveChange(ctx)
   const line = await lineOf(ctx)
   const p = await reviewer(ctx, line, 'change')
-  if (!String(row.explanation ?? '').trim()) ctx.reject('Explain your proposed change', { explanation: 'Required' })
   if (row.change_scope !== 'month') ctx.reject('A change covers the whole month for now', { change_scope: 'month' })
   const engine = Number(line.forecast_value_before_tax), qty = Number(line.forecast_qty)
   let changed: number
@@ -143,6 +194,9 @@ async function prepareChange(ctx: Context) {
     changed = v
     row.change_percent = null
   }
+  // the number moved one way or the other (#1500 C10): its reasons are the ones for that way
+  if (Math.round(changed) === Math.round(engine)) ctx.reject('Your number is Feather Forecast: there is nothing to change', { set_value_before_tax: 'Another number' })
+  await checkReasons(ctx, row.reasons, changed > engine ? 'more' : 'fewer', { explaining: false, comment: row.explanation, field: 'explanation' })
   row.proposed_by_role = p.role
   // quantity moves with value, so the selling price stays the engine's (data model, "From changes to days")
   Object.assign(row, { engine_value_before_tax: Math.round(engine), engine_qty: Math.round(qty * 10) / 10,
@@ -222,7 +276,7 @@ async function prepareLineReview(ctx: Context) {
 }
 
 /** Why a day went off (#1425): explained by whoever reviews that section, or that subcategory's section, in the Run;
- *  the causes and tags from the agreed set for its direction, below or above the forecast. The section and store come
+ *  its reasons from the one list for the way it went, below or above the forecast (#1500). The section and store come
  *  from the Run, whatever the page sent. Who explained it is its created_by. */
 async function prepareDayExplanation(ctx: Context) {
   const { row, old } = ctx
@@ -242,8 +296,11 @@ async function prepareDayExplanation(ctx: Context) {
   row.explained_by_role = p.role
   if (!row.explained_date) ctx.reject('Say which day', { explained_date: 'Required' })
   if (row.direction !== 'below' && row.direction !== 'above') ctx.reject('Say whether the day went below or above the forecast', { direction: 'Required' })
-  const problem = causesProblem(row.direction, linesOf(row.causes), linesOf(row.tags))
-  if (problem) ctx.reject(problem, { causes: problem })
+  // #1500 C13: the same reasons as a change, for the way the day went; a day may also be explained by the reasons
+  // used only in looking back (Sales data incomplete). A reason or a comment.
+  // An edit that sends no reasons (only a note) keeps the ones saved, which the hook cannot read back.
+  if (ctx.isNew || Array.isArray(row.reasons))
+    await checkReasons(ctx, row.reasons, row.direction === 'above' ? 'more' : 'fewer', { explaining: true, comment: row.note, field: 'note' })
 }
 
 const ANSWERS = ['Forecast Creator', 'Forecast Reviewer']
@@ -334,7 +391,7 @@ export const reads = {
   my_places: (ctx: Parameters<typeof myPlaces>[0]) => myPlaces(ctx),
 }
 export const validators = {
-  'forecasting.forecast_change': prepareChange, 'forecasting.forecast_line_review': prepareLineReview, 'forecasting.forecast_question': prepareQuestion, 'forecasting.day_explanation': prepareDayExplanation }
+  'forecasting.forecast_change': prepareChange, 'forecasting.reason': prepareReason, 'forecasting.forecast_line_review': prepareLineReview, 'forecasting.forecast_question': prepareQuestion, 'forecasting.day_explanation': prepareDayExplanation }
 export const actions = {}
 /** #1510: after a forecast change is saved, the other party is told (changeNotices.ts): sent once the save commits. */
 export type SavedContext = NoticeContext

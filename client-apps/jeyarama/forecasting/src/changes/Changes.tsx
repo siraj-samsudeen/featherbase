@@ -5,9 +5,9 @@
 // ask about that line (shared/can.ts). The page knows only these shapes; who keeps them is the caller's.
 import { Fragment, useState, type ReactNode } from 'react'
 import type { RowPerson } from '../api'
-import { Button, Notice, PageHeader, RecordLink, RowPersonLabel, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, headCellClasses, inputClasses } from '@featherbase/shop-floor'
+import { Button, Notice, PageHeader, RecordLink, RowPersonLabel, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, deltaClasses, fmtColumn, headCellClasses, inputClasses, type ColumnKind } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
-import { day, inr, pc } from '../shared/model'
+import { day, inr } from '../shared/model'
 import { when } from '../shared/review'
 import { useReasons } from '../shared/reasons'
 import { PersonLink, ReasonChips, StoreLink } from '../shared/records'
@@ -69,8 +69,9 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const forMe = questions.filter(q => isMe(q.askedOf, q.askedOfId) && !q.answer && byId.has(q.change))
   const person: Named = (name, labelled) => (labelled ? <RowPersonLabel person={labelled} /> : <PersonLink id={people[name]} name={name} />)
   const line = (c: FeedChange) => <RecordLink table={LINE_TABLE} rowId={c.lineRowId ?? c.id} name={c.subcategory} href={hrefFor(c)} canOpen={!!c.lineRowId && !!hrefFor(c)} />
-  const head = (text: string, i: number, n: number, num = false) => <th key={text} className={headCellClasses({ first: i === 0, last: i === n - 1, className: num ? 'text-right' : '' })}>{text}</th>
-  const HEADINGS: [string, boolean][] = [['Subcategory', false], ['Changed by', false], ['Feather Forecast → changed to', true], ['Why', false], ['Where it stands', false]]
+  const head = (text: string, i: number, n: number, kind: ColumnKind) => <th key={text} className={headCellClasses({ kind, first: i === 0, last: i === n - 1 })}>{text}</th>
+  // #1500, #1501: Feather Forecast, Final and Change as their own columns, aligned by what they hold; no %
+  const HEADINGS: [string, ColumnKind][] = [['Subcategory', 'text'], ['Changed by', 'person'], ['Feather Forecast', 'money'], ['Final', 'money'], ['Change', 'delta'], ['Why', 'text'], ['Where it stands', 'status']]
   const thread = (q: FeedQuestion) => (
     <div key={q.id} className="fr-thread cg-thread" data-testid="change-question">
       <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{q.askedBy.slice(0, 1)}</span>{isMe(q.askedBy, q.askedById) ? 'You' : person(q.askedBy, q.askedByPerson)} asked {isMe(q.askedOf, q.askedOfId) ? 'you' : person(q.askedOf, q.askedOfPerson)} · {when(q.askedAt)}</div>{q.text}</div>
@@ -102,7 +103,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
       </div>
       <div className="fr-scroll">
         <table className={cx(TABLE_CLASSES, 'cg-table')} data-testid="changes-table">
-          <thead><tr>{HEADINGS.map(([t, num], i) => head(t, i, HEADINGS.length, num))}</tr></thead>
+          <thead><tr>{HEADINGS.map(([t, kind], i) => head(t, i, HEADINGS.length, kind))}</tr></thead>
           <tbody>{shown.map(c => {
             const cell = (first = false, last = false, className = '') => cellClasses({ first, last, className })
             // a question put to the viewer and still open is at the top of the page, not here again
@@ -114,9 +115,10 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
                 <tr data-key={c.id} data-standing={c.standing}>
                   <td className={cell(true)}><span className="cg-name">{line(c)}</span><span className="fr-dim cg-sub"><StoreLink code={c.store} name={c.storeName ? `${c.store} ${c.storeName}` : c.store} />{c.section ? ` · ${c.section}` : ''}</span></td>
                   <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
-                  <td className={cell(false, false, 'cg-num')}><span className="cg-name"><span className="font-normal">{inr(c.from)} → </span>{inr(c.to)}</span>
-                    <span className={cx('cg-sub', c.to >= c.from ? 'text-positive' : 'text-negative')}>{pc(c.to, c.from)}</span></td>
-                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}<span>“{c.why}”</span>
+                  <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(c.from)}</td>
+                  <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(c.to)}</td>
+                  <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(c.to - c.from)) })} data-testid="change-delta">{fmtColumn('delta', c.to - c.from)}</td>
+                  <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}{c.why?.trim() ? <span>“{c.why}”</span> : null}
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
                   <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c, person)}</StatusPill>
                     {mayAsk && asking !== c.id && <Writes><div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div></Writes>}</td>

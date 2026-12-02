@@ -2,6 +2,19 @@
 import { describe, expect, it } from 'vitest'
 import { reads, validators, type Context } from './server'
 
+// #1500: the one list of reasons, as forecasting.reason holds it (a retired row is not listed)
+const REASONS: Record<string, unknown>[] = [
+  { row_id: 'new_stock_arriving', label: 'New stock arriving', direction: 'more', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'stock_out_or_short', label: 'Stock out or short', direction: 'fewer', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'festival_or_event', label: 'Festival or event', direction: 'both', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'store_execution_gap', label: 'Store execution gap', direction: 'fewer', used_in: 'both', status: 'official', merged_into: null },
+  { row_id: 'sales_data_incomplete', label: 'Sales data incomplete', direction: 'fewer', used_in: 'explaining_a_day', status: 'official', merged_into: null },
+  { row_id: 'carried_over', label: 'Carried over', direction: null, used_in: null, status: 'official', merged_into: null },
+  { row_id: 'water_logging', label: 'Water logging near store', direction: null, used_in: 'both', status: 'proposed', merged_into: null },
+  { row_id: 'water_logged_road', label: 'Water logged road', direction: null, used_in: 'both', status: 'proposed', merged_into: 'water_logging' },
+]
+const given = (...codes: string[]) => codes.map(reason_code => ({ reason_code }))
+
 describe('a day explanation (#1425)', () => {
   const LINES = [
     // the Run's lines, as the read-only copy holds them: no section (that comes live from the org chart)
@@ -27,8 +40,8 @@ describe('a day explanation (#1425)', () => {
   const baseTables = { list: async (table: string, args: { filters?: [string, string, unknown][] }) =>
     (ORG[table] ?? []).filter(r => (args.filters ?? []).every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v))) }
   const list = async (table: string, args: { filters?: [string, string, unknown][] }) => {
-    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : []
-    return rows.filter(r => (args.filters ?? []).every(([c, , v]) => r[c] === v))
+    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : table === 'forecasting.reason' ? REASONS : []
+    return rows.filter(r => (args.filters ?? []).every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v)))
   }
   // each call saves its own copy of the row, so the shared fixture is never stamped by an earlier call
   function call(user: string, sent: Record<string, unknown>, old?: Record<string, unknown>, base: Context['baseTables'] | null = baseTables) {
@@ -39,7 +52,7 @@ describe('a day explanation (#1425)', () => {
     return validators['forecasting.day_explanation'](ctx).then(() => row)
   }
   const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-11-03', direction: 'below',
-    causes: 'Weak store execution', tags: 'Weak store execution › Low footfall', note: 'Rain all evening' }
+    reasons: given('store_execution_gap'), note: 'Rain all evening' }
 
   it('knows the signed-in person by their Person, not their name: two Team Leaders named Tara each keep to their own section (#1430)', async () => {
     await expect(call('u_tara2', day)).rejects.toThrow(/outside it/)
@@ -82,12 +95,17 @@ describe('a day explanation (#1425)', () => {
     await expect(call('u_tara2', { ...day, section_name: 'Tops' }, { ...day, row_id: 'DE-1', created_by: 'u_tara' })).rejects.toThrow(/writer's own/)
     await expect(call('u_tara', { ...day, note: 'Rain' }, { ...day, row_id: 'DE-1', created_by: 'u_tara' })).resolves.toMatchObject({ note: 'Rain' })
   })
-  it('takes causes and tags only from the agreed set for the day\'s direction', async () => {
-    await expect(call('u_tara', { ...day, causes: '', tags: '' })).rejects.toThrow(/at least one cause/)
-    await expect(call('u_tara', { ...day, causes: 'Weak store execution\nStock not available', tags: 'Weak store execution › Low footfall\nStock not available › Inaccurate stock' })).resolves.toBeTruthy()
-    await expect(call('u_tara', { ...day, direction: 'above', causes: 'Festival or event', tags: 'Festival or event › Salary day' })).resolves.toMatchObject({ direction: 'above' })
-    await expect(call('u_tara', { ...day, direction: 'above' })).rejects.toThrow(/not one of the causes for a day above/)
+  it("takes its reasons from the one list, for the way the day went (#1500 C13), including those used only in looking back", async () => {
+    await expect(call('u_tara', { ...day, reasons: given('store_execution_gap', 'sales_data_incomplete') })).resolves.toBeTruthy()
+    await expect(call('u_tara', { ...day, direction: 'above', reasons: given('festival_or_event', 'new_stock_arriving') })).resolves.toMatchObject({ direction: 'above' })
+    await expect(call('u_tara', { ...day, direction: 'above' })).rejects.toThrow(/Store execution gap is a reason for fewer sales/)
+    await expect(call('u_tara', { ...day, reasons: given('no_such_reason') })).rejects.toThrow(/not a reason that can be given/)
     await expect(call('u_tara', { ...day, direction: '' })).rejects.toThrow(/below or above/)
+  })
+  it('needs a reason or a comment: either alone will do (#1500 C11)', async () => {
+    await expect(call('u_tara', { ...day, reasons: [], note: '' })).rejects.toThrow(/Tick a reason, or write a comment/)
+    await expect(call('u_tara', { ...day, reasons: [], note: 'Power cut from 4 pm' })).resolves.toBeTruthy()
+    await expect(call('u_tara', { ...day, note: '' })).resolves.toBeTruthy()
   })
 })
 
@@ -126,7 +144,7 @@ describe('a change on the managers\' pages (#1442)', () => {
     filters.every(([c, op, v]) => (op === 'in' ? (v as unknown[]).includes(r[c]) : r[c] === v))
   const baseTables = { list: async (table: string, args: { filters?: [string, string, unknown][] }) => (ORG[table] ?? []).filter(r => match(r, args.filters)) }
   const list = async (table: string, args: { filters?: [string, string, unknown][] }) => {
-    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : []
+    const rows: Record<string, unknown>[] = table === 'forecasting.forecast_line_month' ? LINES : table === 'forecasting.reason' ? REASONS : []
     return rows.filter(r => match(r, args.filters))
   }
   function call(table: keyof typeof validators, user: string, row: Record<string, unknown>, old?: Record<string, unknown>) {
@@ -143,6 +161,28 @@ describe('a change on the managers\' pages (#1442)', () => {
   const approved = { ...sent, change_status: 'approved', decided_by: 'u_omar', decided_at: '2026-12-02T10:00:00Z' }
 
   describe('a new change', () => {
+    // #1500: Feather Forecast for Kids Jean is ₹1,00,000 in this Run; 80,000 is fewer sales, 1,20,000 more
+    it('gives a reason or a comment, either alone (#1500 C11)', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '' })).rejects.toThrow(/Tick a reason, or write a comment/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('stock_out_or_short') })).resolves.toMatchObject({ change_status: 'sent' })
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: 'Range ends on the 20th', reasons: [] })).resolves.toMatchObject({ change_status: 'sent' })
+    })
+    it("offers only the reasons for the way the number went, never a day-only one (#1500 C10)", async () => {
+      const up = { ...ask, set_value_before_tax: 120000, explanation: '' }
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...up, reasons: given('new_stock_arriving', 'festival_or_event') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...up, reasons: given('stock_out_or_short') })).rejects.toThrow(/Stock out or short is a reason for fewer sales/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('new_stock_arriving') })).rejects.toThrow(/is a reason for more sales/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('sales_data_incomplete') })).rejects.toThrow(/explains a day/)
+    })
+    it('takes an official reason whose direction is not filled in yet either way', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, set_value_before_tax: 120000, explanation: '', reasons: given('carried_over') })).resolves.toBeTruthy()
+    })
+    it('takes a proposed reason either way, but never a merged one; refuses a number that is Feather Forecast', async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('water_logging') })).resolves.toBeTruthy()
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, explanation: '', reasons: given('water_logged_road') })).rejects.toThrow(/merged into another reason/)
+      await expect(call('forecasting.forecast_change', 'u_tara', { ...ask, set_value_before_tax: 100000 })).rejects.toThrow(/nothing to change/)
+    })
     it("is sent by a Team Leader, and final when a manager makes it", async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', ask)).resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Team Leader' })
       await expect(call('forecasting.forecast_change', 'u_omar', ask)).resolves.toMatchObject({ change_status: 'approved', proposed_by_role: 'Store Manager' })
@@ -248,7 +288,7 @@ describe('a change on the managers\' pages (#1442)', () => {
       await expect(call('forecasting.forecast_line_review', 'u_priya', review)).rejects.toThrow(/looks at a section's page/)
       await expect(call('forecasting.forecast_line_review', 'u_omar', review)).resolves.toMatchObject({ reviewer_role: 'Store Manager' })
       const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below',
-        causes: 'Weak store execution', tags: 'Weak store execution › Low footfall' }
+        reasons: given('store_execution_gap') }
       await expect(call('forecasting.day_explanation', 'u_lena', day)).rejects.toThrow(/does not explain a day/)
     })
     it("keeps a line answer to the person who gave it, by Person (#1498)", async () => {
@@ -320,7 +360,7 @@ describe('a change on the managers\' pages (#1442)', () => {
       await expect(call('forecasting.forecast_line_review', 'u_farid', review)).resolves.toMatchObject({ reviewer_role: 'Floor Manager' })
       await expect(call('forecasting.forecast_line_review', 'u_devi', review)).resolves.toMatchObject({ reviewer_role: 'Staff' })
       await expect(call('forecasting.forecast_line_review', 'u_priya', review)).rejects.toThrow(/looks at a section's page/)
-      const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below', causes: 'Weak store execution', tags: 'Weak store execution › Low footfall' }
+      const day = { run_id: 'r', store_code: '9001', section_name: 'Kids', subcategory_name: null, explained_date: '2026-12-03', direction: 'below', reasons: given('store_execution_gap') }
       await expect(call('forecasting.day_explanation', 'u_deepa', day)).resolves.toMatchObject({ explained_by_role: 'Department Manager' })
       await expect(call('forecasting.day_explanation', 'u_farid', { ...day, section_name: 'Tops' })).rejects.toThrow(/outside it/)
       await expect(call('forecasting.day_explanation', 'u_priya', { ...day, subcategory_name: 'Kids Jean' })).rejects.toThrow(/does not explain a day/)
@@ -467,5 +507,31 @@ describe('the org_chart read (#1461)', () => {
   it('refuses a store that is not named by its site code', async () => {
     await expect(ask([place(['9001'])], '9001x')).rejects.toThrow(/site code/)
     await expect(ask([place(['9001'])], '')).rejects.toThrow(/site code/)
+  })
+})
+
+describe('a reason (#1500 B5, B6)', () => {
+  const list = async (table: string) => (table === 'forecasting.reason' ? REASONS : [])
+  function call(user: string, row: Record<string, unknown>, old?: Record<string, unknown>) {
+    const ctx: Context = { user, roles: user === 'Administrator' ? ['System Manager'] : ['Forecasting Member'], isNew: !old, row: { ...old, ...row }, old,
+      documents: { members: async () => [], list }, reject(message: string): never { throw new Error(message) } }
+    return validators['forecasting.reason'](ctx).then(() => ctx.row)
+  }
+  it("written by anyone in a comment is a proposed reason: its words alone, whatever else was sent", async () => {
+    await expect(call('u_tara', { label: '  Road   work blocking entrance ', status: 'official', driver: 'Store', direction: 'fewer', sort_order: 1 }))
+      .resolves.toMatchObject({ label: 'Road work blocking entrance', status: 'proposed', driver: null, direction: null, used_in: 'both', sort_order: null })
+  })
+  it('is never a second copy of a reason already there, and has at least 3 letters', async () => {
+    await expect(call('u_tara', { label: 'water logging NEAR store' })).rejects.toThrow(/"Water logging near store" is already a reason: pick it/)
+    await expect(call('u_tara', { label: 'ok' })).rejects.toThrow(/at least 3 letters/)
+  })
+  it('is changed, promoted or merged by a System Manager only', async () => {
+    const proposed = { row_id: 'water_logging', label: 'Water logging near store', status: 'proposed', driver: null, direction: null }
+    await expect(call('u_tara', { status: 'official' }, proposed)).rejects.toThrow(/Only a System Manager/)
+    await expect(call('Administrator', { status: 'official' }, proposed)).rejects.toThrow(/driver and a direction/)
+    await expect(call('Administrator', { status: 'official', driver: 'Store', direction: 'fewer', description: 'Rain water at the entrance.' }, proposed))
+      .resolves.toMatchObject({ status: 'official', used_in: 'both' })
+    await expect(call('Administrator', { merged_into: 'water_logging' }, { ...proposed, row_id: 'water_logged_road', label: 'Water logged road' })).resolves.toBeTruthy()
+    await expect(call('Administrator', { merged_into: 'water_logging' }, proposed)).rejects.toThrow(/not merged into itself/)
   })
 })
