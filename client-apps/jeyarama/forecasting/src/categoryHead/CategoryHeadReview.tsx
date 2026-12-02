@@ -30,6 +30,7 @@ import '../shared/forecasting.css'
 import './categoryHead.css'
 import { can, type Action } from '../shared/can'
 import { actorOf, asItsHead, lineAt } from '../shared/seat'
+import { Writes } from '../shared/LookOnly'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
 const SCREENS = ['categories', 'approvals', 'map', 'furthest', 'help']
@@ -111,14 +112,14 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
   // ---- what an opened subcategory shows under the other models ----
   const answer = (l: Line): ReactNode => {
     const p = review.proposalOf(l), own = review.state.answers[l.rowId]
-    return <>
+    return <Writes>
       {p && <><h4>Proposed Change</h4><ProposalCard p={p} line={l} actions={null} hrefFor={hrefFor} title={false} /></>}
       {/* a head's own change is final at once (#1467); the form is drawn only where the rule says they may change */}
       {p?.state !== 'waiting' && may('change', l) && <ChangeForm key={`${l.rowId}:${own?.status ?? ''}`} l={l} answer={own} month={header.month} canAccept={false}
         modes={['month_value', 'month_percent', 'days']} aop title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail=""
         onPropose={x => void review.actions.propose(l, x)} />}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? text => void review.actions.ask(l, text) : undefined} />
-    </>
+    </Writes>
   }
   const onHelp = (topic: HelpTopic, from: string) => { setTab('help'); setHelp({ at: topic, from: byId.has(from) ? from : null }) }
   const linePills = (l: Line) => review.linePills(l, false)

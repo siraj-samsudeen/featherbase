@@ -92,7 +92,7 @@ function ShelfRows({ view }: { view: ViewMode }) {
   return (
     <div className="overflow-x-auto rounded-card border border-border">
       <table className="w-full text-sm">
-        <thead className="bg-subtle text-left"><tr><th className="px-3 py-2 font-semibold">Name</th><th className="px-3 py-2 font-semibold">Load</th><th className="px-3 py-2 font-semibold">Last checked</th></tr></thead>
+        <thead className="bg-subtle"><tr><th className="px-3 py-2 font-semibold">Name</th><th className="px-3 py-2 font-semibold">Load</th><th className="px-3 py-2 font-semibold">Last checked</th></tr></thead>
         <tbody>{SHELVES.map((shelf) => <tr key={shelf.code} className="border-t border-border">
           <td className="px-3 py-2 font-medium">{shelf.name} · {shelf.code}</td><td className="px-3 py-2">{shelf.load}</td><td className="px-3 py-2">{shelf.checked}</td>
         </tr>)}</tbody>

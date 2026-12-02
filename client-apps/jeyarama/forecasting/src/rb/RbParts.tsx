@@ -7,6 +7,7 @@ import { ProposalCard } from '../shared/Proposals'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import type { ProposalItem } from '../shared/review'
 import type { CrumbStep, StoreProgress } from './rbModel'
+import { Writes } from '../shared/LookOnly'
 
 /** The prototype's "Sample" mark: what is made up until the app records it. */
 export const Sample = ({ text }: { text: string }) => <Hover text={text}><Chip hue="grey" compact>Sample</Chip></Hover>
@@ -78,11 +79,11 @@ function QuestionCard({ q, hrefFor, onLine, onAnswer }: { q: RbQuestion; hrefFor
       <div>“{q.text}”</div>
       {q.answer
         ? <Notice tone="positive">You answered: “{q.answer}” The asker is notified.</Notice>
-        : <div className="fr-numrow">
+        : <Writes><div className="fr-numrow">
           <input className={inputClasses('min-w-72 flex-1')} type="text" placeholder="Your answer" aria-label={`Your answer to ${q.by}`} value={draft} onChange={e => setDraft(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && draft.trim()) onAnswer(q.id, draft.trim()) }} />
           <Button variant="primary" onClick={() => { if (draft.trim()) onAnswer(q.id, draft.trim()) }}>Send answer</Button>
-        </div>}
+        </div></Writes>}
     </div>
   )
 }

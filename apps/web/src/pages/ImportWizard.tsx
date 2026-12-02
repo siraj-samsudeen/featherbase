@@ -1626,7 +1626,7 @@ export function ImportWizard() {
                     phone; it scrolls on its own rather than the page. */}
                 <div className="overflow-x-auto">
                 <table className="w-full text-sm" data-testid={`iw-new-grid-${i}`}>
-                  <thead className="bg-subtle text-left text-xs text-ink-muted">
+                  <thead className="bg-subtle text-xs text-ink-muted">
                     <tr>
                       {merged && (
                         <th className="px-2 py-1" title="Tick two to combine them">
@@ -1677,7 +1677,7 @@ export function ImportWizard() {
                       data-testid={`iw-row-id-${i}`}
                     >
                       {merged && <td />}
-                      <td className="px-2 py-1 text-center text-ink-subtle" title="always present">
+                      <td className="px-2 py-1 text-ink-subtle" title="always present">
                         🔒
                       </td>
                       <td className="px-2 py-1" colSpan={6}>
@@ -1711,7 +1711,7 @@ export function ImportWizard() {
                         className={`border-t border-border ${plan.include[ci] ? '' : 'opacity-40'}`}
                       >
                         {merged && (
-                          <td className="px-2 py-1 text-center">
+                          <td className="px-2 py-1">
                             <label className="cursor-pointer">
                               <input
                                 type="checkbox"
@@ -1728,7 +1728,7 @@ export function ImportWizard() {
                             </label>
                           </td>
                         )}
-                        <td className="px-2 py-1 text-center">
+                        <td className="px-2 py-1">
                           <label className="cursor-pointer">
                             <input
                               type="checkbox"
@@ -1742,7 +1742,7 @@ export function ImportWizard() {
                             />
                           </label>
                         </td>
-                        <td className="px-2 py-1 text-center">
+                        <td className="px-2 py-1">
                           <label className="cursor-pointer">
                             <input
                               type="checkbox"
@@ -2040,7 +2040,7 @@ export function ImportWizard() {
                   {mappedCount} of {sheet.headers.length} file columns mapped
                 </div>
                 <table className="w-full text-sm" data-testid={`iw-mapping-${i}`}>
-                  <thead className="bg-subtle text-left text-xs text-ink-muted">
+                  <thead className="bg-subtle text-xs text-ink-muted">
                     <tr>
                       <th className="px-2 py-1">Use</th>
                       <th className="px-2 py-1">File column</th>
@@ -2058,7 +2058,7 @@ export function ImportWizard() {
                       >
                         {/* Skipping is the checkbox, same as the new-Table
                             grid — not a buried option inside the select. */}
-                        <td className="px-2 py-1 text-center">
+                        <td className="px-2 py-1">
                           <label className="cursor-pointer">
                             <input
                               type="checkbox"

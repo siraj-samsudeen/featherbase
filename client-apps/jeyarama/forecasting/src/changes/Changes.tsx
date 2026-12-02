@@ -14,6 +14,7 @@ import { LINE_TABLE } from '../shared/ReviewTree'
 import { FILTERS, STANDING_WORDS, filtered, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
 import './changes.css'
+import { Writes } from '../shared/LookOnly'
 
 const TONE: Record<Standing, 'caution' | 'positive' | 'neutral'> = { waiting: 'caution', final: 'positive', approved: 'positive', replaced: 'neutral', sent_back: 'neutral' }
 /** "26-Nov-2026, 11:20" in India. */
@@ -70,8 +71,8 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
         ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>{q.answer.by.slice(0, 1)}</span>{q.answer.by === me ? 'You' : person(q.answer.by)} · answered</div>{q.answer.text}</div>
         : q.askedOf === me
           ? answering === q.id
-            ? <Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} />
-            : <div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div>
+            ? <Writes><Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} /></Writes>
+            : <Writes><div><Button variant="primary" onClick={() => setAnswering(q.id)}>Answer</Button></div></Writes>
           : <div className="fr-waiting">Waiting for {q.askedOf} to answer.</div>}
     </div>)
 
@@ -111,12 +112,12 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
                   <td className={cell(false, false, 'cg-why')}>{c.reasons.length > 0 && <span className="cg-reasons"><ReasonChips codes={c.reasons} reasons={reasons} /></span>}<span>“{c.why}”</span>
                     {c.standing === 'sent_back' && c.note ? <span className="fr-dim cg-sub">Sent back: “{c.note}”</span> : null}</td>
                   <td className={cell(false, true, 'cg-act')}><StatusPill tone={TONE[c.standing]} className="fr-pill">{standingWords(c)}</StatusPill>
-                    {mayAsk && asking !== c.id && <div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div>}</td>
+                    {mayAsk && asking !== c.id && <Writes><div><Button onClick={() => setAsking(c.id)}>Ask a question</Button></div></Writes>}</td>
                 </tr>
                 {(about.length > 0 || asking === c.id) && <tr className="cg-under"><td colSpan={HEADINGS.length} className="cg-undercell">
                   {about.map(thread)}
-                  {asking === c.id && <Write label={`Your question to ${c.by} about ${c.subcategory}`} placeholder={`Ask ${c.by} about this change`} send="Send question"
-                    onSend={t => { onAsk(c, t); setAsking(null) }} onCancel={() => setAsking(null)} />}
+                  {asking === c.id && <Writes><Write label={`Your question to ${c.by} about ${c.subcategory}`} placeholder={`Ask ${c.by} about this change`} send="Send question"
+                    onSend={t => { onAsk(c, t); setAsking(null) }} onCancel={() => setAsking(null)} /></Writes>}
                 </td></tr>}
               </Fragment>)
           })}</tbody>

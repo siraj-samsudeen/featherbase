@@ -273,7 +273,7 @@ export function TableMerge({ table: source }: { table: string }) {
           </p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-ink-subtle">
+              <tr className="text-xs uppercase tracking-wide text-ink-subtle">
                 <th className="py-1">{source} column</th>
                 <th>First values</th>
                 <th>→ {target} column</th>

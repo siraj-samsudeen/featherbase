@@ -417,12 +417,12 @@ export function ColumnEditor({ table }: { table: string }) {
         <div className="overflow-x-auto" data-testid="ce-columns-table">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-ink-subtle">
+              <tr className="text-xs uppercase tracking-wide text-ink-subtle">
                 {/* #738: In list comes first, so a phone shows it without
                     scrolling the table sideways. */}
-                <th className="whitespace-nowrap py-1 pr-2 text-center">In list</th>
+                <th className="whitespace-nowrap py-1 pr-2">In list</th>
                 {def.kind !== 'settings' && (
-                  <th className="whitespace-nowrap py-1 pr-2 text-center">
+                  <th className="whitespace-nowrap py-1 pr-2">
                     Title
                     {def.title_column && def.title_column !== 'row_id' && !def.system && (
                       <button
@@ -450,7 +450,7 @@ export function ColumnEditor({ table }: { table: string }) {
                   className="border-t border-border"
                   data-testid={`ce-row-${column.column_name}`}
                 >
-                  <td className="pr-2 text-center">
+                  <td className="pr-2">
                     {/* Only a column a list can show gets a tick. */}
                     {!NO_COLUMN_TYPES.has(column.column_type) && !column.hidden && (
                       // The box is small; the label around it is the thumb-sized target.
@@ -471,7 +471,7 @@ export function ColumnEditor({ table }: { table: string }) {
                     )}
                   </td>
                   {def.kind !== 'settings' && (
-                    <td className="pr-2 text-center">
+                    <td className="pr-2">
                       {(def.title_column === column.column_name || (TITLE_CHOICE_TYPES.has(column.column_type) && !column.hidden)) && (
                         <label className="inline-flex size-control cursor-pointer items-center justify-center max-sm:size-touch">
                           <input

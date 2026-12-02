@@ -242,7 +242,7 @@ function AutoLayout({
           <div key={tc.column_name} className="mt-8" data-testid={`print-table-${tc.column_name}`}>
             <h2 className="mb-2 text-sm font-semibold">{tc.label ?? tc.column_name}</h2>
             <table className="w-full border border-border-control text-sm">
-              <thead className="bg-subtle text-left">
+              <thead className="bg-subtle">
                 <tr>
                   {cols.map((c) => (
                     <th key={c} className="border border-border px-2 py-1 font-medium">
