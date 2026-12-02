@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Card, EmptyState, Skeleton } from '@featherbase/shop-floor'
 import { listCopy, listReview, listWhere, saveRow } from '../api'
-import { officialRuns, orgOf } from '../teamLeader/live'
+import { officialRuns, orgsFor } from '../teamLeader/live'
 import type { OrgChart } from '../orgChart'
 import { rolesOn, type Person } from '../shared/can'
 import { CHANGE_FIELDS, reasonsOf, type ChangeRow } from '../shared/chainWrites'
@@ -73,7 +73,8 @@ async function load(): Promise<Loaded | 'made-up' | null> {
   const mine = lineRows.filter(l => wanted.has(feedKey(l.run_id, l.store_code, l.subcategory_name)))
   // each changed line's store on the org chart today; a store whose chart can't be read keeps its lines unplaced
   const orgs = new Map<string, OrgChart | null>()
-  for (const part of chunks([...new Set(mine.map(l => l.store_short_code))], 4)) await Promise.all(part.map(s => orgOf(s).then(o => { orgs.set(s, o) }, () => { orgs.set(s, null) })))
+  const stores = [...new Set(mine.map(l => l.store_short_code))]
+  await Promise.all(orgsFor(stores.map(store => ({ store }))).map((o, i) => o.then(org => { orgs.set(stores[i], org) }, () => { orgs.set(stores[i], null) })))
   const lines = new Map<string, FeedLine>(), people: Record<string, string> = {}
   for (const l of mine) {
     const org = orgs.get(l.store_short_code), sub = org && l.subcategory_code ? org.subcategories[l.subcategory_code] : undefined, section = org?.sections.find(s => s.id === sub?.section)

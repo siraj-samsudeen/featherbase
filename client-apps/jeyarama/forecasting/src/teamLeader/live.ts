@@ -39,14 +39,27 @@ export async function officialRuns(): Promise<(RunRow & { model?: string })[]> {
   return real.length ? real : runs
 }
 
-/** One store's org chart today, from the server (the client never reads the org Tables); asked once per store. */
+/** Stores' org charts today, from the server (the client never reads the org Tables); asked once per store and codes. */
 const orgs = new Map<string, Promise<OrgChart>>()
-/** `codes`: the subcategory codes the store's forecast lines carry (#1465), so each gets its heads, placed or not. */
-export function orgOf(store: string, codes: string[] = []): Promise<OrgChart> {
-  const key = codes.length ? `${store}|${[...codes].sort().join(',')}` : store
-  if (!orgs.has(key)) orgs.set(key, readOp<OrgChart>('org_chart', codes.length ? { store, codes } : { store }).catch(error => { orgs.delete(key); throw error }))
-  return orgs.get(key)!
+/** The most stores one org_chart read takes (server.ts refuses more). */
+const ORG_CHART_STORES = 500
+const orgKey = (store: string, codes: string[]) => (codes.length ? `${store}|${[...codes].sort().join(',')}` : store)
+/** Several stores' charts, in the order asked, those not asked before in one org_chart read (TASK-00017). `codes`: the
+ *  subcategory codes each store's forecast lines carry (#1465), so each gets its heads, placed or not. */
+export function orgsFor(asks: { store: string; codes?: string[] }[]): Promise<OrgChart>[] {
+  const fresh = new Map<string, { store: string; codes: string[] }>()
+  for (const { store, codes = [] } of asks) if (!orgs.has(orgKey(store, codes))) fresh.set(orgKey(store, codes), { store, codes })
+  // the read takes at most ORG_CHART_STORES stores, so a longer list goes in steps of that many (1,200 = 500 + 500 + 200)
+  const pending = [...fresh]
+  for (let i = 0; i < pending.length; i += ORG_CHART_STORES) {
+    const step = pending.slice(i, i + ORG_CHART_STORES)
+    const read = readOp<Record<string, OrgChart>>('org_chart', { stores: step.map(([, { store, codes }]) => (codes.length ? { store, codes } : { store })) })
+    for (const [key, { store }] of step) orgs.set(key, read.then(charts => charts[store]).catch(error => { orgs.delete(key); throw error }))
+  }
+  return asks.map(({ store, codes = [] }) => orgs.get(orgKey(store, codes))!)
 }
+/** One store's org chart today. */
+export const orgOf = (store: string, codes: string[] = []): Promise<OrgChart> => orgsFor([{ store, codes }])[0]
 /** A subcategory's section today, by its code: the Section's row id, or null when the org chart places it nowhere. */
 const sectionOf = (org: OrgChart, code: string | null) => (code ? org.subcategories[code]?.section ?? null : null)
 

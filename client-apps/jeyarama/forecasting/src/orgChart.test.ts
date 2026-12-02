@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orgChart } from './orgChart'
+import { orgChart, orgCharts } from './orgChart'
 
 type Row = Record<string, unknown>
 // a made-up store, Lakeside (LKS), in the region North
@@ -10,7 +10,8 @@ const TABLES: Record<string, Row[]> = {
     { row_id: 'LKS-GF-Saree', name: 'Saree', site: 'LKS', floor: 'LKS-GF', status: 'Active' },
     { row_id: 'LKS-GF-Old', name: 'Old', site: 'LKS', floor: 'LKS-GF', status: 'Closed' },
   ],
-  'Store Floor': [{ row_id: 'LKS-1F', name: 'First Floor', site: 'LKS', floor_order: 1 }, { row_id: 'LKS-GF', name: 'Ground Floor', site: 'LKS', floor_order: 0 }],
+  'Store Floor': [{ row_id: 'LKS-1F', name: 'First Floor', site: 'LKS', floor_order: 1 }, { row_id: 'LKS-GF', name: 'Ground Floor', site: 'LKS', floor_order: 0 },
+    { row_id: 'HLT-GF', name: 'Ground Floor', site: 'HLT', floor_order: 0 }],
   'Section Subcategory': [
     { store: 'LKS', subcategory: 'S1', section: 'LKS-1F-Girls', starts_on: '2026-11-06', ends_on: null },
     // S2 moved: its old row ended yesterday, its new row started today
@@ -28,7 +29,7 @@ const TABLES: Record<string, Row[]> = {
     { employee: 'E3', job: 'Store Manager', site: 'LKS', section: null, starts_on: '2026-01-01', ends_on: '2026-11-28' },
   ],
   Employee: [{ row_id: 'E1', name: 'Asha' }, { row_id: 'E2', name: 'Bina' }, { row_id: 'E3', name: 'Omar' }, { row_id: 'E4', name: 'Kavya' }, { row_id: 'E5', name: 'Ravi' }, { row_id: 'E6', name: 'Lena' },
-    { row_id: 'E7', name: 'Devi' }, { row_id: 'E8', name: 'Hari' }, { row_id: 'E9', name: 'Mala' }, { row_id: 'E10', name: 'Sunil' }],
+    { row_id: 'E7', name: 'Devi' }, { row_id: 'E8', name: 'Hari' }, { row_id: 'E9', name: 'Mala' }, { row_id: 'E10', name: 'Sunil' }, { row_id: 'E11', name: 'Zara' }],
   'Merchandise Assignment': [
     { employee: 'E4', responsibility: 'Buyer', category: 'Girls Bottom', subcategory: 'S1', operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
     { employee: 'E5', responsibility: 'Category head', category: 'Girls Bottom', subcategory: null, operating_region: 'North', starts_on: '2026-11-10', ends_on: null },
@@ -128,12 +129,31 @@ describe('heads above a category, and subcategories with no section (#1465)', ()
 describe('the org_chart read (#1465)', async () => {
   const { reads } = await import('./server')
   // a reader whose places hold Lakeside's plant, and the Run's one line there (#1461 checks the store is theirs)
-  const ctx = (codes: unknown) => ({ payload: { store: 'LKS', codes }, baseTables: base, authorization: { places: [{ filters: { store: ['9001'] } }] },
+  const ctx = (codes: unknown) => ({ payload: { stores: [{ store: 'LKS', codes }] }, baseTables: base, authorization: { places: [{ filters: { store: ['9001'] } }] },
     documents: { list: async () => [{ store_code: '9001' }] }, reject(message: string): never { throw new Error(message) } })
   it('takes the codes the store sells, and refuses anything else', async () => {
-    const org = await reads.org_chart(ctx(['S9']))
+    const org = (await reads.org_chart(ctx(['S9']))).LKS
     expect(org.subcategories.S9).toBeDefined()
     await expect(reads.org_chart(ctx(["S1' or 1=1"]))).rejects.toThrow('Name the subcategories by their codes')
     await expect(reads.org_chart(ctx('S1'))).rejects.toThrow('Name the subcategories by their codes')
+  })
+})
+
+describe('several stores in one read (TASK-00017)', () => {
+  it("gives each store exactly the chart it gets on its own, across two regions, with each store's own codes", async () => {
+    const asks = [{ store: 'LKS', sold: ['S1', 'S9', 'K1'] }, { store: 'HLT', sold: ['S1'] }, { store: 'FAR', sold: ['K1', 'S1'] }, { store: 'NONE', sold: [] }]
+    const together = await orgCharts(base, asks, '2026-11-28')
+    expect(Object.keys(together).sort()).toEqual(['FAR', 'HLT', 'LKS', 'NONE'])
+    for (const { store, sold } of asks) expect(together[store]).toEqual(await orgChart(base, store, '2026-11-28', sold))
+  })
+
+  it('reads each Table once for every store, not once per store', async () => {
+    const asked: string[] = []
+    const counting = { list: async (table: string, args: Parameters<typeof base.list>[1]) => { asked.push(table); return base.list(table, args) } }
+    await orgCharts(counting, [{ store: 'LKS', sold: ['S1'] }, { store: 'HLT', sold: ['S1'] }, { store: 'FAR', sold: ['K1'] }], '2026-11-28')
+    const times = (t: string) => asked.filter(x => x === t).length
+    for (const t of ['Section', 'Store Floor', 'Section Subcategory', 'Job Assignment', 'Merchandise Assignment', 'Employee', 'Subcategory']) expect(times(t), t).toBe(1)
+    // the stores' own Sites, then every Site of their regions (North and South)
+    expect(times('Site')).toBe(2)
   })
 })
