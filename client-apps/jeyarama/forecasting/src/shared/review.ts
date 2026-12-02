@@ -97,6 +97,24 @@ export function changeWords(c: ChangeSpec, money: (v: number) => string, date: (
   return `${days} ${c.method === 'percent' ? amount : `each ${amount}`}`
 }
 
+/** What the change form shows when a saved change is reopened (#1495): its kind, the number in the field's own unit
+ *  (lakh for a ₹ month, % or ₹ otherwise), the first and last day of a days change, the reasons and the explanation. */
+export interface FormValues {
+  mode: 'month_value' | 'month_percent' | 'days'; value: string; from: string; to: string
+  dayBy: 'percent' | 'set_value'; reasons: string[]; note: string
+}
+
+export function formFrom(a: Answer): FormValues {
+  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note }
+  const c = a.change
+  if (!c) return { ...base, mode: 'month_value', value: a.value == null ? '' : (a.value / 1e5).toFixed(2) }
+  if (c.scope === 'month') return c.method === 'set_value'
+    ? { ...base, mode: 'month_value', value: (c.value / 1e5).toFixed(2) }
+    : { ...base, mode: 'month_percent', value: String(c.percent) }
+  return { ...base, mode: 'days', from: c.days[0], to: c.days[c.days.length - 1], dayBy: c.method,
+    value: String(c.method === 'percent' ? c.percent : c.value) }
+}
+
 /** The days from one date to another, both included (YYYY-MM-DD). */
 export function daysBetween(from: string, to: string): string[] {
   const out: string[] = []

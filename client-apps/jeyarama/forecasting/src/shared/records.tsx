@@ -1,23 +1,12 @@
 // #1227 (Siraj, 16-Nov): every record shown is a link that opens it, or plain text only where the viewer may not
 // open it. Stores (Site) and people (Employee) are the instance's own Tables, read through the org chart; whether the
-// signed-in person may open them is asked of Featherbase, once per Table: its description answers only someone who
-// may read it (Dash asks the same way). Unknown, or a failed answer, counts as no.
+// signed-in person may open them is asked of Featherbase's list of the Tables they may read (opens.ts, #1499), which
+// never refuses. Unknown, or a failed answer, counts as no.
 import { Fragment, useEffect, useState } from 'react'
 import { Chip, RecordLink } from '@featherbase/shop-floor'
-import { version } from '../../package.json'
+import { canOpenTable } from './opens'
 import { REASON_TABLE, labelOf, type Reason } from './reasons'
 
-const opens = new Map<string, Promise<boolean>>()
-export function canOpenTable(table: string): Promise<boolean> {
-  let answer = opens.get(table)
-  if (!answer) {
-    // the app's own Tables answer only a client that names the app's version (#1484), as every other read of them does
-    const own = table.startsWith('forecasting.') ? { headers: { 'X-Featherbase-App-Version': `forecasting@${version}` } } : {}
-    answer = fetch(`/api/table/${encodeURIComponent(table)}:meta`, { credentials: 'same-origin', ...own }).then(r => r.ok, () => false)
-    opens.set(table, answer)
-  }
-  return answer
-}
 function useCanOpen(table: string): boolean {
   const [can, setCan] = useState(false)
   useEffect(() => { let live = true; void canOpenTable(table).then(ok => { if (live) setCan(ok) }); return () => { live = false } }, [table])

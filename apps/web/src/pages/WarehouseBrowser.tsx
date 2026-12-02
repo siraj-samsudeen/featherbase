@@ -48,8 +48,8 @@ export function WarehouseBrowser({ name, ...context }: { name: string } & Browse
   const columns: DataColumn<CatalogRow>[] = [
     { key: 'name', header: 'Table', cell: (row) => <Button variant="quiet" onClick={() => go({ table: row.name, tableSchema: row.schema, tab: 'preview' })}>{row.name}</Button> },
     { key: 'schema', header: 'Schema', cell: (row) => row.schema },
-    { key: 'rows', header: 'Estimated rows', align: 'end', cell: (row) => fmtCount(row.rows) },
-    { key: 'columns', header: 'Columns', align: 'end', cell: (row) => fmtCount(row.columns) },
+    { key: 'rows', header: 'Estimated rows', kind: 'count', cell: (row) => fmtCount(row.rows) },
+    { key: 'columns', header: 'Columns', kind: 'count', cell: (row) => fmtCount(row.columns) },
   ]
 
   // Refresh is drawn only over a database's listing.

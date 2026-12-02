@@ -153,6 +153,11 @@
    target. In the base layer, so a screen's own display or size classes still
    win; a box with no label around it gets one at the call site. */
 @layer base {
+  /* #1501: a header lines up with its values. Browsers centre a th; here it starts where text does, and a
+     number column's header and cells are right-aligned together by their column kind (TableLook.tsx). */
+  th {
+    text-align: start;
+  }
   @media (pointer: coarse) {
     input:is([type='checkbox'], [type='radio']) {
       width: 1.25rem;

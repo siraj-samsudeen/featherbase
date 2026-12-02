@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { Card, EmptyState, Notice, PageHeader, RecordLink, RecordPagesProvider, Skeleton } from '@featherbase/shop-floor'
 import { PlaceTitle } from '../shared/records'
+import { useViewing } from '../shared/useMe'
 import { NO_SECTION, loadSection, type Section } from '../teamLeader/live'
 import { combine, storeStepOf, type Line } from '../shared/model'
 import { MeasureTable } from '../shared/MeasureTable'
@@ -48,6 +49,7 @@ export function UnassignedPage({ store, href }: { store: string; href: (line: st
   const [section, setSection] = useState<Section | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(window.location.search).get('line'))
+  const lookOnly = useViewing()?.lookOnly ?? false
   useEffect(() => {
     loadSection({ name: '', role: '', place: `${store} · ${NO_SECTION}` }).then(setSection, () => setFailed(true))
   }, [store])
@@ -62,8 +64,9 @@ export function UnassignedPage({ store, href }: { store: string; href: (line: st
     if (name) q.set('line', name); else q.delete('line')
     history.replaceState(null, '', `?${q}`)
   }
-  // the hover says which section is suggested and why, or that the form leaves Section for the person to pick
-  const assign = (l: Line) => <a className="fr-link ml-2" href={assignHref(section.header.store, l)} target="_blank" rel="noopener"
+  // the hover says which section is suggested and why, or that the form leaves Section for the person to pick; none
+  // while View as only looks (#1497)
+  const assign = (l: Line) => lookOnly ? null : <a className="fr-link ml-2" href={assignHref(section.header.store, l)} target="_blank" rel="noopener"
     title={l.suggestedSectionNote ?? `Nothing on the org chart suggests a section for ${l.name}: pick one on the form.`} onClick={e => e.stopPropagation()}>Assign section</a>
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>

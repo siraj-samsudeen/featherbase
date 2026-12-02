@@ -112,7 +112,7 @@ export function ChangesPage({ as, lineHref }: Props & { as: string | null }) {
   const actor = me.admin ? null : me.person, name = me.admin ? '' : me.names[0] ?? '', id = me.admin ? '' : me.id
   const saved = (work: () => Promise<unknown>) => work().then(() => { setProblem(null); return reload() }, e => setProblem(`Not saved: ${(e as Error).message}`))
   return <Changes month={loaded.month} who={me.admin ? 'Administrator view' : `${name} · ${[...new Set(me.person.jobs.map(j => j.role))].join(', ')}`}
-    changes={loaded.changes} questions={loaded.questions} actor={actor} me={id} hrefFor={hrefOf(actor, lineHref)} problem={problem}
+    changes={loaded.changes} questions={loaded.questions} actor={actor} writes={!me.lookOnly} me={id} hrefFor={hrefOf(actor, lineHref)} problem={problem}
     onAsk={(c, text) => void saved(() => saveRow('forecasting.forecast_question', { run_id: c.runId, store_code: c.storeCode, category_name: c.category, subcategory_name: c.subcategory,
       question_text: text, question_status: 'open', about: 'change', forecast_change: c.id, asked_of: c.byId }))}
     onAnswer={(q, text) => void saved(async () => {

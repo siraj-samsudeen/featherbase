@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from '../lib/api'
-import { buttonClasses, cardClasses } from '@featherbase/shop-floor'
+import { buttonClasses, cardClasses, columnAlignClasses } from '@featherbase/shop-floor'
 
 // SET-003: edit the Permission matrix (roles × actions) for a Table at
 // the basic level. System-Manager-only; changes take effect immediately because
@@ -106,10 +106,10 @@ export function PermissionManager({ table }: { table: string }) {
       <div className={cardClasses('overflow-x-auto')}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-border text-left text-ink-muted">
-              <th className="px-3 py-2 font-medium">Role</th>
+            <tr className="border-b border-border text-ink-muted">
+              <th className={`px-3 py-2 font-medium ${columnAlignClasses()}`}>Role</th>
               {FLAGS.map((f) => (
-                <th key={f.key} className="px-3 py-2 text-center font-medium">
+                <th key={f.key} className={`px-3 py-2 font-medium ${columnAlignClasses()}`}>
                   {f.label}
                 </th>
               ))}
@@ -118,11 +118,11 @@ export function PermissionManager({ table }: { table: string }) {
           <tbody>
             {q.data.roles.map((role) => (
               <tr key={role} className="border-b border-border last:border-0">
-                <td className="px-3 py-2 font-medium text-ink">{role}</td>
+                <td className={`px-3 py-2 font-medium text-ink ${columnAlignClasses()}`}>{role}</td>
                 {FLAGS.map((f) => (
-                  <td key={f.key} className="px-3 py-2 text-center">
+                  <td key={f.key} className={`px-3 py-2 ${columnAlignClasses()}`}>
                     {/* The label is the thumb-sized target on a touch screen (index.css). */}
-                    <label className="cursor-pointer justify-center">
+                    <label className="cursor-pointer">
                       <input
                         type="checkbox"
                         data-testid={`perm-${role}-${f.key}`}

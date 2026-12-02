@@ -103,7 +103,7 @@ export function ReachDayReviewPage({ reach, person, role, reviewHref, lineHref, 
   }
   // a Store Manager explains their store's sections and subcategories; a section the org chart places nowhere can't be
   // #1467: the store's Store Manager explains its days (shared/can.ts); RB, a head, anyone else reads
-  const actor: Person | null = !me ? null : !me.admin ? me.person : region ? null
+  const actor: Person | null = !me || me.lookOnly ? null : !me.admin ? me.person : region ? null
     : { employees: stores.get(first.store)?.org.storeManagerIds ?? [], jobs: [{ role: 'Store Manager', store: first.store }] }
   const mayExplain = !region && can(actor, 'explain_day', { store: first.store, section: null, head: null })
   const canExplain = (a: DayAt) => mayExplain && (a.path.length === levels.length || !!a.sub) && a.members[0]?.section !== NO_SECTION
