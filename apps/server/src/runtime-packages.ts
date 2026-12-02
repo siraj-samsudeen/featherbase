@@ -1,5 +1,6 @@
 import { getSystemSettings } from './settings'
 import { queueSaveNotice } from './app-save-notices'
+import { loadChildren } from './document'
 import { grantWords } from './app-permission-format'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -694,7 +695,8 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
         try {
           await (hook as AfterSaveHook)({
             baseTables: base.helper,
-            row: Object.freeze({ ...ctx.row }), ...(ctx.old ? { old: Object.freeze({ ...ctx.old }) } : {}), user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
+            // the row as written, with its sub-table rows (the save's hook row holds its own columns only)
+            row: Object.freeze(await loadChildren(ctx.meta, { ...ctx.row })), ...(ctx.old ? { old: Object.freeze({ ...ctx.old }) } : {}), user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
             ...(ctx.undo ? { undo: { session: ctx.undo.session } } : {}),
             now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
             documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),

@@ -840,7 +840,7 @@ function stripInternalColumns(meta: TableMeta, row: RowValues): RowValues {
 // The whole row with its sub-table rows, every tier included. Only the
 // server's own consumers (hooks, assignment rules) take it as it is; anything
 // a person or another system sees passes through restrictRow first.
-async function loadChildren(meta: TableMeta, row: RowValues): Promise<RowValues> {
+export async function loadChildren(meta: TableMeta, row: RowValues): Promise<RowValues> {
   for (const f of meta.columns) {
     if (f.column_type !== 'Sub-table') continue
     const childMeta = await getMeta(f.row_table!)
