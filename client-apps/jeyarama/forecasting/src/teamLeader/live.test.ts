@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // store list is the stores of the person's own places: their lines of the month, one column each.
 const api = vi.hoisted(() => ({ listCopy: vi.fn(), listReview: vi.fn(), listWhere: vi.fn(), readOp: vi.fn(), getRow: vi.fn(), saveRow: vi.fn() }))
 vi.mock('../api', () => api)
-import { loadStore } from './live'
+import { loadStore, orgsFor } from './live'
 
 const run = (id: string) => ({ run_id: id, purpose: 'official', origin_date: '2026-11-27', horizon_from: '2026-12-01', horizon_to: '2026-12-31' })
 const line = (store: string, sub: string, fc: number) => ({ run_id: 'tn_dec', store_code: `${store}-code`, store_short_code: store, subcategory_code: sub, subcategory_name: sub, forecast_value_before_tax: fc })
@@ -47,4 +47,21 @@ describe('loadStore', () => {
     await loadStore('SMALL')
     expect(api.listCopy.mock.calls.find(c => c[0] === 'forecasting.forecast_line_month' && c[1].length > 1)![2][0]).toEqual(['store_short_code', '=', 'SMALL'])
   })
+})
+
+// TASK-00017: the org_chart read takes at most 500 stores, so a longer list goes in steps of 500
+describe('orgsFor', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.readOp.mockImplementation(async (_name: string, payload: { stores: { store: string }[] }) => Object.fromEntries(payload.stores.map(s => [s.store, { ...org, store: s.store }])))
+  })
+  const stores = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`)
+  const sizes = () => api.readOp.mock.calls.map(c => (c[1] as { stores: unknown[] }).stores.length)
+  for (const [n, steps] of [[1, [1]], [200, [200]], [500, [500]], [700, [500, 200]], [1200, [500, 500, 200]]] as const)
+    it(`asks for ${n} stores in reads of ${steps.join(' + ')}`, async () => {
+      const asked = stores(`N${n}X`, n)
+      const charts = await Promise.all(orgsFor(asked.map(store => ({ store }))))
+      expect(sizes()).toEqual(steps)
+      expect(charts.map(c => c.store)).toEqual(asked)
+    })
 })
