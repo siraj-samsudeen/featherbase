@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "platformVersion": "2026-10",
   "name": "itadmin",
-  "title": "BiSquared Admin",
+  "title": "Inventory",
   "summary": "Company assets inventory and subscriptions",
   "icon": "list",
   "client": "dist/client",
@@ -202,6 +202,12 @@
       "id": "own_pages",
       "fromVersion": "0.1.0",
       "toVersion": "0.2.0",
+      "operations": []
+    },
+    {
+      "id": "named_inventory",
+      "fromVersion": "0.2.0",
+      "toVersion": "0.3.0",
       "operations": []
     }
   ]
