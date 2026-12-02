@@ -12,16 +12,16 @@
 .fr-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 9999px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
 .fr-scroll { overflow-x: auto; }
 
-/* the review table: TableLook's band and rows; numbers right-aligned; blocks set apart by space, never rules */
+/* the review table: TableLook's band and rows; blocks set apart by space, never rules. Each cell's alignment and
+   digits come from its column kind (#1501, MeasureTable.tsx), never from here. */
 .fr-table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.fr-table > * > tr > th, .fr-table > * > tr > td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fr-table > * > tr > :first-child { text-align: left; }
+.fr-table > * > tr > th, .fr-table > * > tr > td { white-space: nowrap; }
 .fr-table > thead th { height: 36px; padding: 0 8px; background: var(--color-subtle); vertical-align: middle; font-size: 12.5px; font-weight: 500; color: var(--color-ink-subtle); }
 .fr-table > thead tr:first-child th:first-child { border-top-left-radius: 8px; }
 .fr-table > thead tr:first-child th:last-child { border-top-right-radius: 8px; }
 .fr-table > thead tr:last-child th:first-child { border-bottom-left-radius: 8px; }
 .fr-table > thead tr:last-child th:last-child { border-bottom-right-radius: 8px; }
-.fr-table > thead tr.fr-blocks > th { text-align: center; color: var(--color-ink); height: 32px; }
+.fr-table > thead tr.fr-blocks > th { color: var(--color-ink); height: 32px; }
 .fr-table > thead tr > .fr-b0 { border-left: 3px solid var(--color-surface); }
 .fr-table > tbody > tr > td, .fr-table > tfoot > tr > td { height: 44px; padding: 0 8px; vertical-align: middle; font-size: 13.5px; }
 .fr-table > * > tr > :first-child { padding-left: 10px; }
@@ -40,6 +40,7 @@
 .fr-table > tbody > tr.fr-row.fr-flash > td { animation: fr-flash 1.6s ease-out; }
 @keyframes fr-flash { 0%, 40% { background: var(--color-action-tint); } }
 .fr-fc { font-weight: 600; }
+.fr-final { font-weight: 600; }
 .fr-dim { color: var(--color-ink-muted); }
 .fr-twisty { display: inline-flex; width: 16px; color: var(--color-ink-subtle); }
 .fr-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
@@ -280,13 +281,12 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-day-controls { display: flex; gap: 8px; align-items: center; }
 .fr-day-card { background: var(--color-surface); border-radius: 12px; padding: 14px; box-shadow: var(--shadow-raised, none); }
 .fr-days { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-.fr-days th, .fr-days td { text-align: right; padding: 0 8px; height: 32px; font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
+.fr-days th, .fr-days td { padding: 0 8px; height: 32px; font-size: 13.5px; white-space: nowrap; border-bottom: 1px solid var(--color-border); }
 .fr-days th { font-size: 12px; font-weight: 500; color: var(--color-ink-subtle); }
-.fr-days th:first-child, .fr-days td:first-child { text-align: left; }
-.fr-days .fr-day-grp { text-align: center; color: var(--color-ink-muted); border-bottom: 0; }
+.fr-days .fr-day-grp { color: var(--color-ink-muted); border-bottom: 0; }
 .fr-days .fr-mtd { background: var(--fr-mtd); color: var(--fr-mtd-ink); }
 .fr-days .fr-day-grp.fr-mtd { color: var(--fr-mtd-ink); }
-.fr-days .fr-day-why { text-align: left; white-space: normal; min-width: 220px; }
+.fr-days .fr-day-why { white-space: normal; min-width: 220px; }
 .fr-day-row { cursor: pointer; } .fr-day-row:hover > td { background: var(--color-hover); }
 .fr-day-future td { color: var(--color-ink-muted); }
 .fr-edge { box-shadow: inset 3px 0 0 var(--color-negative); } .fr-edge-over { box-shadow: inset 3px 0 0 var(--color-caution); }
@@ -310,7 +310,7 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-day-cardhead h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .fr-day-step { display: flex; gap: 6px; }
 .fr-day-only { display: flex; gap: 6px; align-items: center; font-size: 12.5px; margin: 6px 0 8px; color: var(--color-ink-muted); }
-.fr-day-editor > td { text-align: left; white-space: normal; height: auto; padding: 0 0 10px; border-bottom: 0; }
+.fr-day-editor > td { white-space: normal; height: auto; padding: 0 0 10px; border-bottom: 0; }
 .fr-explain { background: var(--color-subtle); border-radius: 12px; padding: 12px; }
 .fr-explain-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .fr-explain-causes { display: grid; gap: 6px; }
@@ -339,3 +339,21 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 /* the review pages' filter bar (#1465): one row of dropdowns under the page header, only those with a choice */
 .fr-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin: 4px 0 12px; }
 .fr-filter { flex: 1 1 9rem; max-width: 13rem; min-width: 8rem; }
+
+/* #1500: the change form, one question per step */
+.fr-change { display: flex; flex-direction: column; gap: 18px; }
+.fr-change-head { display: flex; flex-direction: column; gap: 2px; }
+.fr-step { display: flex; flex-direction: column; gap: 8px; }
+.fr-step > h5, .fr-step-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); }
+.fr-number { max-width: 220px; font-variant-numeric: tabular-nums; }
+.fr-hint { font-size: 12.5px; }
+.fr-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* #1500 B6: Admin's reasons */
+.fr-reasons { display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
+.fr-h2 { margin: 16px 0 0; font-size: 15px; font-weight: 600; color: var(--color-ink); }
+.fr-proposed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fr-proposed-item { background: var(--color-subtle); border-radius: 12px; padding: 10px 14px; }
+.fr-proposed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fr-proposed-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.fr-proposed-form > p, .fr-proposed-form > .fr-buttons { grid-column: 1 / -1; }

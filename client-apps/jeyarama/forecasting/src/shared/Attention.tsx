@@ -183,7 +183,7 @@ function TabTable({ tab, findings, open, onOpen, month, lineHref, onLine, groupi
     <div className="fr-att-wrap">
       <table className={cx(TABLE_CLASSES, 'fr-att-table')} data-testid="attention-table">
         <thead><tr>{cols.map((c, k) => (
-          <th key={c} className={headCellClasses({ first: k === 0, last: k === cols.length - 1, className: cx('fr-att-th', numeric(c) && 'text-right') })}
+          <th key={c} className={headCellClasses({ kind: numeric(c) ? 'money' : 'text', first: k === 0, last: k === cols.length - 1, className: 'fr-att-th' })}
             aria-sort={sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : undefined}>
             <button type="button" className="fr-att-sort" onClick={() => pick(c)}>{headOf(c, month)}{sort.col === c && <span aria-hidden> {sort.dir < 0 ? '↓' : '↑'}</span>}</button>
           </th>))}</tr></thead>
@@ -200,7 +200,7 @@ function TabTable({ tab, findings, open, onOpen, month, lineHref, onLine, groupi
               <tr key={`${f.kind}:${f.title}:${k}`} className={cx('group fr-att-row', `fr-att-${f.colour}`)} aria-selected={open === f} tabIndex={0}
                 onClick={() => onOpen(f)} onKeyDown={e => { if (e.key === 'Enter') onOpen(f) }}>
                 {cols.map((c, j) => <td key={c} className={cellClasses({ first: j === 0, last: j === cols.length - 1,
-                  className: cx(numeric(c) && 'text-right tabular-nums', j === 0 && 'fr-att-name', tone(c, f)) })}>{c === 'sub'
+                  kind: numeric(c) ? 'money' : 'text', className: cx(j === 0 && 'fr-att-name', tone(c, f)) })}>{c === 'sub'
                   ? <span onClick={e => e.stopPropagation()}><RecordLink table="forecasting.forecast_line_month" rowId={f.place?.rowId ?? f.line} name={f.line} href={lineHref(f)} onNavigate={() => onLine(f)} /></span>
                   : c === 'atStore' && f.place ? <span onClick={e => e.stopPropagation()}><StoreLink code={f.place.store} name={show(c, f)} /></span>
                   : c === 'section' && f.place ? <span onClick={e => e.stopPropagation()}><RecordLink table="Section" rowId={`${f.place.store}-${f.place.section}`} name={f.place.section}

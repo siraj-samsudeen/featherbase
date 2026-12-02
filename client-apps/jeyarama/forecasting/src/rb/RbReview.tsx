@@ -67,7 +67,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
   const actor = actorOf(me, person)
   const answer = (l: Line) => <Writes>
     {can(actor, 'change', lineAt(l)) && <ChangeForm key={`${l.rowId}:${review.state.answers[l.rowId]?.value ?? ''}`} l={l} answer={review.state.answers[l.rowId]} month={header.month}
-      onPropose={pr => void review.actions.propose(l, pr)} canAccept={false} modes={['month_value', 'month_percent']} aop
+      onPropose={pr => review.actions.propose(l, pr)} onWithdraw={() => void review.actions.withdraw?.(l)} canAccept={false} modes={['month_value', 'month_percent']} aop
       title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />}
     <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={can(actor, 'ask', lineAt(l)) ? t => void review.actions.ask(l, t) : undefined} />
   </Writes>
@@ -159,7 +159,7 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
     <ReviewTree header={header} view={shown} lines={here} levels={next ? [next] : []} totalLabel={title} firstHeading={next?.name ?? 'Subcategory'}
       sort={sort} onSort={setSort} openNodes={new Set()} onToggleNode={() => {}} open={null} onOpen={() => {}} hrefFor={hrefFor} smallUnder={SMALL_UNDER}
       linePills={l => review.linePills(l, false)} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} />
+      onDrill={n => go([...c, n.label])} onLine={l => setPane({ kind: 'line', l })} valueOnly={valueOnly} rowEnd={info} groups={false} finalOf={review.finalOf} />
   </>
   const paneView = pane && (
     <DrillPane place={place} onClose={() => setPane(null)}

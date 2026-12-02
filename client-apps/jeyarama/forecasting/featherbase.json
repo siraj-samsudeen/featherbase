@@ -8,7 +8,7 @@
   "accent": "blue",
   "server": "dist/server.mjs",
   "client": "dist/client",
-  "entryTable": "forecasting.change_reason",
+  "entryTable": "forecasting.reason",
   "migrations": [
     {
       "id": "month_picker_and_daily_sales",
@@ -2122,6 +2122,223 @@
           }
         }
       ]
+    },
+    {
+      "id": "one_reason_list",
+      "fromVersion": "0.19.0",
+      "toVersion": "0.20.0",
+      "operations": [
+        {
+          "kind": "renameTable",
+          "from": "forecasting.change_reason",
+          "to": "forecasting.reason"
+        },
+        {
+          "kind": "relabelTable",
+          "table": "forecasting.reason",
+          "from": "Change Reason",
+          "to": "Reason"
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "driver",
+            "label": "Driver",
+            "column_type": "Choice",
+            "choices": "Stock\nPrice\nOccasion\nStore\nOne-off order\nForecast\nData",
+            "in_list_view": true,
+            "description": "What kind of reason it is. Blank on a proposed reason until it is promoted."
+          },
+          "position": 3
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "direction",
+            "label": "Direction",
+            "column_type": "Choice",
+            "choices": "more\nfewer\nboth",
+            "choice_labels": {
+              "more": "More sales",
+              "fewer": "Fewer sales",
+              "both": "Both"
+            },
+            "in_list_view": true,
+            "description": "Which way it moves sales: the change form offers it only for a number that way."
+          },
+          "position": 4
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "used_in",
+            "label": "Used In",
+            "column_type": "Choice",
+            "choices": "both\nexplaining_a_day",
+            "choice_labels": {
+              "both": "Changing a forecast and explaining a day",
+              "explaining_a_day": "Explaining a day only"
+            },
+            "description": "Where it is offered."
+          },
+          "position": 5,
+          "backfill": "both"
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "description",
+            "label": "Description",
+            "column_type": "Data",
+            "description": "One line, shown under the reason."
+          },
+          "position": 6
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "status",
+            "label": "Status",
+            "column_type": "Choice",
+            "choices": "official\nproposed",
+            "choice_labels": {
+              "official": "Official",
+              "proposed": "Proposed"
+            },
+            "reqd": true,
+            "in_list_view": true,
+            "description": "Official reasons are offered as tiles; proposed ones were written by people in a comment, and are suggested to the next person until promoted, merged or retired."
+          },
+          "position": 7,
+          "backfill": "official"
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "merged_into",
+            "label": "Merged Into",
+            "column_type": "Reference",
+            "reference_table": "forecasting.reason",
+            "description": "The reason this one was merged into; every use moved there."
+          },
+          "position": 8
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "reason_code",
+            "label": "Code",
+            "column_type": "Data",
+            "reqd": true,
+            "unique": true,
+            "in_list_view": true
+          },
+          "position": 1,
+          "destructive": true
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.reason",
+          "column": {
+            "column_name": "applies_to",
+            "label": "Applies To",
+            "column_type": "Choice",
+            "choices": "both\nmonth\nday",
+            "description": "A month change, a day change, or both."
+          },
+          "position": 8,
+          "destructive": true
+        },
+        {
+          "kind": "alterColumn",
+          "table": "forecasting.forecast_change",
+          "column": "explanation",
+          "from": {
+            "reqd": true,
+            "label": "Explanation",
+            "description": "Why the forecast should change: what Feather Forecast cannot know."
+          },
+          "to": {
+            "reqd": null,
+            "label": "Comment",
+            "description": "The person's own words. Required when no reason is given."
+          }
+        },
+        {
+          "kind": "addTable",
+          "table": {
+            "name": "forecasting.day_explanation_reason",
+            "label": "Day Explanation Reason",
+            "module": "Forecasting",
+            "description": "One reason given for a day's explanation.",
+            "columns": [
+              {
+                "column_name": "reason_code",
+                "label": "Reason",
+                "column_type": "Reference",
+                "reference_table": "forecasting.reason",
+                "reqd": true,
+                "in_list_view": true
+              }
+            ],
+            "kind": "sub_table"
+          }
+        },
+        {
+          "kind": "addColumn",
+          "table": "forecasting.day_explanation",
+          "column": {
+            "column_name": "reasons",
+            "label": "Reasons",
+            "column_type": "Sub-table",
+            "row_table": "forecasting.day_explanation_reason"
+          },
+          "position": 8
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.day_explanation",
+          "column": {
+            "column_name": "causes",
+            "label": "Causes",
+            "column_type": "Text",
+            "reqd": true,
+            "description": "One or more of the causes for the day's direction, one a line (src/causes.ts)."
+          },
+          "position": 9,
+          "destructive": true
+        },
+        {
+          "kind": "dropColumn",
+          "table": "forecasting.day_explanation",
+          "column": {
+            "column_name": "tags",
+            "label": "Tags",
+            "column_type": "Text",
+            "description": "The detail under each cause, one a line, as Cause › Tag."
+          },
+          "position": 9,
+          "destructive": true
+        },
+        {
+          "kind": "alterColumn",
+          "table": "forecasting.day_explanation",
+          "column": "direction",
+          "from": {
+            "description": "Whether the day went below or above Feather Forecast: each has its own causes, and the warehouse tells them apart by this."
+          },
+          "to": {
+            "description": "Whether the day went below or above Feather Forecast: it decides which reasons are offered (fewer sales, or more)."
+          }
+        }
+      ]
     }
   ],
   "tables": [
@@ -2142,6 +2359,23 @@
           "column_type": "Data"
         }
       ]
+    },
+    {
+      "name": "forecasting.day_explanation_reason",
+      "label": "Day Explanation Reason",
+      "module": "Forecasting",
+      "description": "One reason given for a day's explanation.",
+      "columns": [
+        {
+          "column_name": "reason_code",
+          "label": "Reason",
+          "column_type": "Reference",
+          "reference_table": "forecasting.reason",
+          "reqd": true,
+          "in_list_view": true
+        }
+      ],
+      "kind": "sub_table"
     },
     {
       "name": "forecasting.day_explanation",
@@ -2200,20 +2434,13 @@
           "choices": "below\nabove",
           "reqd": true,
           "in_list_view": true,
-          "description": "Whether the day went below or above Feather Forecast: each has its own causes, and the warehouse tells them apart by this."
+          "description": "Whether the day went below or above Feather Forecast: it decides which reasons are offered (fewer sales, or more)."
         },
         {
-          "column_name": "causes",
-          "label": "Causes",
-          "column_type": "Text",
-          "reqd": true,
-          "description": "One or more of the causes for the day's direction, one a line (src/causes.ts)."
-        },
-        {
-          "column_name": "tags",
-          "label": "Tags",
-          "column_type": "Text",
-          "description": "The detail under each cause, one a line, as Cause › Tag."
+          "column_name": "reasons",
+          "label": "Reasons",
+          "column_type": "Sub-table",
+          "row_table": "forecasting.day_explanation_reason"
         },
         {
           "column_name": "note",
@@ -2236,19 +2463,11 @@
       "title_column": "section_name"
     },
     {
-      "name": "forecasting.change_reason",
-      "label": "Change Reason",
+      "name": "forecasting.reason",
+      "label": "Reason",
       "module": "Forecasting",
       "description": "Why a forecast change is asked for: the closed list a Team Leader or Store Manager picks from.",
       "columns": [
-        {
-          "column_name": "reason_code",
-          "label": "Code",
-          "column_type": "Data",
-          "reqd": true,
-          "unique": true,
-          "in_list_view": true
-        },
         {
           "column_name": "label",
           "label": "Reason",
@@ -2257,11 +2476,62 @@
           "in_list_view": true
         },
         {
-          "column_name": "applies_to",
-          "label": "Applies To",
+          "column_name": "driver",
+          "label": "Driver",
           "column_type": "Choice",
-          "choices": "both\nmonth\nday",
-          "description": "A month change, a day change, or both."
+          "choices": "Stock\nPrice\nOccasion\nStore\nOne-off order\nForecast\nData",
+          "in_list_view": true,
+          "description": "What kind of reason it is. Blank on a proposed reason until it is promoted."
+        },
+        {
+          "column_name": "direction",
+          "label": "Direction",
+          "column_type": "Choice",
+          "choices": "more\nfewer\nboth",
+          "choice_labels": {
+            "more": "More sales",
+            "fewer": "Fewer sales",
+            "both": "Both"
+          },
+          "in_list_view": true,
+          "description": "Which way it moves sales: the change form offers it only for a number that way."
+        },
+        {
+          "column_name": "used_in",
+          "label": "Used In",
+          "column_type": "Choice",
+          "choices": "both\nexplaining_a_day",
+          "choice_labels": {
+            "both": "Changing a forecast and explaining a day",
+            "explaining_a_day": "Explaining a day only"
+          },
+          "description": "Where it is offered."
+        },
+        {
+          "column_name": "description",
+          "label": "Description",
+          "column_type": "Data",
+          "description": "One line, shown under the reason."
+        },
+        {
+          "column_name": "status",
+          "label": "Status",
+          "column_type": "Choice",
+          "choices": "official\nproposed",
+          "choice_labels": {
+            "official": "Official",
+            "proposed": "Proposed"
+          },
+          "reqd": true,
+          "in_list_view": true,
+          "description": "Official reasons are offered as tiles; proposed ones were written by people in a comment, and are suggested to the next person until promoted, merged or retired."
+        },
+        {
+          "column_name": "merged_into",
+          "label": "Merged Into",
+          "column_type": "Reference",
+          "reference_table": "forecasting.reason",
+          "description": "The reason this one was merged into; every use moved there."
         },
         {
           "column_name": "sort_order",
@@ -2281,7 +2551,7 @@
           "column_name": "reason_code",
           "label": "Reason",
           "column_type": "Reference",
-          "reference_table": "forecasting.change_reason",
+          "reference_table": "forecasting.reason",
           "reqd": true,
           "in_list_view": true
         }
@@ -2395,10 +2665,9 @@
         },
         {
           "column_name": "explanation",
-          "label": "Explanation",
+          "label": "Comment",
           "column_type": "Text",
-          "reqd": true,
-          "description": "Why the forecast should change: what Feather Forecast cannot know."
+          "description": "The person's own words. Required when no reason is given."
         },
         {
           "column_name": "reasons",
@@ -2670,9 +2939,10 @@
       "can_read": true
     },
     {
-      "table": "forecasting.change_reason",
+      "table": "forecasting.reason",
       "role": "Forecasting Member",
-      "can_read": true
+      "can_read": true,
+      "can_create": true
     },
     {
       "table": "forecasting.forecast_change_reason",
@@ -2773,6 +3043,13 @@
       "table": "forecasting.item_stock",
       "role": "Forecasting Member",
       "can_read": true
+    },
+    {
+      "table": "forecasting.day_explanation_reason",
+      "role": "Forecasting Member",
+      "can_read": true,
+      "can_write": true,
+      "can_create": true
     }
   ],
   "roles": [

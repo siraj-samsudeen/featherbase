@@ -330,6 +330,7 @@ describe('Act as: row_people and Undo, at the edges', () => {
     await save(meena, WORK, { row_id: 'meena-1', title: 'One' })
     expect((await answer(send(admin, 'POST', '/api/row_people', { table: WORK, rows: 'meena-1', columns: ['created_by'] })))[0]).toBe(417)
     expect((await answer(send(admin, 'POST', '/api/row_people', { table: WORK, rows: ['meena-1'], columns: [] })))[0]).toBe(417)
+    expect((await answer(admin.fetch('/api/row_people', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'not json' })))[0]).toBe(417)
     expect(await pinned(admin).post('/api/row_people', { table: WORK, rows: [], columns: ['created_by'] })).toEqual({})
     // Ravi reads only his own rows; decided_by is empty on Meena's.
     expect(await ravi.post('/api/row_people', { table: WORK, rows: ['meena-1'], columns: ['created_by'] })).toEqual({})

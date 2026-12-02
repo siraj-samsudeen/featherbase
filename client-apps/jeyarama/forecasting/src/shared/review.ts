@@ -60,6 +60,8 @@ export interface ProposalActions {
 export interface ReviewActions {
   accept(line: Line): Promise<void>
   propose(line: Line, proposal: Proposal): Promise<void>
+  /** #1500 C12: takes the viewer's own change on a line back, to Feather Forecast. */
+  withdraw?(line: Line): Promise<void>
   ask(line: Line, text: string): Promise<void>
   /** The asker opened a line: its answered questions are seen. */
   seen(line: string): Promise<void>
@@ -113,6 +115,18 @@ export function formFrom(a: Answer): FormValues {
     : { ...base, mode: 'month_percent', value: String(c.percent) }
   return { ...base, mode: 'days', from: c.days[0], to: c.days[c.days.length - 1], dayBy: c.method,
     value: String(c.method === 'percent' ? c.percent : c.value) }
+}
+
+/** What the number box holds (#1500 C9): an amount (in lakh for the month, in rupees for each day), or a change in %.
+ *  A leading + or − (either minus sign), or a trailing %, makes it a %; a bare "10%" is +10%. Null when it is no number. */
+export type Typed = { kind: 'amount'; value: number } | { kind: 'percent'; percent: number }
+export function typedNumber(text: string): Typed | null {
+  const s = text.trim().replace(/[−–]/g, '-').replace(/[₹,\s]/g, '').replace(/l$/i, '')
+  if (!s) return null
+  const isPercent = /%$/.test(s) || /^[+-]/.test(s)
+  const n = Number(s.replace(/%$/, ''))
+  if (!Number.isFinite(n) || s.replace(/%$/, '') === '' || /^[+-]$/.test(s)) return null
+  return isPercent ? { kind: 'percent', percent: n } : { kind: 'amount', value: n }
 }
 
 /** The days from one date to another, both included (YYYY-MM-DD). */
