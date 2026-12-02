@@ -447,17 +447,17 @@ export async function disablePerson(actor: string, person: string, reason: strin
   })
 }
 
-type Note = { subject: string; body: string; email?: boolean; path?: string; ref_table?: string; reference_name?: string }
+export type Note = { subject: string; body: string; email?: boolean; path?: string; ref_table?: string; reference_name?: string }
 const NOTE_FIELDS = ['subject', 'body', 'email', 'path', 'ref_table', 'reference_name'] as const
 
 /** A notice's fields, each read exactly once at the call. */
-function snapshotNote(message: unknown): Readonly<Record<string, unknown>> {
+export function snapshotNote(message: unknown): Readonly<Record<string, unknown>> {
   if (!message || typeof message !== 'object') return Object.freeze({})
   return Object.freeze(Object.fromEntries(NOTE_FIELDS.map((field) => [field, (message as Record<string, unknown>)[field]])))
 }
 
 /** The snapshot as the platform's own strings, or a refusal. A link names one of the app's own Tables. */
-function validNote(app: string, note: Readonly<Record<string, unknown>>): Readonly<Note> {
+export function validNote(app: string, note: Readonly<Record<string, unknown>>): Readonly<Note> {
   const { subject, body, email, path, ref_table, reference_name } = note
   if (typeof subject !== 'string' || !subject.trim() || typeof body !== 'string')
     throw new AppError('ValidationError', 'A notice needs a subject and a body')

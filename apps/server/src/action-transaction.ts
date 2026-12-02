@@ -1,12 +1,34 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { withTransaction } from './db'
 
-const effects = new AsyncLocalStorage<(() => Promise<void>)[]>()
+type Effect = () => Promise<void>
+/** The outermost commit every nested one belongs to: what runs once all of its effects have run (#1510). */
+interface Root { last: Map<string, Effect> }
+interface Scope { effects: Effect[]; root: Root }
 
-export async function afterDocumentCommit(effect: () => Promise<void>): Promise<void> {
+const effects = new AsyncLocalStorage<Scope>()
+
+export async function afterDocumentCommit(effect: Effect): Promise<void> {
   const pending = effects.getStore()
-  if (pending) pending.push(effect)
+  if (pending) pending.effects.push(effect)
   else await effect()
+}
+
+/** #1510: the outermost commit the code in hand runs inside, as a key to keep what it gathers under; undefined outside any. */
+export function commitRoot(): object | undefined {
+  return effects.getStore()?.root
+}
+
+/**
+ * #1510: `effect` runs once, after every effect of the outermost commit has
+ * run, however many times it is asked for under `name` inside it. The effects
+ * that ran first gather what it sends, so a write that rolled back (its effects
+ * dropped with it) adds nothing. Outside any commit it runs at once.
+ */
+export async function afterEveryCommitEffect(name: string, effect: Effect): Promise<void> {
+  const scope = effects.getStore()
+  if (!scope) return effect()
+  if (!scope.root.last.has(name)) scope.root.last.set(name, effect)
 }
 
 export async function actionTransaction<T>(fn: () => Promise<T>): Promise<T> {
@@ -30,16 +52,16 @@ export async function afterCommitOf<T>(commit: () => Promise<T>): Promise<T> {
     // A nested commit is a savepoint. If it rolls back while the outer
     // transaction carries on (#686: one refused import row), its effects
     // describe writes that never happened, so they are dropped with it.
-    const inner: (() => Promise<void>)[] = []
+    const inner: Scope = { effects: [], root: outer.root }
     const result = await effects.run(inner, commit)
-    outer.push(...inner)
+    outer.effects.push(...inner.effects)
     return result
   }
-  const pending: (() => Promise<void>)[] = []
+  const pending: Scope = { effects: [], root: { last: new Map() } }
   const result = await effects.run(pending, commit)
   // Deliberately outside both async-local scopes: nested effect writes use
   // fresh transactions and their normal post-commit semantics.
-  for (const effect of pending) {
+  for (const effect of [...pending.effects, ...pending.root.last.values()]) {
     try { await effect() }
     catch (error) { console.error('Runtime action post-commit effect failed', error) }
   }

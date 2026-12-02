@@ -1,4 +1,5 @@
 import { getSystemSettings } from './settings'
+import { queueSaveNotice } from './app-save-notices'
 import { grantWords } from './app-permission-format'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -47,6 +48,13 @@ interface PackageHookContext {
   reject(message: string, fields?: Record<string, string>): never
 }
 type Validator = (context: PackageHookContext) => void | Promise<void>
+/** #1510: an app's after-save hook: the row as written, read-only, and people.notify, sent once the save commits. */
+interface AfterSaveContext extends Omit<PackageHookContext, 'reject' | 'row' | 'old'> {
+  readonly row: Readonly<Record<string, unknown>>
+  readonly old?: Readonly<Record<string, unknown>>
+  readonly people: { notify(person: string, message: { subject: string; body: string; email?: boolean; path?: string }, options?: { key?: string }): Promise<void> }
+}
+type AfterSaveHook = (context: AfterSaveContext) => void | Promise<void>
 type DestructiveGuard = (context: Pick<PackageHookContext, 'row' | 'user' | 'isNew' | 'reject'>) => void | Promise<void>
 
 // #551 (ADR 0011): an app names the platform version it was built for, dated by
@@ -220,6 +228,8 @@ const manifestSchema = z.object({
   scopedTables: scopedTablesDeclaration.optional(),
   // #1453: the app's roles everyone the org chart gives a place holds, once the instance turns it on.
   orgChartRoles: z.array(z.string().min(1)).refine((roles) => new Set(roles).size === roles.length, 'Each org chart role is named once').optional(),
+  // #1510: the app's own Tables whose after-save hook (the server module's afterSave) may tell people of a save.
+  notifiesOnSave: z.array(z.string().min(1)).refine((tables) => new Set(tables).size === tables.length, 'Each Table is named once').optional(),
   // #642 (E4): the outside sites the app's own pages may frame.
   frameOrigins: z.array(frameOrigin).optional(),
   // #642 (E8): the app's controls in the shared top bar.
@@ -625,6 +635,8 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
   validateAppJobs(manifest.name, manifest, declaredSecrets)
   validateAppCopies(manifest.name, manifest)
   validateScopedTables(manifest.name, manifest.tables, manifest.scopedTables)
+  for (const table of manifest.notifiesOnSave ?? [])
+    if (!names.has(table)) throw new Error(`notifiesOnSave names ${table}, which is not one of the app's own Tables`)
   for (const role of manifest.orgChartRoles ?? [])
     if (!(manifest.roles ?? []).includes(role) || PLATFORM_ROLES.includes(role))
       throw new Error(`orgChartRoles names ${role}, which is not one of the app's own roles`)
@@ -669,6 +681,30 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
           })
         } finally { await access.close(); await base.close() }
       }) }
+    }
+    // #1510: after the row is written, inside the save: the hook may tell people of it (people.notify), each notice
+    // sent once the save commits (app-save-notices.ts), and may read as a validator does; it writes nothing.
+    const notifying = new Set(manifest.notifiesOnSave ?? [])
+    for (const [table, hook] of Object.entries(module.afterSave ?? {})) {
+      if (!names.has(table) || typeof hook !== 'function')
+        throw new Error('After-save hooks must target owned Tables')
+      ;(doc_events[table] ??= {}).after_save = (ctx) => usingTransaction(ctx.tx, async () => {
+        const access = callerDocuments(manifest.name, [...names], ctx.user, appCopyTables(manifest.name))
+        const base = baseTablesReader(manifest.name, manifest.baseTables, linkedTables((await loadAppSetup(manifest.name, manifest)).settings))
+        try {
+          await (hook as AfterSaveHook)({
+            baseTables: base.helper,
+            row: Object.freeze({ ...ctx.row }), ...(ctx.old ? { old: Object.freeze({ ...ctx.old }) } : {}), user: ctx.user, roles: await callerRoles(ctx.user), isNew: ctx.isNew,
+            ...(ctx.undo ? { undo: { session: ctx.undo.session } } : {}),
+            now: new Date().toISOString(), timeZone: (await getSystemSettings()).time_zone,
+            documents: Object.freeze({ get: access.documents.get, list: access.documents.list, members: access.documents.members }),
+            people: Object.freeze({
+              notify: (person: unknown, message: unknown, options?: unknown) =>
+                queueSaveNotice(manifest.name, table, notifying.has(table), person, message, options),
+            }),
+          })
+        } finally { await access.close(); await base.close() }
+      })
     }
     // Destructive operations do not run save validation. Opt in separately
     // without changing existing validators or pre-row lock acquisition.
