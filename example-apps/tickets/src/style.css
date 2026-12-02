@@ -335,3 +335,13 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 /* #1463: a ticket's link to where its work is done, drawn as a secondary button. */
 .open-link { display: inline-block; margin-top: 12px; padding: 7px 14px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-action); font-weight: 600; text-decoration: none; }
 .open-link:hover { background: var(--color-subtle); }
+/* #1492: the status control: the next move leads in its colour (Start green, Resolve blue, Reopen amber); the others open under its ▾. */
+.status-menu { position: relative; display: flex; flex: none; }
+.status-menu > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.status-menu > .status-caret { padding: 5px 8px; border-left: 1px solid rgb(255 255 255 / 0.45); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.status-menu > button:only-child { border-radius: var(--radius-control); }
+.status-menu .status-options { left: 0; right: auto; }
+.header-actions button.move-resolve, .move-dot.move-resolve { background: var(--color-opportunity); border-color: var(--color-opportunity); color: #fff; }
+.header-actions button.move-reopen, .move-dot.move-reopen { background: var(--color-caution); border-color: var(--color-caution); color: #fff; }
+.move-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--color-positive); }
+.move-dot.move-start { background: var(--color-positive); }

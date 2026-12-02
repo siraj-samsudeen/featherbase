@@ -216,16 +216,12 @@ function availableActions(now: {
     tab: 'Workflow',
     target: `action-${key}`,
   })
-  // One next state leads: Start while the ticket is new, else Resolve. Resolving a new ticket and
-  // cancelling one come last, under More when the row is full (#1492).
+  // #1492: the status moves, in order; the header draws them as one control (StatusMenu).
   if (now.moves?.start) actions.push(workflow('start', 'Start'))
-  else if (now.moves?.resolve) actions.push(workflow('resolve', 'Resolve ticket'))
+  if (now.moves?.resolve) actions.push(workflow('resolve', 'Resolve ticket'))
   if (now.moves?.reopen) actions.push(workflow('reopen', 'Reopen ticket'))
   if (now.handOver) actions.push(workflow('hand_over', 'Hand over'))
-  const last: HeaderAction[] = [
-    ...(now.moves?.start && now.moves.resolve ? [workflow('resolve', 'Resolve ticket')] : []),
-    ...(now.moves?.cancel ? [workflow('cancel', 'Cancel ticket')] : []),
-  ]
+  const last: HeaderAction[] = now.moves?.cancel ? [workflow('cancel', 'Cancel ticket')] : []
   if (!now.support) return [...actions, ...wording, ...last]
   if (now.access) {
     if (now.capabilities.verify && !now.resolved)
@@ -254,12 +250,15 @@ function TicketActions({
   actions: HeaderAction[]
   choose: (action: HeaderAction) => void
 }) {
-  // #1492: Cancel stands apart at the row's right end, red, never under More.
+  // #1492: Cancel stands apart at the row's right end, red, never under More; the status moves
+  // (Start, Resolve, Reopen) are one control at its start, the next one leading, the rest under its ▾.
   const cancel = all.find((item) => item.key === 'cancel')
-  const actions = all.filter((item) => item !== cancel)
+  const status = all.filter((item) => STATUS_MOVES.includes(item.key))
+  const actions = all.filter((item) => item !== cancel && !status.includes(item))
   const end = useRef<HTMLButtonElement>(null)
+  const start = useRef<HTMLDivElement>(null)
   // #1233 (UX spec 4): the next state first, as the primary button, then Add note, then the rest.
-  const lead = actions.find((item) => !SIDE_ACTIONS.includes(item.key))
+  const lead = status.length ? undefined : actions.find((item) => !SIDE_ACTIONS.includes(item.key))
   const note = actions.find((item) => item.key === 'note')
   const ordered = [lead, note, ...actions.filter((item) => item !== lead && item !== note)].filter((item) => !!item)
   // #1252: as many show as buttons as fit the row; only the rest go under More, recounted on resize.
@@ -271,7 +270,7 @@ function TicketActions({
     const recount = () => {
       if (!row.current || !ruler.current) return
       const widths = [...ruler.current.children].map((button) => button.getBoundingClientRect().width)
-      const reserved = end.current ? end.current.getBoundingClientRect().width + ACTION_GAP : 0
+      const reserved = [end.current, start.current].reduce((sum, box) => sum + (box ? box.getBoundingClientRect().width + ACTION_GAP : 0), 0)
       setFits(fitCount(widths.slice(0, -1), widths.at(-1) ?? 0, Math.max(0, row.current.clientWidth - reserved), ACTION_GAP))
     }
     recount()
@@ -279,13 +278,14 @@ function TicketActions({
     const observer = new ResizeObserver(recount)
     observer.observe(row.current)
     return () => observer.disconnect()
-  }, [keys, !!cancel])
-  if (!ordered.length && !cancel) return null
+  }, [keys, !!cancel, status.map((item) => item.key).join()])
+  if (!ordered.length && !cancel && !status.length) return null
   const shown = ordered.slice(0, fits)
   const menu = ordered.slice(fits)
   const style = (item: HeaderAction) => (item === lead ? 'primary' : 'secondary')
   return (
     <div className="header-actions" role="group" aria-label="Actions on this ticket" ref={row}>
+      {status.length > 0 && <StatusMenu moves={status} choose={choose} box={start} />}
       {shown.map((item) => (
         <button key={item.key} type="button" className={style(item)} onClick={() => choose(item)}>{item.label}</button>
       ))}
@@ -304,6 +304,38 @@ function TicketActions({
   )
 }
 const ACTION_GAP = 6
+const STATUS_MOVES = ['start', 'resolve', 'reopen']
+// #1492: the next status move leads in its own colour; the others open under its ▾, each marked with its colour.
+function StatusMenu({ moves, choose, box }: { moves: HeaderAction[]; choose: (action: HeaderAction) => void; box: React.RefObject<HTMLDivElement | null> }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !box.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+  }, [open])
+  const [lead, ...rest] = moves
+  return (
+    <div className={`status-menu move-${lead.key}`} ref={box}>
+      <button type="button" className={`primary move-${lead.key}`} onClick={() => choose(lead)}>{lead.label}</button>
+      {rest.length > 0 && (
+        <button type="button" className={`primary move-${lead.key} status-caret`} aria-label="Other status changes" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>▾</button>
+      )}
+      {open && (
+        <div className="more-menu status-options" role="menu" aria-label="Other status changes">
+          {rest.map((item) => (
+            <button key={item.key} type="button" role="menuitem" onClick={() => { setOpen(false); choose(item) }}>
+              <span className={`move-dot move-${item.key}`} aria-hidden="true" />{item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 /** How many buttons of these widths fit in `available`: all of them, or as many as leave room for More (at least one).
  *  A row not laid out yet (width 0) shows them all. */
 export function fitCount(widths: number[], more: number, available: number, gap: number): number {
