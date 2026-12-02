@@ -31,6 +31,7 @@ import { useFilters } from '../shared/FilterBar'
 import { chosenWords } from '../shared/filters'
 import '../shared/forecasting.css'
 import './storeManager.css'
+import { Writes } from '../shared/LookOnly'
 
 /** One row of views, Help last (the prototype's views()): The Store, Approvals, the Section Board. */
 const SCREENS = ['store', 'approvals', 'board', 'help']
@@ -115,7 +116,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // ---- an opened subcategory: the Team Leader's proposal, the Store Manager's own change, questions ----
   const answer = (l: Line): ReactNode => {
     const p = review.proposalOf(l)
-    return <>
+    return <Writes>
       {p && <><h4>{p.role}'s proposal</h4><ProposalCard p={p} line={l} actions={may('approve', l) || may('send_back', l) ? review.proposalActions : null}
         may={{ approve: may('approve', l), sendBack: may('send_back', l) }} hrefFor={hrefFor} title={false} /></>}
       {p?.state !== 'waiting' && may('change', l) && (
@@ -123,7 +124,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
           onPropose={pr => review.actions.propose(l, pr)} onWithdraw={() => void review.actions.withdraw?.(l)} canAccept={false} modes={['month_value', 'month_percent', 'days']} aop
           title="Your own change" sendLabel="Save my change" doneWords="You set" doneTail="" />)}
       <Questions l={l} questions={review.state.questions.filter(q => q.line === l.rowId)} initial={header.person.slice(0, 1)} onAsk={may('ask', l) ? t => void review.actions.ask(l, t) : undefined} />
-    </>
+    </Writes>
   }
 
   // ---- the tiles: the store's totals and the Team Leaders' review ----
