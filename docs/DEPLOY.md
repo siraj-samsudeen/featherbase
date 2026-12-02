@@ -904,6 +904,16 @@ recovery:** restore the exact target artifact and activate it. There is no
 down migration. A lost response is safe to retry with the same version and
 `planId`. Never use a reset or demo seed as an application migration.
 
+An app may declare the fixed rows its code relies on, on its own Tables (`rows`
+in `featherbase.json`, #1505). Install creates them, and every upgrade brings
+them in step with its version: it creates missing rows, sets changed values and
+reactivates retired rows. An instance's row under a declared id is taken over,
+never duplicated. A row the version stops declaring is retired, never deleted.
+Each write is an `app_row_*` line in the Activity Log, and an
+`app_row_overwritten` line names any value the instance held differently. The
+declared fields are read-only in Admin. Rows the instance made itself are never
+touched.
+
 An upgrade grants only on the app's own Tables or a Table it adds (#1169); a
 permission on a platform Table, such as `Comment`, is refused as "Permission or
 package identity changes are unsupported". Such a grant is made by hand, once
