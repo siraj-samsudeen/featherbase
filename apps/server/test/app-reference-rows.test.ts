@@ -14,6 +14,8 @@ import { retireDoc } from '../src/document'
 import { registerController, unregisterController, type TableController } from '../src/controllers'
 import { declaredTableSchema, replayForward, sameDeclaration, validateMigrations, type DeclaredTable, type PackageMigration } from '../src/runtime-migrations'
 import { expectRefused } from './fixtures'
+import { actorNames } from '../src/actor-names'
+import { migrationSchema } from '../src/runtime-migrations'
 
 const REASON = {
   name: 'other.reason', label: 'Reason', module: 'Other', id_pattern: 'prompt', title_column: 'label',
@@ -67,6 +69,8 @@ describe('declared reference rows: install and Admin (#1505)', () => {
       await discoverPackages([v1])
       await admin.post('/api/install_app', { name: 'other' })
       expect(await stored('alpha')).toMatchObject({ label: 'Alpha', direction: 'more', sort_order: 1, created_by: 'app-declaration:other' })
+      // Who made them reads as the app.
+      expect(await actorNames(['app-declaration:other'])).toEqual(new Map([['app-declaration:other', 'Other tasks app']]))
       expect(await activity('app_row_added')).toEqual(['app_row_added other@0.0.1: other.reason alpha', 'app_row_added other@0.0.1: other.reason beta'])
 
       // The form learns which fields are the app's, and why.
@@ -222,6 +226,12 @@ describe('declared reference rows: the declaration (#1505)', () => {
     final.title_column = 'title'
     expect(validateMigrations('other', '2.0.0', [final], history)).toEqual([])
     expect(replayForward('other', [], history[0].operations)).toEqual([final])
+  })
+
+  it('refuses an alterRow whose from and to name different columns', () => {
+    const parsed = migrationSchema.safeParse({ id: 'x', fromVersion: '1.0.0', toVersion: '2.0.0',
+      operations: [{ kind: 'alterRow', table: 'other.reason', row_id: 'alpha', from: { label: 'Alpha' }, to: { sort_order: 2 } }] })
+    expect(parsed.error?.issues.map(i => i.message)).toEqual(['alterRow names the same columns in from and to'])
   })
 
   it('refuses a row changed without a step, as it refuses a column', () => {

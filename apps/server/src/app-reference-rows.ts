@@ -9,7 +9,7 @@
 // the app's own actor, and each one is a line in the Activity Log. Rows the
 // app does not declare are the instance's: never touched.
 import { sql } from './db'
-import { AppError } from './errors'
+import { AppError, orWhenRefused } from './errors'
 import { logActivity } from './audit'
 import { reactivateDoc, retireDoc, saveDoc } from './document'
 import { declarationActor } from './managed-settings'
@@ -60,14 +60,11 @@ export async function syncDeclaredRows(app: string, version: string, target: Dec
   const writer = declarationActor(app)
   const priorOf = priorByName(opts.prior ?? [], opts.operations ?? [])
   for (const table of target) for (const row of table.rows ?? []) {
-    try {
-      await runAsSystemActor(writer, () => syncRow(app, version, table.name, row, new Set(table.seeded_columns ?? []),
-        priorOf(table.name)?.rows?.find(r => r.row_id === row.row_id), writer, actor))
-    } catch (error) {
+    await orWhenRefused(() => runAsSystemActor(writer, () => syncRow(app, version, table.name, row, new Set(table.seeded_columns ?? []),
+      priorOf(table.name)?.rows?.find(r => r.row_id === row.row_id), writer, actor)), (error) => {
       // Which row, for whoever reads the refused install or upgrade.
-      if (error instanceof AppError) throw new AppError(error.type, `The declared row ${table.name} ${row.row_id}: ${error.message}`, error.fields)
-      throw error
-    }
+      throw new AppError(error.type, `The declared row ${table.name} ${row.row_id}: ${error.message}`, error.fields)
+    })
   }
 }
 
