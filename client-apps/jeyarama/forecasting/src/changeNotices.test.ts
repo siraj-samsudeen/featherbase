@@ -110,6 +110,11 @@ describe('withdraw', () => {
     const sent = await run('u_kavya', 'Category Head', row, { old: { change_status: 'approved' } })
     expect(sent).toEqual([expect.objectContaining({ person: 'u_meena', key: 'withdrew:chg-C1', subject: 'Kavya (Category Head) withdrew their change to Kurti Short at ATK' })])
   })
+  it('a change revised by its maker (the new one replaces it, then it is withdrawn) tells only of the new one', async () => {
+    const newer = line('C1', 'Kurti Short', 'Kurti', 100000, 70000, { row_id: 'chg-new', replaces_change: 'chg-C1' })
+    const row = line('C1', 'Kurti Short', 'Kurti', 100000, 80000, { change_status: 'withdrawn' })
+    expect(await run('u_kavya', 'Category Head', row, { old: { change_status: 'approved' }, saved: [newer] })).toEqual([])
+  })
   it('a batch withdrawn tells once, counting its lines', async () => {
     const lines = [line('C1', 'Kurti Short', 'Kurti', 1, 1, { change_batch: 'b4', change_status: 'withdrawn' }), line('C2', 'Kurti Long', 'Kurti', 1, 1, { change_batch: 'b4', change_status: 'withdrawn' })]
     const sent = await run('u_rb', 'Chief Executive', lines[1], { old: { change_status: 'approved' }, saved: [lines[0]] })
