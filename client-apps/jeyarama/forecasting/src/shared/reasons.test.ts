@@ -1,6 +1,6 @@
 // #1500: one list of reasons, forecasting.reason, for a forecast change and for explaining a day.
 import { describe, expect, it } from 'vitest'
-import { labelOf, resolve, offeredFor, readyToPromote, reasonsFrom, suggestionsFor, usesFrom, type ReasonRow } from './reasons'
+import { labelOf, proposedReasonRow, resolve, offeredFor, readyToPromote, reasonsFrom, suggestionsFor, usesFrom, type ReasonRow } from './reasons'
 
 const row = (row_id: string, label: string, direction: string | null, more: Partial<ReasonRow> = {}): ReasonRow =>
   ({ row_id, label, direction, used_in: 'both', status: 'official', sort_order: null, ...more })
@@ -56,6 +56,12 @@ describe('the comment suggests what others wrote', () => {
   it('never suggests an official, a retired or a merged reason', () => {
     expect(codes(suggestionsFor(LIST, 'stock'))).toEqual([])
     expect(codes(suggestionsFor(LIST, 'logged'))).toEqual([])
+  })
+})
+
+describe('what a person writes, with no reason ticked', () => {
+  it("is a proposed reason, its status sent with it (the platform checks required columns before the app's rule)", () => {
+    expect(proposedReasonRow('  Parking   closed for metro work ')).toEqual({ label: 'Parking closed for metro work', status: 'proposed' })
   })
 })
 
