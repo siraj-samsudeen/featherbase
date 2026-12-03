@@ -116,9 +116,10 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     approvedDelta: (lines: Line[]) => lines.reduce((t, l) => t + deltaOf(l), 0),
     /** #1500 D14: a line's agreed number: the viewer's own change, else an approved one, else Feather Forecast. */
     finalOf: (l: Line) => l.fc + deltaOf(l),
-    /** A subcategory's pills: its proposal and an open question. A change shows in the Change column (#1500 D18). */
-    linePills: (l: Line, approver: boolean): ReactNode[] => {
-      const out = proposalPills(byLine.get(l.rowId), approver)
+    /** A subcategory's pills: its proposal and an open question. A change shows in the Change column (#1500 D18).
+     *  `proposal`: the one change a row stands for (an Approvals row, #1514); else the subcategory's newest. */
+    linePills: (l: Line, approver: boolean, proposal?: ProposalItem): ReactNode[] => {
+      const out = proposalPills(proposal ?? byLine.get(l.rowId), approver)
       // #1509: the line's change is one line of a change to a total
       const batch = parseBatch(state.answers[l.rowId]?.batch)
       if (batch) out.push(<Hover key="b" text={`Part of your change to ${totalWords(batch.path)}`}><Chip hue="blue" compact>batch</Chip></Hover>)
