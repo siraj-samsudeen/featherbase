@@ -16,6 +16,7 @@ import { getMeta, ROW_KEY, type TableMeta } from './meta'
 import { filterReadFields, isPrivileged, permittedColumns } from './permissions'
 import { writeRetirement } from './document'
 import { afterCommitOf } from './action-transaction'
+import { getSystemSettings } from './settings'
 import { readsRow } from './runtime-mail'
 import { isBound } from './sources/dispatch'
 import { canRetire, tableRelation } from './table-engine'
@@ -216,6 +217,25 @@ export async function actSession(user: SessionUser, id: string) {
     people: [...new Set(out.map((c) => c.person_name))],
     changes: out,
   }
+}
+
+/**
+ * #1508: the signed-in tester's own Act as sessions, newest first: those started today (the instance's time zone),
+ * or with `all`, every one. Each with how many rows it changed and as whom, so a change made in an earlier session
+ * can be found and undone. Only the caller's own; anyone else's stay on the Access Log.
+ */
+export async function mySessions(user: SessionUser, all = false) {
+  const zone = (await getSystemSettings()).time_zone || 'Asia/Kolkata'
+  const sessions = await sql`select s.id, s.started_at, s.ended_at, s.undone_at,
+      (select count(*)::int from act_as_change c where c.session = s.id) as changes,
+      coalesce((select array_agg(distinct c.person) from act_as_change c where c.session = s.id), '{}') as people
+    from act_as_session s
+    where s.tester = ${user.row_id}
+      and (${all} or s.started_at >= (date_trunc('day', now() at time zone ${zone}) at time zone ${zone}))
+    order by s.started_at desc, s.id desc limit 200`
+  const names = await actorNames(sessions.flatMap((s) => s.people as string[]))
+  return { sessions: sessions.map((s) => ({ id: String(s.id), started_at: iso(s.started_at), ended_at: iso(s.ended_at), undone_at: iso(s.undone_at),
+    changes: Number(s.changes), people: (s.people as string[]).map((p) => names.get(p) ?? 'Unknown person').sort() })) }
 }
 
 const key = (meta: TableMeta) => meta.row_key

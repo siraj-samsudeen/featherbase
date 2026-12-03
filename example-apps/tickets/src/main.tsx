@@ -51,7 +51,7 @@ const EMPTY: Record<string, [string, string]> = {
   mine: ["You haven't raised a ticket yet", 'Create a request when you need a hand.'],
   assigned: ['Nothing assigned to you right now', 'Tickets assigned to you show here until they are done.'],
 }
-const BUILT_IN_STATES = ['New', 'Needs verification', 'Awaiting approval', 'Approved', 'Rejected', 'Policy review', 'In progress', 'Resolved']
+const BUILT_IN_STATES = ['New', 'Needs verification', 'Awaiting approval', 'Approved', 'Rejected', 'Policy review', 'In progress', 'Resolved', 'Cancelled']
 function App() {
   const [session, setSession] = useState<Session | null>(null),
     [tickets, setTickets] = useState<Ticket[]>([]),
@@ -221,7 +221,8 @@ function App() {
   const views = [
     ['all', 'All Tickets'],
     ['mine', 'My Requests'],
-    ...(session?.capabilities.support ? [['assigned', 'Assigned To Me']] : []),
+    // #1492: anyone work can be assigned to (support or the assignees setting) sees what is assigned to them.
+    ...(session?.capabilities.support || session?.capabilities.assignable ? [['assigned', 'Assigned To Me']] : []),
   ] as const
   const viewName = views.find(([key]) => key === view)?.[1] ?? 'All Tickets'
   const typeCounts = new Map<string, number>()

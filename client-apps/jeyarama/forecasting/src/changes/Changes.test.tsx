@@ -52,6 +52,10 @@ describe('the Changes page names people by the platform\'s label (#1498)', () =>
     // another Tara is not "You"
     expect(text(page(feed, 'u_tara2'))).not.toMatch(/\bYou\b/)
   })
+  it('keeps the mark on "You": while Sam acts as Tara, Tara\'s page says Sam made it (staging, 03-Dec-2026)', () => {
+    const feed = feedFrom([row({})], lines, { C1: { created_by: { ...tara, acting: { tester: sam } } } })
+    expect(text(page(feed, 'u_tara'))).toContain('You · by Sam (acting)')
+  })
 })
 
 describe('a change to a total (#1509)', () => {

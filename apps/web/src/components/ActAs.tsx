@@ -8,6 +8,7 @@ import { ApiError, api } from '../lib/api'
 import { PrincipalLink, usePrincipalNameState } from '../lib/people'
 import { useCapabilities } from '../lib/session'
 import { useChangeFormat } from '../lib/change-format'
+import { ACCOUNT_ACT_AS_SESSIONS_PATH } from 'shared'
 import { ActingBy as SharedActingBy, Notice, RecordLink, TOP_LAYER_COVER, buttonClasses, cardClasses, fmtCount, fmtInstant, useTopLayerCover } from '@featherbase/shop-floor'
 
 /** Who really made a change that reads as someone else's. Names come with it where the server sends them. */
@@ -86,6 +87,54 @@ export const actSessionQuery = (session: string) => ({
   queryKey: ['act-session', session],
   queryFn: () => api.get<ActSession>(`/api/view_as/sessions/${encodeURIComponent(session)}`),
 })
+
+/** #1508: one of the tester's own Act as sessions, as GET /api/view_as/sessions lists them. */
+export interface MyActSession { id: string; started_at: string | null; ended_at: string | null; undone_at: string | null; changes: number; people: string[] }
+
+/**
+ * #1508: the tester's own Act as sessions, newest first: today's (`all` false) or every one. Each opens to its
+ * changes, each a link, and its own Undo (ActSessionChanges), so a change made before an Exit can still be found
+ * and undone. A session that changed nothing is left out; so is `current`, which is shown above.
+ */
+export function ActSessionsList({ all, current }: { all: boolean; current?: string | null }) {
+  const found = useQuery({
+    queryKey: ['act-sessions', all],
+    queryFn: () => api.get<{ sessions: MyActSession[] }>(`/api/view_as/sessions${all ? '?all=1' : ''}`),
+  })
+  const shown = (found.data?.sessions ?? []).filter((s) => s.id !== current && s.changes > 0)
+  if (found.isError) return <p role="alert" className="text-sm text-negative">Your sessions could not be read.</p>
+  if (!found.data) return <p className="text-sm text-ink-subtle">Loading…</p>
+  if (!shown.length) return <p className="m-0 text-sm text-ink-subtle" data-testid="act-sessions-none">{all ? 'None of your sessions changed anything.' : 'None today changed anything.'}</p>
+  return <div className="flex flex-col gap-2" data-testid="act-sessions-list">{shown.map((s) => <OneActSession key={s.id} session={s} />)}</div>
+}
+
+/** The Act as pop-up's part (#1508): today's earlier sessions, and the page with all of them. */
+export function EarlierActSessions({ current }: { current?: string | null }) {
+  return (
+    <section data-testid="earlier-act-sessions" className="flex flex-col gap-2 border-t border-border pt-2">
+      <h2 className="m-0 text-sm font-semibold text-ink">Earlier today</h2>
+      <ActSessionsList all={false} current={current} />
+      <div>
+        <a href={ACCOUNT_ACT_AS_SESSIONS_PATH} data-testid="all-act-sessions"
+          className="rounded-control text-sm text-action underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus">Your earlier sessions</a>
+      </div>
+    </section>
+  )
+}
+
+/** One session: when it ran, whom the tester acted as, how many changes; opens to them and its Undo. */
+function OneActSession({ session }: { session: MyActSession }) {
+  const [open, setOpen] = useState(false)
+  const when = session.started_at ? `${fmtInstant(session.started_at)}${session.ended_at ? ` – ${fmtInstant(session.ended_at)}` : ''}` : 'Earlier'
+  return (
+    <div data-testid="act-session-item" className="flex flex-col gap-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-left text-sm text-ink hover:underline">
+        {when} · acting as {namesOf(session.people)} · {countOf(session.changes)}{session.undone_at ? ' · undone' : ''}
+      </button>
+      {open && <div className="pl-3"><ActSessionChanges session={session.id} /></div>}
+    </div>
+  )
+}
 
 /** "Meena Leader and Arun Manager". */
 export const namesOf = (people: string[]) => people.length > 1 ? `${people.slice(0, -1).join(', ')} and ${people.at(-1)}` : people[0] ?? 'someone'

@@ -16,7 +16,7 @@ import { configuredTypes, display, fields, kindLabel, person, short, stateLabel,
 import { Label, Structured, TypeSelect } from './ticket-fields'
 import { REPORT_FEEDBACK } from './report-feedback'
 import { ReportFeedbackFacts } from './report-feedback-facts'
-import { StatePill } from './ticket-state'
+import { StatePill, status } from './ticket-state'
 import { RulesCard, type Rule } from './rules'
 import { CoveredRowsCard, coveredFact, type Covered } from './covered-rows'
 import { SubTicketsCard, TicketLink, subTicketsFact } from './sub-tickets'
@@ -114,6 +114,8 @@ function ActionForm({
   disabled,
   reason,
   button,
+  close,
+  danger,
 }: {
   title: string
   name: string
@@ -122,6 +124,9 @@ function ActionForm({
   disabled?: boolean
   reason?: string
   button?: string
+  close?: () => void
+  /** #1492: an act that closes the ticket without doing its work, drawn red. */
+  danger?: boolean
 }) {
   return (
     <section className="card" id={`action-${name}`}>
@@ -131,14 +136,21 @@ function ActionForm({
           e.preventDefault()
           const form = e.currentTarget
           const values = Object.fromEntries(new FormData(form))
-          if (await mutate(name, values)) form.reset()
+          if (await mutate(name, values)) { form.reset(); close?.() }
         }}
       >
         <fieldset disabled={disabled}>
           {children}
-          <button className="secondary" type="submit">
-            {button ?? title}
-          </button>
+          {close ? (
+            <div className="actions">
+              <button type="button" onClick={close}>Close</button>
+              <button className={danger ? 'danger' : 'primary'} type="submit">{danger && <span aria-hidden="true">✕ </span>}{button ?? title}</button>
+            </div>
+          ) : (
+            <button className="secondary" type="submit">
+              {button ?? title}
+            </button>
+          )}
         </fieldset>
         {reason && <p className="fine">{reason}</p>}
       </form>
@@ -184,6 +196,9 @@ function availableActions(now: {
   // #918: the moves this ticket's type allows the viewer now (null when the
   // type declares none); the server decides which, for requesters too.
   transitions: TicketAction[] | null
+  // #1492: the moves the server lets this viewer make on a plain ticket, and whether they may hand it over.
+  moves: Moves | undefined
+  handOver: boolean
 }): HeaderAction[] {
   const actions: HeaderAction[] = (now.transitions ?? []).map((transition) => ({
     key: `transition:${transition.action}`,
@@ -195,13 +210,19 @@ function availableActions(now: {
   const wording: HeaderAction[] = now.rewordable
     ? [{ key: 'wording', label: 'Correct the wording', tab: 'Request', target: 'action-wording' }]
     : []
-  if (!now.support) return [...actions, ...wording]
   const workflow = (key: string, label: string): HeaderAction => ({
     key,
     label,
     tab: 'Workflow',
     target: `action-${key}`,
   })
+  // #1492: the status moves, in order; the header draws them as one control (StatusMenu).
+  if (now.moves?.start) actions.push(workflow('start', 'Start'))
+  if (now.moves?.resolve) actions.push(workflow('resolve', 'Resolve ticket'))
+  if (now.moves?.reopen) actions.push(workflow('reopen', 'Reopen ticket'))
+  if (now.handOver) actions.push(workflow('hand_over', 'Hand over'))
+  const last: HeaderAction[] = now.moves?.cancel ? [workflow('cancel', 'Cancel ticket')] : []
+  if (!now.support) return [...actions, ...wording, ...last]
   if (now.access) {
     if (now.capabilities.verify && !now.resolved)
       actions.push(workflow('verify', 'Record verification'))
@@ -209,12 +230,7 @@ function availableActions(now: {
       actions.push(workflow('decide', 'Decide'))
     if (now.capabilities.fulfill && now.state === 'approved')
       actions.push(workflow('fulfill', 'Record fulfillment'))
-  } else if (!now.transitions)
-    actions.push(
-      now.resolved
-        ? workflow('reopen', 'Reopen ticket')
-        : workflow('resolve', 'Resolve ticket'),
-    )
+  }
   if (now.editable)
     actions.push({ key: 'edit', label: 'Edit request', tab: 'Request', target: 'action-edit' })
   actions.push(
@@ -222,19 +238,29 @@ function availableActions(now: {
     { key: 'evidence', label: 'Record evidence', tab: 'Evidence', target: 'action-evidence' },
     { key: 'link', label: 'Link work', tab: 'Evidence', target: 'action-link' },
     { key: 'note', label: 'Add note', tab: 'Activity', target: 'action-note' },
+    ...last,
   )
   return actions
 }
 // The header's actions row. Each button opens the form that does the work.
 function TicketActions({
-  actions,
+  actions: all,
   choose,
+  ticket,
 }: {
   actions: HeaderAction[]
   choose: (action: HeaderAction) => void
+  ticket: Ticket
 }) {
+  // #1492: Cancel stands apart at the row's right end, red, never under More; the status moves
+  // (Start, Resolve, Reopen) are one control at its start, the next one leading, the rest under its ▾.
+  const cancel = all.find((item) => item.key === 'cancel')
+  const moving = all.filter((item) => STATUS_MOVES.includes(item.key))
+  const actions = all.filter((item) => item !== cancel && !moving.includes(item))
+  const end = useRef<HTMLButtonElement>(null)
+  const start = useRef<HTMLDivElement>(null)
   // #1233 (UX spec 4): the next state first, as the primary button, then Add note, then the rest.
-  const lead = actions.find((item) => !SIDE_ACTIONS.includes(item.key))
+  const lead = moving.length ? undefined : actions.find((item) => !SIDE_ACTIONS.includes(item.key))
   const note = actions.find((item) => item.key === 'note')
   const ordered = [lead, note, ...actions.filter((item) => item !== lead && item !== note)].filter((item) => !!item)
   // #1252: as many show as buttons as fit the row; only the rest go under More, recounted on resize.
@@ -246,24 +272,31 @@ function TicketActions({
     const recount = () => {
       if (!row.current || !ruler.current) return
       const widths = [...ruler.current.children].map((button) => button.getBoundingClientRect().width)
-      setFits(fitCount(widths.slice(0, -1), widths.at(-1) ?? 0, row.current.clientWidth, ACTION_GAP))
+      const reserved = [end.current, start.current].reduce((sum, box) => sum + (box ? box.getBoundingClientRect().width + ACTION_GAP : 0), 0)
+      setFits(fitCount(widths.slice(0, -1), widths.at(-1) ?? 0, Math.max(0, row.current.clientWidth - reserved), ACTION_GAP))
     }
     recount()
     if (typeof ResizeObserver !== 'function' || !row.current) return
     const observer = new ResizeObserver(recount)
     observer.observe(row.current)
     return () => observer.disconnect()
-  }, [keys])
-  if (!ordered.length) return null
+  }, [keys, !!cancel, moving.map((item) => item.key).join()])
+  if (!ordered.length && !cancel && !moving.length) return null
   const shown = ordered.slice(0, fits)
   const menu = ordered.slice(fits)
   const style = (item: HeaderAction) => (item === lead ? 'primary' : 'secondary')
   return (
     <div className="header-actions" role="group" aria-label="Actions on this ticket" ref={row}>
+      {moving.length > 0 && <StatusMenu moves={moving} choose={choose} box={start} ticket={ticket} />}
       {shown.map((item) => (
         <button key={item.key} type="button" className={style(item)} onClick={() => choose(item)}>{item.label}</button>
       ))}
       {menu.length > 0 && <MoreActions actions={menu} choose={choose} />}
+      {cancel && (
+        <button type="button" className="secondary danger end-action" ref={end} onClick={() => choose(cancel)}>
+          <span aria-hidden="true">✕ </span>{cancel.label}
+        </button>
+      )}
       {/* Every button at its own width, unseen, so the row knows how many fit. */}
       <div className="header-actions-ruler" ref={ruler} aria-hidden="true" inert>
         {ordered.map((item) => <button key={item.key} type="button" tabIndex={-1} className={style(item)}>{item.label}</button>)}
@@ -273,6 +306,48 @@ function TicketActions({
   )
 }
 const ACTION_GAP = 6
+const STATUS_MOVES = ['start', 'resolve', 'reopen']
+// #1492: the next status move leads in its own colour; the others open under its ▾, each marked with its colour.
+function StatusMenu({ moves, choose, box, ticket }: { moves: HeaderAction[]; choose: (action: HeaderAction) => void; box: React.RefObject<HTMLDivElement | null>; ticket: Ticket }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !box.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+  }, [open])
+  // Where each move takes the ticket, as the server moves it (a configured type's own states, else the built-in ones).
+  const type = configuredTypes[ticket.kind]
+  const where: Record<string, string> = {
+    start: `Moves to ${type?.states[1] ?? 'In progress'}`,
+    resolve: `Moves to ${type?.done[0] ?? 'Resolved'} · asks a reason`,
+    reopen: `Back to ${type ? 'an open state' : 'In progress'} · asks a reason`,
+  }
+  return (
+    <div className="status-menu" ref={box}>
+      <button type="button" className={`status-trigger status-${status(ticket)}`} aria-label={`Change status from ${ticket.ticket_state}`}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="status-label">Status:</span><span className="status-value">{stateLabel(ticket.ticket_state)}</span>
+        <svg className="status-arrow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="more-menu status-options" role="menu" aria-label="Change status">
+          {moves.map((item) => (
+            <button key={item.key} type="button" role="menuitem" onClick={() => { setOpen(false); choose(item) }}>
+              <span className={`move-bar move-${item.key}`} aria-hidden="true" />
+              <span className="move-text"><span className="move-name">{item.label}</span><small>{where[item.key]}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 /** How many buttons of these widths fit in `available`: all of them, or as many as leave room for More (at least one).
  *  A row not laid out yet (width 0) shows them all. */
 export function fitCount(widths: number[], more: number, available: number, gap: number): number {
@@ -288,7 +363,25 @@ export function fitCount(widths: number[], more: number, available: number, gap:
   return Math.max(1, count)
 }
 // What any ticket offers beside its next state: working on it rather than moving it.
-const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note']
+const SIDE_ACTIONS = ['edit', 'wording', 'evidence', 'link', 'note', 'hand_over', 'cancel']
+// #1492: the moves whose form opens in the Workflow tab only when chosen.
+const MOVE_FORMS = ['resolve', 'reopen', 'cancel', 'hand_over']
+type Moves = { start: boolean; resolve: boolean; reopen: boolean; cancel?: boolean }
+type Person = { row_id: string; full_name: string }
+// #1492: the assignee hands the ticket to someone Tickets assigns work to; the server emails them.
+function HandOver({ people, mutate, busy, close }: { people: Person[]; mutate: Mutate; busy: boolean; close: () => void }) {
+  return (
+    <ActionForm title="Hand over" name="hand_over" mutate={mutate} disabled={busy} close={close}
+      reason="The new assignee is emailed. You will no longer be assigned this ticket.">
+      <Label title="New assignee">
+        <select name="to" required defaultValue="">
+          <option value="" disabled>Choose a person</option>
+          {people.map((p) => <option key={p.row_id} value={p.row_id}>{p.full_name}</option>)}
+        </select>
+      </Label>
+    </ActionForm>
+  )
+}
 function MoreActions({ actions, choose }: { actions: HeaderAction[]; choose: (action: HeaderAction) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -415,7 +508,7 @@ export function CaseFile({
   const state = ticket.ticket_state.toLowerCase().replace(/ /g, '_')
   const configured = configuredTypes[ticket.kind]
   const access = ticket.kind === 'access',
-    resolved = configured ? configured.done.includes(ticket.ticket_state) : state === 'resolved'
+    resolved = configured ? configured.done.includes(ticket.ticket_state) : state === 'resolved' || state === 'cancelled'
   const verification = detail.verification,
     approval = detail.approval
   const approvalAllowed =
@@ -447,7 +540,12 @@ export function CaseFile({
   const [changing, setChanging] = useState(false)
   useEffect(() => setChanging(false), [current, ticket.updated_at, ticket.row_id])
   const rules = detail.rules as Rule[]
+  const moves = detail.moves as Moves | undefined
+  // Support assigns from the header; an assignee who is not support hands the ticket over here.
+  const handOverTo = support ? undefined : (detail.handOver as Person[] | undefined)
   const actions = availableActions({
+    moves,
+    handOver: !!handOverTo,
     support,
     rewordable: canReword,
     capabilities: session.capabilities,
@@ -459,6 +557,9 @@ export function CaseFile({
     transitions: configured?.transitions ? ((detail.actions as TicketAction[] | undefined) ?? []) : null,
   })
   const [typeOpen, setTypeOpen] = useState('')
+  // #1492: which move's form is open in the Workflow tab, chosen from the header.
+  const [moveForm, setMoveForm] = useState('')
+  useEffect(() => setMoveForm(''), [ticket.ticket_state, ticket.row_id, ticket.assigned_to])
   useEffect(() => setTypeOpen(''), [ticket.ticket_state, ticket.row_id])
   const [focus, setFocus] = useState<{ target: string; at: number } | null>(null)
   useEffect(() => {
@@ -584,11 +685,14 @@ export function CaseFile({
           <a className="open-link" href={openLink.href} target="_blank" rel="noreferrer">{openLink.label} →</a>
         )}
         <TicketActions
+          ticket={ticket}
           actions={actions}
           choose={(chosen) => {
             const move = chosen.transition
             // A move that asks for nothing is taken at once, as in the Workflow tab.
             if (move && !move.fields.length) return void mutate('transition', { action: move.action })
+            if (chosen.key === 'start') return void mutate('start', {})
+            if (MOVE_FORMS.includes(chosen.key)) setMoveForm(chosen.key)
             if (move) setTypeOpen(move.action)
             setTab(chosen.tab)
             if (chosen.key === 'edit') setEditing(true)
@@ -929,17 +1033,19 @@ export function CaseFile({
                 <section className="card">
                   <h3>Investigation Workflow</h3>
                   <p>
-                    Support records findings and references, then resolves the
-                    request with a reason and supporting evidence. No automated
-                    investigation runs in stage one.
+                    Support records findings and references. The person who
+                    raised the ticket, the person it is assigned to and support
+                    may start it, resolve it with a reason and reopen it. No
+                    automated investigation runs in stage one.
                   </p>
                 </section>
-                {support && (
+                {((moves?.resolve && moveForm === 'resolve') || (moves?.reopen && moveForm === 'reopen')) && (
                   <ActionForm
                     title={resolved ? 'Reopen ticket' : 'Resolve ticket'}
                     name={resolved ? 'reopen' : 'resolve'}
-                    mutate={mutate}
+                    mutate={(name, values) => mutate(name, Object.fromEntries(Object.entries(values).filter(([key, value]) => key !== 'reference' || value !== '')))}
                     disabled={busy}
+                    close={() => setMoveForm('')}
                   >
                     <Field
                       name="reason"
@@ -950,7 +1056,8 @@ export function CaseFile({
                     {!resolved && (
                       <Field
                         name="reference"
-                        title="Resolution evidence reference"
+                        title={support ? 'Resolution evidence reference' : 'Resolution evidence reference (optional)'}
+                        required={support}
                       />
                     )}
                     {!resolved && configured && (
@@ -965,6 +1072,14 @@ export function CaseFile({
                   </ActionForm>
                 )}
               </>
+            )}
+            {handOverTo && moveForm === 'hand_over' && <HandOver people={handOverTo} mutate={mutate} busy={busy} close={() => setMoveForm('')} />}
+            {/* #1492: a ticket raised by accident or no longer needed closes as Cancelled, not Resolved. */}
+            {moves?.cancel && moveForm === 'cancel' && (
+              <ActionForm title="Cancel ticket" name="cancel" mutate={mutate} disabled={busy} close={() => setMoveForm('')} danger
+                reason="For a ticket raised by accident or no longer needed. It closes as Cancelled and can be reopened.">
+                <Field name="reason" title="Why it is cancelled" />
+              </ActionForm>
             )}
           </>
         )}
@@ -1059,6 +1174,13 @@ export function CaseFile({
               <>
                 <div className="section-label">Ticket history</div>
                 <History events={detail.privateEvents} privacy="Everyone who can see this ticket" />
+              </>
+            )}
+            {/* #1492: a private ticket's starts, resolutions, reopenings and hand-overs, for its raiser and assignee. */}
+            {!support && Array.isArray(detail.moveHistory) && (
+              <>
+                <div className="section-label">Status changes</div>
+                <History events={detail.moveHistory as RecordData[]} privacy="Raiser, assignee and support" />
               </>
             )}
             {support && (
