@@ -9,7 +9,9 @@ import { sql } from '../src/db'
 import { expectStatus } from './fixtures'
 import { saveDoc } from '../src/document'
 import { _setAlertSender, DECLINED_LINE, noAccessYetPage, requestAccess } from '../src/waiting-for-access'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { discoverPackages, runGrant } from '../src/runtime-packages'
 
 afterEach(() => _setAlertSender(null))
@@ -308,6 +310,15 @@ describe("an app's own access in the drawer (#1173)", () => {
       roles_given: 'Gift Reader', access_given: 'Gifts: Gift Books', refused: 'Gifts: Gift Refused one (Not this one)', opens: true, approved_by: admin.user ?? 'Administrator' })
   })
 
+  test("a role given while the app can't say what it gives is still given and recorded, without the app's lines", async ({ admin, createUser }) => {
+    const { asha, seed, id } = await setup(admin, createUser)
+    await seed('boom')
+    const response = await decide(admin, id, 'approve', { roles: ['Gift Reader'] })
+    expect(await response.json()).toEqual({ given: ['Gift Reader'], failed: [], open: true })
+    const [kept] = await sql`select about, roles_given, access_given from access_approval where person = ${asha.user!}`
+    expect(kept).toEqual({ about: null, roles_given: 'Gift Reader', access_given: null })
+  })
+
   test('refuses a choice the app does not offer, an app that gives nothing from here, and only what they already have', async ({ admin, createUser }) => {
     const { seed, id } = await setup(admin, createUser)
     await seed('a')
@@ -320,6 +331,18 @@ describe("an app's own access in the drawer (#1173)", () => {
     const { id } = await setup(admin, createUser)
     const response = await admin.fetch(`/api/access_request/${id}/dismiss`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'not json' })
     expect(await response.json()).toEqual({ dismissed: id })
+  })
+
+  test("an opener that is not one of the app's own roles is refused", async () => {
+    const copy = await mkdtemp(join(tmpdir(), 'grant-opener-'))
+    try {
+      await cp(resolve('../..', 'test-apps/grant-proof'), copy, { recursive: true })
+      const manifest = JSON.parse(await readFile(join(copy, 'featherbase.json'), 'utf8'))
+      manifest.access.grant.opener = 'System Manager'
+      await writeFile(join(copy, 'featherbase.json'), JSON.stringify(manifest))
+      expect(await discoverPackages([copy])).toEqual([
+        expect.objectContaining({ error: "The app's access opener must be one of its own roles: System Manager" })])
+    } finally { await rm(copy, { recursive: true, force: true }) }
   })
 
   test("an app's grant read or action is refused when the app isn't loaded here", async () => {

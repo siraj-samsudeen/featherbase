@@ -76,11 +76,11 @@ async function optionsOf(grant: { app: string; read: string }, person: string, u
   return parsed.data
 }
 
-/** The app's opener role when anything given from its section needs it to
- *  reach them: they can't open the app yet and don't hold it. Else null. */
-async function openerFor(grant: { app: string; opener?: string }, person: string, holds: string[]): Promise<string | null> {
-  if (!grant.opener || holds.includes(grant.opener)) return null
-  return (await canOpen(person, grant.app)) ? null : grant.opener
+/** The app's opener role, unless they hold it: anything given from its
+ *  section brings it along so they can reach what was given. Someone who can
+ *  already open the app is sent there, never left waiting for it. */
+function openerFor(grant: { opener?: string }, holds: string[]): string | null {
+  return grant.opener && !holds.includes(grant.opener) ? grant.opener : null
 }
 
 /** Everything the drawer shows for one request. */
@@ -96,7 +96,7 @@ export async function accessRequestDetails(id: string, user: string) {
   const peers = new Set<string>()
   const holds = [...await heldRoles(person), ...await rolesForEveryone()]
   for (const grant of await grantApps()) {
-    const opener = await openerFor(grant, person, holds)
+    const opener = openerFor(grant, holds)
     try {
       const options = await optionsOf(grant, person, user)
       for (const peer of options.peers ?? []) if (peer !== person) peers.add(peer)
@@ -170,7 +170,7 @@ export async function approveAccessRequest(id: string, user: string, body: unkno
   // Something given from an app they can't open yet brings the app's opener
   // role, so what they were given is something they can reach.
   for (const grant of new Set(picked.map((p) => p.grant))) {
-    const opener = await openerFor(grant, person, held)
+    const opener = openerFor(grant, held)
     if (opener && offered.includes(opener) && !newRoles.includes(opener)) newRoles.push(opener)
   }
 

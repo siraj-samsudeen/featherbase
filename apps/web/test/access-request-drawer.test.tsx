@@ -217,3 +217,79 @@ test('a link to one request opens it straight away', async ({ admin }) => {
   expect(await screen.findByTestId('list-view')).toBeInTheDocument()
   expect(screen.queryByTestId('access-request-drawer')).not.toBeInTheDocument()
 })
+
+test("the drawer's pickers: suggested roles first, the rest found by search, gifts searched, and what is picked taken off in the footer", async ({ admin }) => {
+  expect(await discoverPackages([resolve('../..', 'test-apps/grant-proof')])).toEqual([])
+  await admin.post('/api/install_app', { name: 'grantproof' })
+  const pin = { 'content-type': 'application/json', 'X-Featherbase-App-Version': 'grantproof@1.0.0' }
+  const gift = (person: string, name: string) => admin.fetch('/api/save_row', { method: 'POST', headers: pin, body: JSON.stringify({ table: 'grantproof.gift', row: { person, gift: name } }) })
+  const { saveDoc } = await import('server/src/document')
+  const peer = async (email: string, roles: string[]) => {
+    for (const role of roles) await sql`insert into role (row_id, created_by, updated_by) values (${role}, 'Administrator', 'Administrator') on conflict do nothing`
+    const id = String((await saveDoc('Person', { full_name: email, email, enabled: true, roles: roles.map((role) => ({ role })) }, 'Administrator', 'insert')).row_id)
+    await gift(id, 'peer')
+  }
+  await peer('peer-one@staff.example.com', ['Shelf Lead', 'Till Lead'])
+  await peer('peer-two@staff.example.com', ['Shelf Lead'])
+  for (let i = 1; i <= 9; i++) await sql`insert into role (row_id, created_by, updated_by) values (${`Made-up Role ${i}`}, 'Administrator', 'Administrator') on conflict do nothing`
+  const id = await waitingPerson('Lata Made-up', 'lata.made-up@staff.example.com')
+  await gift(id, 'a')
+  await gift(id, 'many')
+  await renderApp('/featherbase/admin/waiting-for-access', admin)
+  const drawer = await openDrawer('Lata Made-up')
+
+  // What the app gave already is under Already has, not offered again.
+  await waitFor(() => expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Apples'))
+  // Their peers' roles come first, most held first, each saying how many hold it.
+  const suggested = within(drawer).getByTestId('roles-suggested')
+  expect(within(suggested).getAllByRole('checkbox').map((box) => box.closest('label')!.textContent)).toEqual([
+    'Shelf Lead2 others in this job hold it', 'Till Lead1 other in this job holds it'])
+  // The rest are behind a button, and found by a search once shown.
+  await userEvent.click(within(drawer).getByTestId('roles-show-all'))
+  await userEvent.type(within(drawer).getByRole('searchbox', { name: 'Find a role' }), 'Made-up Role 3')
+  expect(within(drawer).getByRole('checkbox', { name: /Made-up Role 3/ })).toBeInTheDocument()
+  expect(within(drawer).queryByRole('checkbox', { name: /Made-up Role 4/ })).not.toBeInTheDocument()
+  // A long list of gifts is searched the same way.
+  const gifts = within(drawer).getByTestId('request-app-grantproof')
+  await userEvent.type(within(gifts).getByRole('searchbox', { name: 'Find in Gifts' }), 'More 7')
+  expect(within(gifts).getAllByRole('checkbox').map((box) => box.closest('label')!.textContent)).toEqual(['More 7'])
+  await userEvent.clear(within(gifts).getByRole('searchbox', { name: 'Find in Gifts' }))
+
+  // Picked, then taken off again from the footer.
+  await userEvent.click(within(suggested).getByRole('checkbox', { name: /Shelf Lead/ }))
+  await userEvent.click(within(gifts).getByRole('checkbox', { name: /Books/ }))
+  const picked = within(drawer).getByTestId('request-picked')
+  await userEvent.click(within(picked).getByRole('button', { name: /Shelf Lead/ }))
+  await userEvent.click(within(picked).getByRole('button', { name: /Books/ }))
+  expect(picked).toHaveTextContent('Pick a role or a report above to approve.')
+  expect(within(suggested).getByRole('checkbox', { name: /Shelf Lead/ })).not.toBeChecked()
+
+  // A refused gift, and Featherbase still closed to them: the drawer stays and says both.
+  await userEvent.click(within(gifts).getByRole('checkbox', { name: /Refused one/ }))
+  await userEvent.click(within(drawer).getByTestId('request-approve'))
+  expect(await within(drawer).findByTestId('request-partly')).toHaveTextContent(
+    "Given: Gift Reader. Gifts: Gift Refused one: Not this one. Given, but this doesn't open Featherbase yet.")
+})
+
+test('a link naming one request by = opens it, and approving there goes back to everyone waiting with what was given', async ({ admin }) => {
+  await waitingPerson('Vani Made-up', 'vani.made-up@staff.example.com')
+  const [row] = await sql`select r.row_id from access_request r join person p on p.row_id = r.person where p.email = 'vani.made-up@staff.example.com'`
+  const filters = encodeURIComponent(JSON.stringify(JSON.stringify([['row_id', '=', String(row.row_id)]])))
+  await renderApp(`/featherbase/admin/waiting-for-access?filters=${filters}`, admin)
+  const drawer = await screen.findByTestId('access-request-drawer')
+  await waitFor(() => expect(within(drawer).getByTestId('request-roles')).toBeInTheDocument())
+  await userEvent.click(within(drawer).getByRole('checkbox', { name: /System Manager/ }))
+  await userEvent.click(within(drawer).getByTestId('request-approve'))
+  await userEvent.click(within(drawer).getByRole('button', { name: 'Confirm and approve' }))
+  expect(await screen.findByTestId('waiting-done')).toHaveTextContent('Access given to Vani Made-up: System Manager')
+  expect(await screen.findByTestId('list-view')).toBeInTheDocument()
+})
+
+test('only a filter naming exactly one request by its id opens it on its own', async () => {
+  const { oneRequest } = await import('../src/pages/WaitingForAccess')
+  expect(oneRequest([['row_id', '=', 'r1']])).toBe('r1')
+  expect(oneRequest([['row_id', 'in', ['r1']]])).toBe('r1')
+  expect(oneRequest([['row_id', 'in', ['r1', 'r2']]])).toBeNull()
+  expect(oneRequest([['person', '=', 'r1']])).toBeNull()
+  expect(oneRequest([['row_id', '=', 'r1'], ['app', '=', 'x']])).toBeNull()
+})
