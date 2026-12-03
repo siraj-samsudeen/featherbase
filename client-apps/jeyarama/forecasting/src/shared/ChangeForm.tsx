@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Button, ChipButton, Notice, Segmented, cx, inputClasses, labelClasses } from '@featherbase/shop-floor'
 import { count, day, inr, type Line } from './model'
-import { offeredFor, reasonUses, useReasons, type Reason, type SalesWay } from './reasons'
+import { REASONS_FAILED, offeredFor, reasonUses, useReasonsState, type Reason, type SalesWay } from './reasons'
 import { CommentBox, ReasonTiles, proposedReasonFrom } from './ReasonPicker'
 import { ReasonList } from './records'
 import { changeWords, daysBetween, formFrom, monthAfter, typedNumber, type Answer, type ChangeSpec, type Header, type Proposal } from './review'
@@ -45,7 +45,7 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // the reasons people may give: the database's list, the one Save is checked against
-  const reasons = useReasons()
+  const { reasons, failed: reasonsFailed } = useReasonsState()
   const [uses, setUses] = useState<ReadonlyMap<string, number>>(new Map())
   useEffect(() => {
     if (!changing || !reasons) return
@@ -70,16 +70,24 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
   }
 
   if (answer && !redo) {
+    // #1511: what the Store Manager decided on the change sent; an approved change can still be changed (the owner,
+    // 03-Dec-2026): the new one goes for approval again
+    const d = answer.status === 'change_proposed' ? answer.decision : undefined
+    const who = d?.by ?? 'Your Store Manager'
+    const pcs = (v: number) => `${inr(v)} (${count(v / unitPrice)} pcs)`
     return <>
       <h4>{title}</h4>
-      <Notice tone={answer.status === 'accepted' ? 'positive' : 'info'}>
-        {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${inr(answer.value)} (${count((answer.value ?? 0) / unitPrice)} pcs)${doneTail}.`}
+      <Notice tone={answer.status === 'accepted' || d?.state === 'approved' || d?.state === 'replaced' ? 'positive' : d?.state === 'sent_back' ? 'caution' : 'info'}>
+        {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${pcs(answer.value ?? 0)}${doneTail}.`}
         {answer.change && answer.change.scope === 'day' ? ` ${changeWords(answer.change, inr, day)}.` : ''}
         {answer.reasons.length ? <>{' '}<ReasonList codes={answer.reasons} reasons={reasons} />.</> : ''}{answer.note ? ` “${answer.note}”` : ''}{' '}
+        {d && <b data-testid="decision">{d.state === 'approved' ? `${who} approved it.`
+          : d.state === 'replaced' ? `${who} approved it with their own number${d.value != null ? `, ${pcs(d.value)}` : ''}.`
+            : `${who} sent it back${d.note ? `: “${d.note}”` : ''}. Feather Forecast stands.`}</b>}{d ? ' ' : ''}
         <button type="button" className="fr-link" onClick={e => {
           e.stopPropagation(); setRedo(true)
           if (answer.status === 'change_proposed') { fill(answer); setChanging(true) } else setChanging(!canAccept)
-        }}>Change</button>
+        }}>{d?.state === 'sent_back' ? 'Propose again' : 'Change'}</button>
       </Notice>
     </>
   }
@@ -140,7 +148,7 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
       {(canAccept || !changing) && <Button variant={changing ? 'primary' : 'secondary'} onClick={stop(() => setChanging(true))}>I want to change the forecast</Button>}
     </div>
     {changing && (
-      <div className="fr-form fr-change" onClick={e => e.stopPropagation()} data-testid="change-form">
+      <div className="fr-form fr-change-form" onClick={e => e.stopPropagation()} data-testid="change-form">
         <div className="fr-change-head">
           <b>{l.name} · {month.name}</b>
           <span className="fr-dim">Feather Forecast {inr(l.fc)} · your number now {inr(now)}</span>
@@ -177,7 +185,7 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
 
         <section className="fr-step" aria-labelledby={`fr-s3-${l.rowId}`}>
           <h5 id={`fr-s3-${l.rowId}`}>{way ? `3 · Why ${way === 'more' ? 'more' : 'fewer'} sales? Tick any that apply` : '3 · Why? Set your number first'}</h5>
-          {way && (reasons && !offered.length
+          {way && (reasonsFailed ? <Notice tone="negative">{REASONS_FAILED}</Notice> : reasons && !offered.length
             ? <Notice tone="caution">No reasons are set up for {way} sales yet; write a comment, and ask your administrator.</Notice>
             : <ReasonTiles offered={offered} picked={ticked} onToggle={c => setTicked(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))} />)}
         </section>

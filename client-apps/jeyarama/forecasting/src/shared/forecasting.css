@@ -58,7 +58,7 @@
 tr.fr-band .fr-pill { background: var(--color-surface); }
 
 /* an opened line: a quiet block as wide as the visible table (TL-25) */
-.fr-table > tbody > tr.fr-panelrow > td { padding: 0 !important; height: auto !important; background: transparent !important; }
+.fr-table > tbody > tr.fr-panelrow > td, .fr-table > tfoot > tr.fr-panelrow > td { padding: 0 !important; height: auto !important; background: transparent !important; }
 .fr-panel { position: sticky; left: 0; background: var(--color-subtle); border-radius: 12px; margin: 4px 0 10px; padding: 16px 20px 20px; white-space: normal; text-align: left; cursor: default; }
 .fr-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; }
 .fr-col h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
@@ -341,7 +341,7 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-filter { flex: 1 1 9rem; max-width: 13rem; min-width: 8rem; }
 
 /* #1500: the change form, one question per step */
-.fr-change { display: flex; flex-direction: column; gap: 18px; }
+.fr-change-form { display: flex; flex-direction: column; gap: 18px; }
 .fr-change-head { display: flex; flex-direction: column; gap: 2px; }
 .fr-step { display: flex; flex-direction: column; gap: 8px; }
 .fr-step > h5, .fr-step-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink); }
@@ -357,3 +357,8 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-proposed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .fr-proposed-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
 .fr-proposed-form > p, .fr-proposed-form > .fr-buttons { grid-column: 1 / -1; }
+
+/* #1509: changing a total. The button sits next to the total's name; the form opens under its row. */
+.fr-total-act { margin-left: 8px; display: inline-flex; gap: 6px; vertical-align: middle; font-weight: 400; }
+.fr-total-preview { max-height: 420px; overflow: auto; }
+.fr-kept { margin-left: 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-ink-muted); }

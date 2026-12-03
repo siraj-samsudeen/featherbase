@@ -24,3 +24,7 @@
 .cg-forme-line { font-size: 13.5px; margin-bottom: 6px; }
 .cg-forme-line > a { font-weight: 600; }
 .cg-none { padding: 24px; text-align: center; font-size: 13.5px; }
+
+/* #1509: a change to a total is one entry; its lines sit indented under it when opened */
+.cg-batch .fr-link { font-weight: 600; text-align: left; }
+.cg-batchline > td:first-child { padding-left: 32px; }

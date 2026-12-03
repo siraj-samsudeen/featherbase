@@ -9,6 +9,8 @@
 //   - a day is explained by the store's own people (its team and its Store Manager), never from above.
 // No React, no fetching, no org chart reads: the caller says who the person is and where the line sits.
 
+import { TOTAL_LEVELS, type TotalLevel } from './totals'
+
 export type Action = 'change' | 'approve' | 'send_back' | 'ask' | 'explain_day'
 export const ACTIONS: Action[] = ['change', 'approve', 'send_back', 'ask', 'explain_day']
 
@@ -83,3 +85,20 @@ export function changeGoes(person: Person | null | undefined, line: LineAt, page
 export const seesChanges = (person: Person | null | undefined): boolean => !!person?.jobs.some(j => j.role === 'Store Manager' || j.role === 'Chief Executive' || isHead(j.role))
 /** Whether the person decides waiting changes somewhere (Approvals in the sidebar). */
 export const decidesSomewhere = (person: Person | null | undefined): boolean => !!person?.jobs.some(j => j.role === 'Store Manager')
+
+// ---- #1509: changing a total (a store, floor, section or category), spread to its subcategories ------------------
+/** The levels each role changes a total at (agreed 02-Dec-2026): a Store Manager their store and its floors and
+ *  sections; a category head their category; RB anything; anyone else none. */
+export function totalLevelsOf(role: Role): readonly TotalLevel[] {
+  if (role === 'Chief Executive') return TOTAL_LEVELS
+  if (role === 'Store Manager') return ['Store', 'Floor', 'Section']
+  if (isHead(role)) return ['Category']
+  return []
+}
+/** The role in which the person changes a total at this level on one of its lines, or null. The server checks each
+ *  line of a total change by this. */
+export const roleForTotal = (person: Person | null | undefined, level: TotalLevel, line: LineAt): Role | null =>
+  (person ? rolesOn(person, line).find(role => totalLevelsOf(role).includes(level)) ?? null : null)
+/** Whether the person may change this total: every line under it is one they change it on. */
+export const mayChangeTotal = (person: Person | null | undefined, level: TotalLevel, lines: LineAt[]): boolean =>
+  lines.length > 0 && lines.every(l => roleForTotal(person, level, l) !== null)

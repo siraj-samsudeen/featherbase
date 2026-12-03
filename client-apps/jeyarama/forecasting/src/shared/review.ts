@@ -2,9 +2,29 @@
 // these shapes; who keeps them (the story's memory, or the app's tables through the server) is the caller's.
 import type { RowPerson } from '../api'
 import type { Line } from './model'
+import type { TotalChange } from './TotalChangeForm'
 
 /** The Team Leader's answer on one line (TL-30, TL-31): forecast_line_review, and the forecast_change it sent. */
-export interface Answer { status: 'accepted' | 'change_proposed'; value: number | null; reasons: string[]; note: string; change?: ChangeSpec }
+export interface Answer { status: 'accepted' | 'change_proposed'; value: number | null; reasons: string[]; note: string; change?: ChangeSpec
+  /** #1509: the batch of a change to a total this line's change is part of. */
+  batch?: string
+  /** #1511: what the Store Manager decided on the change this answer sent; none while it waits (or for a change that
+   *  is final at once, a Store Manager's own). */
+  decision?: Decision }
+
+/** The Store Manager's decision on a sent change (#1511): approved as sent; approved with their own number (`value`,
+ *  when the viewer may read it); or sent back with their note. `by`: who decided, by name, when known. */
+export interface Decision { state: 'approved' | 'replaced' | 'sent_back'; by?: string; value?: number; note?: string }
+
+/** #1511: a line's agreed number from the viewer's own answer: their change while it waits or once approved; the
+ *  Store Manager's own number in its place (their change's, when that number cannot be read); Feather Forecast when
+ *  it was sent back or there is none. Others' approved changes on the line are #1512. */
+export function agreedNumber(fc: number, answer: Answer | undefined): number {
+  if (answer?.status !== 'change_proposed' || answer.value == null) return fc
+  const d = answer.decision
+  if (d?.state === 'sent_back') return fc
+  return d?.state === 'replaced' && d.value != null ? d.value : answer.value
+}
 
 /** A question asked on a line (TL-33): forecast_question; its answer is a Comment on it. */
 export interface Question {
@@ -62,6 +82,10 @@ export interface ReviewActions {
   propose(line: Line, proposal: Proposal): Promise<void>
   /** #1500 C12: takes the viewer's own change on a line back, to Feather Forecast. */
   withdraw?(line: Line): Promise<void>
+  /** #1509: a change to a total, spread to its lines as one batch; and the batch withdrawn as one. Both throw when
+   *  refused, so the form can say why. */
+  proposeTotal?(change: TotalChange): Promise<void>
+  withdrawBatch?(batch: string): Promise<void>
   ask(line: Line, text: string): Promise<void>
   /** The asker opened a line: its answered questions are seen. */
   seen(line: string): Promise<void>
@@ -107,7 +131,8 @@ export interface FormValues {
 }
 
 export function formFrom(a: Answer): FormValues {
-  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note }
+  // a change sent with no comment has no explanation on the server (null), whatever loaded it
+  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note ?? '' }
   const c = a.change
   if (!c) return { ...base, mode: 'month_value', value: a.value == null ? '' : (a.value / 1e5).toFixed(2) }
   if (c.scope === 'month') return c.method === 'set_value'

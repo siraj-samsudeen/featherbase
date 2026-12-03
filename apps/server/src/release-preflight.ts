@@ -275,7 +275,7 @@ async function installedNotShipped() {
  *  instance before anything runs. Counts only: no value is ever printed. */
 async function appUpgradeLosses(): Promise<string[]> {
   if (!(await installed())) return ['app upgrade loss check skipped (no app versions recorded yet)']
-  const apps = await sql`select name, package_version, migration_ledger from installed_app
+  const apps = await sql`select name, package_version, migration_ledger, manifest from installed_app
     where runtime_package and package_version is not null order by name`
   const warnings: string[] = []
   for (const upgrade of await shippedUpgrades(apps, JSON.parse(readVariable('FEATHERBASE_APP_PATHS') ?? '[]') as string[])) {

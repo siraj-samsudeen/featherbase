@@ -28,7 +28,7 @@ import { StoreMap, type CellPick } from './StoreMap'
 import { Furthest, type Side } from './Furthest'
 import '../shared/forecasting.css'
 import './categoryHead.css'
-import { can, type Action } from '../shared/can'
+import { can, mayChangeTotal, type Action } from '../shared/can'
 import { actorOf, lineAt } from '../shared/seat'
 import { Writes } from '../shared/LookOnly'
 
@@ -129,7 +129,8 @@ export function CategoryHeadReview({ chain, hrefFor, openLine, onOpenLine, perso
     <ReviewTree header={header} view={view} lines={ls} levels={levels} totalLabel={o.total} firstHeading={o.first}
       sort={sort} onSort={setSort} openNodes={openNodes} onToggleNode={toggleNode} open={open} onOpen={setOpen} hrefFor={hrefFor}
       answer={answer} linePills={linePills} nodePills={n => nodeWaiting(review.waitingIn(n.lines), false)}
-      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} finalOf={review.finalOf} />
+      leafLabel={o.byStore ? storeLeaf : undefined} onHelp={onHelp} flash={flash} valueOnly={valueOnly} finalOf={review.finalOf}
+      totals={review.totals((level, ls) => mayChangeTotal(actor, level, ls.map(lineAt)))} />
   )
 
   // ---- the parts every layout starts with ----
