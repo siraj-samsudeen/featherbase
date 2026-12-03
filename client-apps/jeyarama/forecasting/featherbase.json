@@ -2509,6 +2509,12 @@
       "fromVersion": "0.20.2",
       "toVersion": "0.20.3",
       "operations": []
+    },
+    {
+      "id": "approvals_row_own_state",
+      "fromVersion": "0.20.3",
+      "toVersion": "0.20.4",
+      "operations": []
     }
   ],
   "tables": [
