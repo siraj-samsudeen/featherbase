@@ -131,7 +131,8 @@ export interface FormValues {
 }
 
 export function formFrom(a: Answer): FormValues {
-  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note }
+  // a change sent with no comment has no explanation on the server (null), whatever loaded it
+  const base = { from: '', to: '', dayBy: 'percent' as const, reasons: a.reasons, note: a.note ?? '' }
   const c = a.change
   if (!c) return { ...base, mode: 'month_value', value: a.value == null ? '' : (a.value / 1e5).toFixed(2) }
   if (c.scope === 'month') return c.method === 'set_value'
