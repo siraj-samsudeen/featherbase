@@ -29,4 +29,10 @@ describe('reopening a saved change fills the form (#1495)', () => {
   it('keeps the reasons and the explanation', () => {
     expect(formFrom(saved({ reasons: ['price', 'festival'], note: 'Pongal stock' }))).toMatchObject({ reasons: ['price', 'festival'], note: 'Pongal stock' })
   })
+
+  // a change sent with a ticked reason and no comment comes back from the server with no explanation (null); Change
+  // on it blanked the whole page (TypeError on note.trim), found on 03-Dec-2026 while checking #1511
+  it('a change sent with no comment opens with an empty comment', () => {
+    expect(formFrom(saved({ note: null as unknown as string })).note).toBe('')
+  })
 })

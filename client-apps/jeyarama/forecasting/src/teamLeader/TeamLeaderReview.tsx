@@ -7,7 +7,7 @@ import { Chip, PageHeader, RecordLink, StatusPill } from '@featherbase/shop-floo
 import { PlaceTitle } from '../shared/records'
 import { byGapToLastYear, combine, groupsOf, inr, matches, type Group, type HelpTopic, type Line } from '../shared/model'
 import { SubcategorySearch } from '../shared/SubcategorySearch'
-import type { Header, ReviewActions, ReviewState } from '../shared/review'
+import { agreedNumber, type Header, type ReviewActions, type ReviewState } from '../shared/review'
 import { DEFAULT_VIEW, PartsLegend, ReviewToolbar, type ViewChoices } from '../shared/ReviewToolbar'
 import { MeasureTable, type TableRow } from '../shared/MeasureTable'
 import { Hover } from '../shared/Hover'
@@ -67,12 +67,17 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
     const m = state.moved?.[name]
     if (m && !a) out.push(<Hover key="m" text={`Your answer was given when Feather Forecast was ${inr(m.from)}; it is now ${inr(m.to)}.`}><StatusPill tone="caution" className="fr-pill">Feather Forecast moved: answer again</StatusPill></Hover>)
     if (a?.status === 'accepted') out.push(<StatusPill key="a" tone="positive" className="fr-pill">Accepted</StatusPill>)
+    // #1511: the Store Manager's decision on the change sent
+    const d = a?.status === 'change_proposed' ? a.decision : undefined
+    if (d) out.push(d.state === 'sent_back' ? <StatusPill key="d" tone="caution" className="fr-pill">Sent back</StatusPill>
+      : <StatusPill key="d" tone="positive" className="fr-pill">{d.state === 'replaced' ? 'Approved, own number' : 'Approved'}</StatusPill>)
     if (qs.some(q => !q.answer)) out.push(<StatusPill key="q" tone="caution" className="fr-pill">Question open</StatusPill>)
     else if (qs.some(q => q.answer && !q.seen)) out.push(<StatusPill key="n" tone="neutral" className="fr-pill">New answer</StatusPill>)
     return out
   }
-  // #1500 D14: the line's agreed number on this page: the viewer's own changed number, else Feather Forecast
-  const finalOf = (l: Line) => { const a = state.answers[l.name]; return a?.status === 'change_proposed' && a.value != null ? a.value : l.fc }
+  // #1500 D14, #1511: the line's agreed number on this page: the viewer's own change (or the Store Manager's number in
+  // its place), else Feather Forecast
+  const finalOf = (l: Line) => agreedNumber(l.fc, state.answers[l.name])
   const lineRow = (l: Line, look: TableRow['look'] = []): TableRow => {
     const g = view.groups === 'off' ? groupOf(l.name) : undefined
     return {

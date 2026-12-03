@@ -2503,6 +2503,18 @@
           }
         }
       ]
+    },
+    {
+      "id": "store_manager_decision_shown",
+      "fromVersion": "0.20.2",
+      "toVersion": "0.20.3",
+      "operations": []
+    },
+    {
+      "id": "decision_kept_between_pages",
+      "fromVersion": "0.20.3",
+      "toVersion": "0.20.4",
+      "operations": []
     }
   ],
   "tables": [
