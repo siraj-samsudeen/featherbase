@@ -37,9 +37,9 @@ test('a click on a line opens the drawer with who it is, what they asked for and
   expect(within(drawer).getByRole('heading', { level: 2 })).toHaveTextContent('Asha Made-up')
   expect(within(drawer).getByTestId('request-who')).toHaveTextContent('asha.made-up@staff.example.com')
   expect(within(drawer).getByTestId('request-asked')).toHaveTextContent(/Asked for Featherbase on \d{2}-[A-Z][a-z]{2}-\d{4}/)
-  const tasker = within(drawer).getByRole('checkbox', { name: /Tasker Member/ })
-  expect(tasker).toBeChecked()
-  expect(tasker).toBeDisabled()
+  // What they hold reads as Already has, not as a box to tick again.
+  expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Tasker Member')
+  expect(within(drawer).queryByRole('checkbox', { name: /Tasker Member/ })).not.toBeInTheDocument()
   expect(within(drawer).queryByRole('checkbox', { name: /^All$/ })).not.toBeInTheDocument()
   expect(within(drawer).getByTestId('request-approve')).toBeDisabled()
   expect(screen.getByTestId('list-view')).toBeInTheDocument()
@@ -56,10 +56,8 @@ test('a click on the line beside the name opens the drawer too, and a role every
   await waitFor(() => expect(page).toHaveTextContent('Nila Made-up'))
   await userEvent.click(within(page).getByText('nila.made-up@staff.example.com'))
   const drawer = await screen.findByTestId('access-request-drawer')
-  const reader = await within(drawer).findByRole('checkbox', { name: /Dash Reader/ })
-  expect(reader).toBeChecked()
-  expect(reader).toBeDisabled()
-  expect(reader.closest('label')).toHaveTextContent('Everyone has it')
+  await waitFor(() => expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Dash Reader · everyone has it'))
+  expect(within(drawer).queryByRole('checkbox', { name: /Dash Reader/ })).not.toBeInTheDocument()
 })
 
 test('approving with System Manager warns, asks to confirm, then gives it and the request leaves the list', async ({ admin }) => {
@@ -68,6 +66,9 @@ test('approving with System Manager warns, asks to confirm, then gives it and th
   const drawer = await openDrawer('Ravi Made-up')
   await userEvent.click(within(drawer).getByRole('checkbox', { name: /System Manager/ }))
   expect(within(drawer).getByTestId('full-admin-warning')).toHaveTextContent('Gives full admin access')
+  // The footer names what Approve gives before it is pressed.
+  expect(within(drawer).getByTestId('request-picked')).toHaveTextContent('Approve gives')
+  expect(within(drawer).getByTestId('request-picked')).toHaveTextContent('System Manager')
   await userEvent.click(within(drawer).getByTestId('request-approve'))
   expect(within(drawer).getByTestId('full-admin-confirm')).toBeInTheDocument()
   expect(await sql`select 1 from has_role where parent = ${id}`).toHaveLength(0)
@@ -86,7 +87,8 @@ test('a role that does not open what they asked for is given, and the drawer say
   await userEvent.click(within(drawer).getByRole('checkbox', { name: /Master Data Editor/ }))
   await userEvent.click(within(drawer).getByTestId('request-approve'))
   expect(await within(drawer).findByTestId('request-partly')).toHaveTextContent("Given: Master Data Editor. Given, but this doesn't open Featherbase yet.")
-  await waitFor(() => expect(within(drawer).getByRole('checkbox', { name: /Master Data Editor/ })).toBeDisabled())
+  await waitFor(() => expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Master Data Editor'))
+  expect(within(drawer).queryByRole('checkbox', { name: /Master Data Editor/ })).not.toBeInTheDocument()
 })
 
 test('declining needs a reason, then the request moves to the Declined view with it', async ({ admin }) => {
@@ -152,7 +154,8 @@ test("an app's own section: what it says about them, its choices, one given and 
   await userEvent.click(within(gifts).getByRole('checkbox', { name: /Apples/ }))
   await userEvent.click(within(drawer).getByTestId('request-approve'))
   expect(await within(drawer).findByTestId('request-partly')).toHaveTextContent(/Given: Gifts: Gift Books\. Gifts: Gift Refused one: Not this one\. Given, but this doesn't open/)
-  await waitFor(() => expect(within(gifts).getByRole('checkbox', { name: /Books/ })).toBeDisabled())
+  await waitFor(() => expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Books'))
+  expect(within(gifts).queryByRole('checkbox', { name: /Books/ })).not.toBeInTheDocument()
 })
 
 test('each action says so when the request has gone meanwhile, and Cancel backs out of decline and dismiss', async ({ admin }) => {
@@ -190,5 +193,19 @@ test('a click on the name with a modifier key leaves the drawer closed, for the 
   await user.keyboard('{Control>}')
   await user.click(within(page).getByRole('link', { name: 'Isha Made-up' }))
   await user.keyboard('{/Control}')
+  expect(screen.queryByTestId('access-request-drawer')).not.toBeInTheDocument()
+})
+
+test('a link to one request opens it straight away', async ({ admin }) => {
+  await waitingPerson('Uma Made-up', 'uma.made-up@staff.example.com')
+  const [row] = await sql`select r.row_id from access_request r join person p on p.row_id = r.person where p.email = 'uma.made-up@staff.example.com'`
+  const filters = encodeURIComponent(JSON.stringify(JSON.stringify([['row_id', 'in', [String(row.row_id)]]])))
+  await renderApp(`/featherbase/admin/waiting-for-access?filters=${filters}`, admin)
+  const drawer = await screen.findByTestId('access-request-drawer')
+  await waitFor(() => expect(within(drawer).getByRole('heading', { level: 2 })).toHaveTextContent('Uma Made-up'))
+  // Just the request: no list beside it. Close goes back to everyone waiting.
+  expect(screen.queryByTestId('list-view')).not.toBeInTheDocument()
+  await userEvent.click(within(drawer).getByRole('button', { name: 'Close' }))
+  expect(await screen.findByTestId('list-view')).toBeInTheDocument()
   expect(screen.queryByTestId('access-request-drawer')).not.toBeInTheDocument()
 })

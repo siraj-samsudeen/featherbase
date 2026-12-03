@@ -32,6 +32,16 @@ export async function refreshWaitingAfterSave(queryClient: QueryClient, table: s
   await queryClient.invalidateQueries({ queryKey: WAITING_COUNT_QUERY_KEY })
 }
 
+/** The one request a filter names by its id, if it names exactly one. */
+export function oneRequest(filters: Filter[]): string | null {
+  if (filters.length !== 1) return null
+  const [column, op, value] = filters[0]
+  if (column !== 'row_id') return null
+  if (op === '=' && typeof value === 'string') return value
+  if (op === 'in' && Array.isArray(value) && value.length === 1 && typeof value[0] === 'string') return value[0]
+  return null
+}
+
 export function WaitingForAccess({ filters, onFiltersChange, view = 'waiting', onViewChange }: {
   filters: Filter[]
   onFiltersChange: (next: Filter[]) => void
@@ -39,7 +49,8 @@ export function WaitingForAccess({ filters, onFiltersChange, view = 'waiting', o
   onViewChange?: (next: WaitingView) => void
 }) {
   const queryClient = useQueryClient()
-  const [open, setOpen] = useState<string | null>(null)
+  // A link to one request (row_id in [that one]) opens it straight away.
+  const [open, setOpen] = useState<string | null>(() => oneRequest(filters))
   const [done, setDone] = useState<string | null>(null)
   // The count settles the requests whose person got access since; until it
   // answers, no list (a cached one could still hold them).
@@ -55,6 +66,25 @@ export function WaitingForAccess({ filters, onFiltersChange, view = 'waiting', o
   })
   if (settled.isPending) return <div data-testid="waiting-for-access" />
   const declined = view === 'declined'
+  // A link to one request shows just that request, the width of the page;
+  // closing or deciding it goes back to everyone waiting.
+  const focus = oneRequest(filters)
+  if (focus && open === focus) {
+    const back = () => { setOpen(null); onFiltersChange([]) }
+    return (
+      <div data-testid="waiting-for-access" className="h-full overflow-y-auto">
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-4">
+          <div className="text-xs text-ink-subtle">
+            <Link to="/featherbase/admin" className="hover:text-ink">Home</Link>
+            {' / People and access / '}
+            <button type="button" className="hover:text-ink hover:underline" onClick={back} data-testid="waiting-all">Waiting for access</button>
+          </div>
+          <AccessRequestDrawer key={open} id={open} onClose={back} wide
+            onDone={(message) => { back(); setDone(message) }} />
+        </div>
+      </div>
+    )
+  }
   return (
     <div data-testid="waiting-for-access" className="h-full">
       <SplitWithPane place="right" pane={open ? (
@@ -80,8 +110,8 @@ export function WaitingForAccess({ filters, onFiltersChange, view = 'waiting', o
             subtitle={
               <span className="flex flex-col gap-2">
                 <span>{declined
-                  ? 'Requests a System Manager declined, newest first. A request goes once its person can open that app.'
-                  : 'Each row is someone who opened an app without access to it, newest first. Click a row to approve, decline or dismiss it. Once they can open that app, the row goes.'}</span>
+                  ? 'Declined requests, newest first.'
+                  : 'People who opened an app without access. Click one to decide.'}</span>
                 <span className="flex flex-wrap items-center gap-3">
                   <Segmented label="Which requests" value={view} onChange={(next) => { setOpen(null); setDone(null); onViewChange?.(next) }}
                     options={[{ value: 'waiting', label: 'Waiting' }, { value: 'declined', label: 'Declined' }]} />
