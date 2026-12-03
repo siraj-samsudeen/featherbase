@@ -377,6 +377,9 @@ describe('Act as: your sessions', () => {
     const old = await sessionOf(priya)
     await exit(priya)
     await sql`update act_as_session set started_at = now() - interval '3 days' where id = ${old}`
+    // A test runs in one transaction, where now() is one instant: the two of today start a minute apart, as two requests would.
+    await sql`update act_as_session set started_at = now() - interval '2 minutes' where id = ${first}`
+    await sql`update act_as_session set started_at = now() - interval '1 minute' where id = ${second}`
     expect((await priya.get<Mine>('/api/view_as/sessions')).sessions).toEqual([
       expect.objectContaining({ id: second, changes: 0, people: [] }),
       expect.objectContaining({ id: first, changes: 1, people: ['Meena Leader'], undone_at: null })])
