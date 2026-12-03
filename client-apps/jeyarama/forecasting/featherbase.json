@@ -2345,6 +2345,182 @@
       "fromVersion": "0.20.0",
       "toVersion": "0.20.1",
       "operations": []
+    },
+    {
+      "id": "reasons_declared",
+      "fromVersion": "0.20.1",
+      "toVersion": "0.20.2",
+      "operations": [
+        {
+          "kind": "seedColumns",
+          "table": "forecasting.reason",
+          "from": [],
+          "to": [
+            "description",
+            "driver",
+            "label",
+            "sort_order"
+          ]
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "new_stock_arriving",
+            "driver": "Stock",
+            "label": "New stock arriving",
+            "direction": "more",
+            "used_in": "both",
+            "status": "official",
+            "description": "New range, restock or a best seller back.",
+            "sort_order": 1
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "stock_out_or_short",
+            "driver": "Stock",
+            "label": "Stock out or short",
+            "direction": "fewer",
+            "used_in": "both",
+            "status": "official",
+            "description": "Out of stock, or sizes or colours missing.",
+            "sort_order": 2
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "excess_or_non_moving_stock",
+            "driver": "Stock",
+            "label": "Excess or non-moving stock",
+            "direction": "both",
+            "used_in": "both",
+            "status": "official",
+            "description": "Too much stock, or not selling. Tick Promotion too if clearing it.",
+            "sort_order": 3
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "promotion_or_clearance",
+            "driver": "Price",
+            "label": "Promotion or clearance",
+            "direction": "both",
+            "used_in": "both",
+            "status": "official",
+            "description": "An offer, brand promotion or clearance sale starting or ending.",
+            "sort_order": 4
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "festival_or_event",
+            "driver": "Occasion",
+            "label": "Festival or event",
+            "direction": "both",
+            "used_in": "both",
+            "status": "official",
+            "description": "A festival, local event or salary day, or one that moved.",
+            "sort_order": 5
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "store_execution_gap",
+            "driver": "Store",
+            "label": "Store execution gap",
+            "direction": "fewer",
+            "used_in": "both",
+            "status": "official",
+            "description": "Low footfall or conversion, short of staff, not on display.",
+            "sort_order": 6
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "store_closed_or_short_hours",
+            "driver": "Store",
+            "label": "Store closed or short hours",
+            "direction": "fewer",
+            "used_in": "both",
+            "status": "official",
+            "description": "Shut or shorter hours: repairs, strike, election.",
+            "sort_order": 7
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "bulk_or_corporate_order",
+            "driver": "One-off order",
+            "label": "Bulk or corporate order",
+            "direction": "more",
+            "used_in": "both",
+            "status": "official",
+            "description": "A single large order the forecast can’t expect.",
+            "sort_order": 8
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "forecast_or_target_off",
+            "driver": "Forecast",
+            "label": "Forecast or target off",
+            "direction": "both",
+            "used_in": "both",
+            "status": "official",
+            "description": "Too high or low: a missed trend, an unusual last period.",
+            "sort_order": 9
+          }
+        },
+        {
+          "kind": "addRow",
+          "table": "forecasting.reason",
+          "row": {
+            "row_id": "sales_data_incomplete",
+            "driver": "Data",
+            "label": "Sales data incomplete",
+            "direction": "fewer",
+            "used_in": "explaining_a_day",
+            "status": "official",
+            "description": "Day not fully loaded, or a till didn’t sync.",
+            "sort_order": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "store_manager_decision_shown",
+      "fromVersion": "0.20.2",
+      "toVersion": "0.20.3",
+      "operations": []
+    },
+    {
+      "id": "decision_kept_between_pages",
+      "fromVersion": "0.20.3",
+      "toVersion": "0.20.4",
+      "operations": []
+    },
+    {
+      "id": "approvals_row_own_state",
+      "fromVersion": "0.20.4",
+      "toVersion": "0.20.5",
+      "operations": []
     }
   ],
   "tables": [
@@ -2545,7 +2721,115 @@
           "column_type": "Int"
         }
       ],
-      "title_column": "label"
+      "title_column": "label",
+      "seeded_columns": [
+        "description",
+        "driver",
+        "label",
+        "sort_order"
+      ],
+      "rows": [
+        {
+          "row_id": "new_stock_arriving",
+          "driver": "Stock",
+          "label": "New stock arriving",
+          "direction": "more",
+          "used_in": "both",
+          "status": "official",
+          "description": "New range, restock or a best seller back.",
+          "sort_order": 1
+        },
+        {
+          "row_id": "stock_out_or_short",
+          "driver": "Stock",
+          "label": "Stock out or short",
+          "direction": "fewer",
+          "used_in": "both",
+          "status": "official",
+          "description": "Out of stock, or sizes or colours missing.",
+          "sort_order": 2
+        },
+        {
+          "row_id": "excess_or_non_moving_stock",
+          "driver": "Stock",
+          "label": "Excess or non-moving stock",
+          "direction": "both",
+          "used_in": "both",
+          "status": "official",
+          "description": "Too much stock, or not selling. Tick Promotion too if clearing it.",
+          "sort_order": 3
+        },
+        {
+          "row_id": "promotion_or_clearance",
+          "driver": "Price",
+          "label": "Promotion or clearance",
+          "direction": "both",
+          "used_in": "both",
+          "status": "official",
+          "description": "An offer, brand promotion or clearance sale starting or ending.",
+          "sort_order": 4
+        },
+        {
+          "row_id": "festival_or_event",
+          "driver": "Occasion",
+          "label": "Festival or event",
+          "direction": "both",
+          "used_in": "both",
+          "status": "official",
+          "description": "A festival, local event or salary day, or one that moved.",
+          "sort_order": 5
+        },
+        {
+          "row_id": "store_execution_gap",
+          "driver": "Store",
+          "label": "Store execution gap",
+          "direction": "fewer",
+          "used_in": "both",
+          "status": "official",
+          "description": "Low footfall or conversion, short of staff, not on display.",
+          "sort_order": 6
+        },
+        {
+          "row_id": "store_closed_or_short_hours",
+          "driver": "Store",
+          "label": "Store closed or short hours",
+          "direction": "fewer",
+          "used_in": "both",
+          "status": "official",
+          "description": "Shut or shorter hours: repairs, strike, election.",
+          "sort_order": 7
+        },
+        {
+          "row_id": "bulk_or_corporate_order",
+          "driver": "One-off order",
+          "label": "Bulk or corporate order",
+          "direction": "more",
+          "used_in": "both",
+          "status": "official",
+          "description": "A single large order the forecast can’t expect.",
+          "sort_order": 8
+        },
+        {
+          "row_id": "forecast_or_target_off",
+          "driver": "Forecast",
+          "label": "Forecast or target off",
+          "direction": "both",
+          "used_in": "both",
+          "status": "official",
+          "description": "Too high or low: a missed trend, an unusual last period.",
+          "sort_order": 9
+        },
+        {
+          "row_id": "sales_data_incomplete",
+          "driver": "Data",
+          "label": "Sales data incomplete",
+          "direction": "fewer",
+          "used_in": "explaining_a_day",
+          "status": "official",
+          "description": "Day not fully loaded, or a till didn’t sync.",
+          "sort_order": 10
+        }
+      ]
     },
     {
       "name": "forecasting.forecast_change_reason",

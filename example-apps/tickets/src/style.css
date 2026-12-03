@@ -103,6 +103,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .header-actions-ruler { position: absolute; top: 0; left: 0; display: flex; gap: 6px; visibility: hidden; pointer-events: none; white-space: nowrap; }
 .header-actions-ruler button { flex: none; }
 .header-actions button { padding: 5px 10px; font-size: 13px; }
+.header-actions .end-action { margin-left: auto; }
+.header-actions button.danger { color: var(--color-negative); border-color: var(--color-negative); background: var(--color-negative-tint); }
+button.danger[type=submit] { color: var(--color-action-ink); border-color: var(--color-negative); background: var(--color-negative); }
 
 .tabs { display: flex; gap: 20px; margin: 18px 0 14px; border-bottom: 1px solid var(--color-border); }
 .tabs button { padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--color-ink-muted); font-weight: 500; }
@@ -222,7 +225,7 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .meta-part { white-space: nowrap; }
 .ticket.done .ticket-title { color: var(--color-ink-muted); font-weight: 500; }
 .ticket.done .ticket-assignee { color: var(--color-ink-subtle); font-weight: 400; }
-.ticket.done .pill { background: var(--color-subtle); color: var(--color-ink-muted); }
+/* #1492: a done ticket keeps its status colour (green when resolved); only closed or cancelled ones recede, grey. */
 
 /* #1233: the ticket's header: kicker, title with its state, facts, then ranked actions. */
 .ticket-kicker { display: block; font-variant-numeric: tabular-nums; }
@@ -332,3 +335,31 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 /* #1463: a ticket's link to where its work is done, drawn as a secondary button. */
 .open-link { display: inline-block; margin-top: 12px; padding: 7px 14px; border: 1px solid var(--color-border-control); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-action); font-weight: 600; text-decoration: none; }
 .open-link:hover { background: var(--color-subtle); }
+/* #1492: ticket states in Featherbase's status palette, through Shop Floor tokens (#941), each a soft pill with a dot: raised or new blue, in progress
+   amber, waiting violet, blocked crimson, resolved emerald, closed or cancelled grey. */
+.status-new { --status-fill: var(--color-chip-blue); --status-ink: var(--color-chip-blue-ink); }
+.status-active { --status-fill: var(--color-chip-amber); --status-ink: var(--color-caution); }
+.status-waiting { --status-fill: var(--color-chip-violet); --status-ink: var(--color-opportunity); }
+.status-blocked { --status-fill: var(--color-chip-red); --status-ink: var(--color-negative); }
+.status-done { --status-fill: var(--color-chip-green); --status-ink: var(--color-positive); }
+.status-closed { --status-fill: var(--color-chip-grey); --status-ink: var(--color-chip-grey-ink); }
+.status-other { --status-fill: var(--color-chip-grey); --status-ink: var(--color-ink); }
+.pill[class*="status-"] { gap: 6px; background: var(--status-fill); color: var(--status-ink); }
+.pill[class*="status-"]::before, .status-dot { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.status-closed::before { opacity: 0.6; }
+/* #1492: the status control is a solid button in the colour of the ticket's state ("Status: Resolved ▾");
+   its menu lists every move a person may make, each with a bar in the colour of the state it leads to and where it goes. */
+.status-menu { position: relative; display: flex; flex: none; }
+.header-actions button.status-trigger { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--status-ink); background: var(--status-ink); color: var(--color-action-ink); font-weight: 600; }
+.header-actions button.status-trigger:hover:not(:disabled) { border-color: var(--status-ink); background: var(--status-ink); filter: brightness(0.92); }
+.status-label { opacity: 0.85; font-weight: 500; }
+.status-arrow { margin-left: 4px; transition: transform 120ms ease; }
+.status-trigger[aria-expanded="true"] .status-arrow { transform: rotate(180deg); }
+.status-menu .status-options { left: 0; right: auto; min-width: 250px; padding: 4px; }
+.status-options button { display: flex; align-items: stretch; gap: 10px; padding: 8px 12px; }
+.move-bar { flex: none; width: 3px; border-radius: 2px; }
+.move-bar.move-start, .move-bar.move-reopen { background: var(--color-caution); }
+.move-bar.move-resolve { background: var(--color-positive); }
+.move-text { display: grid; gap: 2px; }
+.move-name { color: var(--color-ink); font-weight: 600; }
+.move-text small { color: var(--color-ink-muted); font-size: 12px; font-weight: 400; }

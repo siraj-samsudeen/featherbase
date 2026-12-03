@@ -5,7 +5,7 @@
 // ask about that line (shared/can.ts). The page knows only these shapes; who keeps them is the caller's.
 import { Fragment, useState, type ReactNode } from 'react'
 import type { RowPerson } from '../api'
-import { Button, Notice, PageHeader, RecordLink, RowPersonLabel, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, deltaClasses, fmtColumn, headCellClasses, inputClasses, type ColumnKind } from '@featherbase/shop-floor'
+import { ActingBy, Button, Notice, PageHeader, RecordLink, RowPersonLabel, Segmented, StatusPill, TABLE_CLASSES, cellClasses, cx, deltaClasses, fmtColumn, headCellClasses, inputClasses, type ColumnKind } from '@featherbase/shop-floor'
 import { can, type Person } from '../shared/can'
 import { day, inr } from '../shared/model'
 import { when } from '../shared/review'
@@ -70,15 +70,17 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
   const isMe = (name: string, id?: string) => (id ? id === me : name === me)
   const forMe = questions.filter(q => isMe(q.askedOf, q.askedOfId) && !q.answer && byId.has(q.change))
   const person: Named = (name, labelled) => (labelled ? <RowPersonLabel person={labelled} /> : <PersonLink id={people[name]} name={name} />)
+  // "You", and while a tester acts as you, who really did it (#1496: no place names only the person acted as)
+  const you = (labelled?: RowPerson) => <>You{labelled?.acting && <ActingBy tester={labelled.acting.tester} person={labelled.name} />}</>
   const line = (c: FeedChange) => <RecordLink table={LINE_TABLE} rowId={c.lineRowId ?? c.id} name={c.subcategory} href={hrefFor(c)} canOpen={!!c.lineRowId && !!hrefFor(c)} />
   const head = (text: string, i: number, n: number, kind: ColumnKind) => <th key={text} className={headCellClasses({ kind, first: i === 0, last: i === n - 1 })}>{text}</th>
   // #1500, #1501: Feather Forecast, Final and Change as their own columns, aligned by what they hold; no %
   const HEADINGS: [string, ColumnKind][] = [['Subcategory', 'text'], ['Changed by', 'person'], ['Feather Forecast', 'money'], ['Final', 'money'], ['Change', 'delta'], ['Why', 'text'], ['Where it stands', 'status']]
   const thread = (q: FeedQuestion) => (
     <div key={q.id} className="fr-thread cg-thread" data-testid="change-question">
-      <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{q.askedBy.slice(0, 1)}</span>{isMe(q.askedBy, q.askedById) ? 'You' : person(q.askedBy, q.askedByPerson)} asked {isMe(q.askedOf, q.askedOfId) ? 'you' : person(q.askedOf, q.askedOfPerson)} · {when(q.askedAt)}</div>{q.text}</div>
+      <div className="fr-msg"><div className="fr-who"><span className="fr-avatar">{q.askedBy.slice(0, 1)}</span>{isMe(q.askedBy, q.askedById) ? you(q.askedByPerson) : person(q.askedBy, q.askedByPerson)} asked {isMe(q.askedOf, q.askedOfId) ? 'you' : person(q.askedOf, q.askedOfPerson)} · {when(q.askedAt)}</div>{q.text}</div>
       {q.answer
-        ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>{q.answer.by.slice(0, 1)}</span>{isMe(q.answer.by, q.answer.byId) ? 'You' : person(q.answer.by, q.answer.byPerson)} · answered</div>{q.answer.text}</div>
+        ? <div className="fr-msg fr-reply"><div className="fr-who"><span className="fr-avatar" style={{ background: 'var(--color-ink-muted)' }}>{q.answer.by.slice(0, 1)}</span>{isMe(q.answer.by, q.answer.byId) ? you(q.answer.byPerson) : person(q.answer.by, q.answer.byPerson)} · answered</div>{q.answer.text}</div>
         : isMe(q.askedOf, q.askedOfId)
           ? answering === q.id
             ? <Writes><Write label={`Your answer to ${q.askedBy}`} placeholder="Your answer" send="Send answer" onSend={t => { onAnswer(q, t); setAnswering(null) }} onCancel={() => setAnswering(null)} /></Writes>
@@ -97,7 +99,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
               <Fragment key={c.id}>
                 <tr data-key={c.id} data-standing={c.standing} className={inBatch ? 'cg-batchline' : undefined}>
                   <td className={cell(true)}><span className="cg-name">{line(c)}</span><span className="fr-dim cg-sub"><StoreLink code={c.store} name={c.storeName ? `${c.store} ${c.storeName}` : c.store} />{c.section ? ` · ${c.section}` : ''}</span></td>
-                  <td className={cell()}><span className="cg-name">{mine ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
+                  <td className={cell()}><span className="cg-name">{mine ? you(c.byPerson) : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
                   <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(c.from)}</td>
                   <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(c.to)}</td>
                   <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(c.to - c.from)) })} data-testid="change-delta">{fmtColumn('delta', c.to - c.from)}</td>
@@ -123,7 +125,7 @@ export function Changes({ month, who, changes, questions, actor, me, people = {}
         <tr data-key={e.batch} data-batch data-standing={e.standing} className="cg-batch">
           <td className={cell(true)}><button type="button" className="fr-link cg-name" aria-expanded={open} onClick={flip}>{open ? '▾' : '▸'} Change to {e.words}</button>
             <span className="fr-dim cg-sub">{e.changes.length} {e.changes.length === 1 ? 'subcategory' : 'subcategories'} · one batch</span></td>
-          <td className={cell()}><span className="cg-name">{isMe(c.by, c.byId) ? 'You' : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
+          <td className={cell()}><span className="cg-name">{isMe(c.by, c.byId) ? you(c.byPerson) : person(c.by, c.byPerson)}</span><span className="fr-dim cg-sub">{c.role}</span><span className="fr-dim cg-sub cg-when">{stamp(c.at)}</span></td>
           <td className={cellClasses({ kind: 'money', className: 'cg-num' })}>{inr(e.from)}</td>
           <td className={cellClasses({ kind: 'money', className: 'cg-num font-semibold' })}>{inr(e.to)}</td>
           <td className={cellClasses({ kind: 'delta', className: cx('cg-num', deltaClasses(e.to - e.from)) })} data-testid="change-delta">{fmtColumn('delta', e.to - e.from)}</td>

@@ -96,9 +96,11 @@ async function pathsOf(db: typeof sql, table: string): Promise<ManagedPath[]> {
   return (apply?.managed_paths ?? []).filter((p) => p.table === table)
 }
 
-/** The locked fields of one row, in the file's order. */
+/** The locked fields of one row: the settings file's, in its order, then
+ *  those the row's app declares (#1505). */
 export async function managedFieldsOf(table: string, rowId: string, db: typeof sql = sql): Promise<string[]> {
-  return (await pathsOf(db, table)).filter((p) => p.row_id === rowId).map((p) => p.field)
+  const settings = (await pathsOf(db, table)).filter((p) => p.row_id === rowId).map((p) => p.field)
+  return [...settings, ...((await declaredFieldsOf(table, rowId, db))?.fields ?? [])]
 }
 
 /** May this save change a locked field? Only the apply and the break-glass
@@ -107,6 +109,59 @@ export async function managedFieldsOf(table: string, rowId: string, db: typeof s
 function mayChangeManaged(user: string): boolean {
   return (user === INSTANCE_SETTINGS_ACTOR || user === BREAK_GLASS_ACTOR) && isActingSystemActor(user)
 }
+
+// #1505: an app's declared rows (`rows` on its own Table in featherbase.json)
+// are locked the same way. Only the app's install or upgrade, writing as the
+// app's own actor, and the break-glass CLI change their declared fields; the
+// next upgrade puts back what the CLI changed, and records it.
+/** Who an app's install and upgrade write its declared rows as. */
+export const declarationActor = (app: string) => `app-declaration:${app}`
+export const DECLARATION_ACTOR_PREFIX = 'app-declaration:'
+
+function mayChangeDeclared(user: string, app: string): boolean {
+  return (user === declarationActor(app) || user === BREAK_GLASS_ACTOR) && isActingSystemActor(user)
+}
+
+/** The columns the installed app declares for this row of its own Table, or
+ *  null when the row is not declared. Read from the installed declaration. */
+export async function declaredFieldsOf(table: string, rowId: string, db: typeof sql = sql): Promise<{ app: string; fields: string[] } | null> {
+  // An app's Tables are named <app>.<table>; no platform Table has a dot.
+  const dot = table.indexOf('.')
+  if (dot < 1) return null
+  const app = table.slice(0, dot)
+  const [found] = await db`
+    select r.value as row, t.value -> 'seeded_columns' as seeded from installed_app ia
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(ia.manifest -> 'tables') = 'array' then ia.manifest -> 'tables' else '[]'::jsonb end) t
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(t.value -> 'rows') = 'array' then t.value -> 'rows' else '[]'::jsonb end) r
+    where ia.name = ${app} and ia.runtime_package and t.value ->> 'name' = ${table} and r.value ->> 'row_id' = ${rowId}`
+  if (!found) return null
+  // Seeded columns (wording, order) are people's once filled (owner, 02-Dec-2026, #1500).
+  const seeded = new Set(Array.isArray(found.seeded) ? (found.seeded as string[]) : [])
+  return { app, fields: Object.keys(found.row as object).filter((k) => k !== 'row_id' && !seeded.has(k)) }
+}
+
+/** The fields of a row this save may not change, and why. */
+async function lockedFor(db: typeof sql, table: string, rowId: string, user: string) {
+  const settings = mayChangeManaged(user) ? [] : (await pathsOf(db, table)).filter((p) => p.row_id === rowId).map((p) => p.field)
+  const found = await declaredFieldsOf(table, rowId, db)
+  const declared = found && !mayChangeDeclared(user, found.app) ? found : null
+  return { settings, declared }
+}
+
+/** #1505: what the Admin form says under a field an app declares. */
+export const declaredFieldHint = (title: string) => `The ${title} app relies on this. It changes only with a new version of the app.`
+
+function declaredError(meta: Pick<TableMeta, 'name' | 'columns'>, rowId: string, app: string, fields: string[]): AppError {
+  const names = fields.map((f) => fieldLabel(meta, f))
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const [verb, subject] = names.length === 1 ? ['is', 'it'] : ['are', 'they']
+  return new AppError(
+    'PermissionError',
+    `${list} on ${meta.name} ${rowId} ${verb} set by the ${app} app, so ${subject} cannot be changed here. ${subject === 'it' ? 'It changes' : 'They change'} only with a new version of the app.`,
+    Object.fromEntries(fields.map((f) => [f, 'set by the app'])),
+  )
+}
+const ROW_ITSELF = ['row_id']
 
 function fieldLabel(meta: Pick<TableMeta, 'columns'>, field: string): string {
   const column = meta.columns.find((c) => c.column_name === field)
@@ -172,15 +227,18 @@ export async function assertManagedUnchanged(
   after: Record<string, unknown>,
   user: string,
 ): Promise<void> {
-  if (mayChangeManaged(user)) return
-  const fields = await managedFieldsOf(meta.name, rowId, db)
-  if (!fields.length) return
+  const { settings, declared } = await lockedFor(db, meta.name, rowId, user)
   const jsonAsText = meta.kind === 'settings'
   const type = (f: string) => meta.columns.find((c) => c.column_name === f)?.column_type ?? 'Data'
-  const changed = before === null
+  const changed = (fields: string[]) => before === null
     ? fields
     : fields.filter((f) => comparable(type(f), before[f], jsonAsText) !== comparable(type(f), after[f], jsonAsText))
-  if (changed.length) throw lockedError(meta, rowId, changed)
+  if (changed(settings).length) throw lockedError(meta, rowId, changed(settings))
+  // A declared row made by hand under its id (one a break-glass removed) is a change too.
+  if (declared) {
+    const fields = before === null ? declared.fields : changed(declared.fields)
+    if (before === null || fields.length) throw declaredError(meta, rowId, declared.app, fields.length ? fields : ROW_ITSELF)
+  }
 }
 
 /** Refuse removing or renaming a row with a locked field: it would take the
@@ -191,9 +249,10 @@ export async function assertRowNotManaged(
   rowId: string,
   user: string,
 ): Promise<void> {
-  if (mayChangeManaged(user)) return
-  const fields = await managedFieldsOf(meta.name, rowId, db)
-  if (fields.length) throw lockedError(meta, rowId, fields)
+  const { settings, declared } = await lockedFor(db, meta.name, rowId, user)
+  if (settings.length) throw lockedError(meta, rowId, settings)
+  // #1505: a declared row is the app's: never removed, retired or renamed by hand.
+  if (declared) throw declaredError(meta, rowId, declared.app, declared.fields.length ? declared.fields : ROW_ITSELF)
 }
 
 /** Refuse a rename of `table` row `oldName` when a locked Reference field
@@ -229,8 +288,9 @@ export async function assertNoManagedReference(
  *  rule's stamp): refuse writing `field` of a locked row. Call inside the
  *  write's transaction, after holdManagedSet (#493). */
 export async function assertFieldNotManaged(db: typeof sql, table: string, rowId: string, field: string, user: string): Promise<void> {
-  if (mayChangeManaged(user)) return
-  if (!(await managedFieldsOf(table, rowId, db)).includes(field)) return
+  const { settings, declared } = await lockedFor(db, table, rowId, user)
+  if (!settings.includes(field) && !declared?.fields.includes(field)) return
   const { getMeta } = await import('./meta')
-  throw lockedError(await getMeta(table), rowId, [field])
+  const meta = await getMeta(table)
+  throw settings.includes(field) ? lockedError(meta, rowId, [field]) : declaredError(meta, rowId, declared!.app, [field])
 }

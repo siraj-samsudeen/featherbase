@@ -100,7 +100,7 @@ export function PersonLabel({
   const parts = personMeta(label, { withEmail })
   const more = label?.more_codes?.length ? <MoreCodes codes={label.more_codes} inLink={inLink} /> : null
   return (
-    <span data-testid="person-label" className={cx('@container inline-flex min-w-0 max-w-full items-start gap-2', className)}>
+    <span data-testid="person-label" className={cx('@container inline-flex min-w-0 max-w-full flex-wrap items-start gap-x-2', className)}>
       <RecordLink
         table="Person" rowId={rowId} name={name} canOpen={canOpen} inLink={inLink} onNavigate={onNavigate}
         layout={layout === 'stacked' ? 'two-lines' : 'inline'}
@@ -113,6 +113,9 @@ export function PersonLabel({
 }
 
 /** #1496: a person as POST /api/row_people names them on a row: their label, and the Act as mark where there is one. */
-export function RowPersonLabel({ person, layout = 'inline', ...rest }: { person: RowPerson } & Pick<Parameters<typeof PersonLabel>[0], 'layout' | 'withEmail' | 'inLink' | 'onNavigate' | 'className'>) {
-  return <PersonLabel rowId={person.id} name={person.name} label={person.label} canOpen={person.can_open} acting={person.acting} layout={layout} {...rest} />
+export function RowPersonLabel({ person, layout = 'inline', className, ...rest }: { person: RowPerson } & Pick<Parameters<typeof PersonLabel>[0], 'layout' | 'withEmail' | 'inLink' | 'onNavigate' | 'className'>) {
+  // An app draws it in table cells and pills that size to their content, where a size container has no width of
+  // its own and the name and the mark would collapse into each other (staging, 03-Dec-2026): it sizes to its words.
+  return <PersonLabel rowId={person.id} name={person.name} label={person.label} canOpen={person.can_open} acting={person.acting} layout={layout}
+    className={cx('[container-type:normal]', className)} {...rest} />
 }

@@ -360,3 +360,31 @@ describe('Act as: row_people and Undo, at the edges', () => {
     expect(items.find((i) => i.kind === 'change' && i.label === 'made')).toMatchObject({ who_name: 'Meena Leader', acting: { tester_name: 'Priya Tester' } })
   })
 })
+
+// #1508: the tester's own sessions, so a change made before an Exit can be found and undone.
+describe('Act as: your sessions', () => {
+  test('today\'s by default, newest first, each with its changes and people; every one with all; never anyone else\'s', async ({ admin, createUser }) => {
+    const { priya, meena, arun } = await actAsWorld(admin, createUser)
+    type Mine = { sessions: { id: string; changes: number; people: string[]; undone_at: string | null }[] }
+    await start(priya, meena.user)
+    const first = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'one', title: 'One' })
+    await exit(priya)
+    await start(priya, meena.user)
+    const second = await sessionOf(priya)
+    await exit(priya)
+    await start(priya, meena.user)
+    const old = await sessionOf(priya)
+    await exit(priya)
+    await sql`update act_as_session set started_at = now() - interval '3 days' where id = ${old}`
+    // A test runs in one transaction, where now() is one instant: the two of today start a minute apart, as two requests would.
+    await sql`update act_as_session set started_at = now() - interval '2 minutes' where id = ${first}`
+    await sql`update act_as_session set started_at = now() - interval '1 minute' where id = ${second}`
+    expect((await priya.get<Mine>('/api/view_as/sessions')).sessions).toEqual([
+      expect.objectContaining({ id: second, changes: 0, people: [] }),
+      expect.objectContaining({ id: first, changes: 1, people: ['Meena Leader'], undone_at: null })])
+    expect((await priya.get<Mine>('/api/view_as/sessions?all=1')).sessions.map((s) => s.id)).toEqual([second, first, old])
+    // A System Manager sees their own here, not Priya's.
+    expect((await arun.get<Mine>('/api/view_as/sessions?all=1')).sessions).toEqual([])
+  })
+})

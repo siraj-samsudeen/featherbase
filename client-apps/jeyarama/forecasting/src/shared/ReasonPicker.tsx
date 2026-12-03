@@ -5,7 +5,7 @@
 import { useId, useState } from 'react'
 import { StatusPill, cx, inputClasses, labelClasses } from '@featherbase/shop-floor'
 import { ApiError, saveRow } from '../api'
-import { REASON_TABLE, labelOf, proposedLabel, refreshReasons, suggestionsFor, type Reason } from './reasons'
+import { REASON_TABLE, labelOf, proposedReasonRow, refreshReasons, suggestionsFor, type Reason } from './reasons'
 
 /** The tiles: one per offered reason, its label and the line under it. */
 export function ReasonTiles({ offered, picked, onToggle }: { offered: Reason[]; picked: string[]; onToggle: (code: string) => void }) {
@@ -91,12 +91,12 @@ export function CommentBox({ reasons, uses, comment, onComment, picked, onPick, 
  * their words, when they gave no reason; the same words as a reason already there are that reason. Its row id.
  */
 export async function proposedReasonFrom(text: string, reasons: Reason[] | null): Promise<string> {
-  const label = proposedLabel(text)
+  const row = proposedReasonRow(text), label = row.label
   const same = (rs: Reason[] | null) => rs?.find(r => !r.retired && r.label.toLowerCase() === label.toLowerCase())?.code
   const known = same(reasons)
   if (known) return known
   try {
-    const saved = await saveRow(REASON_TABLE, { label }) as { row_id?: string; data?: { row_id?: string } }
+    const saved = await saveRow(REASON_TABLE, row) as { row_id?: string; data?: { row_id?: string } }
     void refreshReasons()
     return String(saved.row_id ?? saved.data?.row_id)
   } catch (e) {

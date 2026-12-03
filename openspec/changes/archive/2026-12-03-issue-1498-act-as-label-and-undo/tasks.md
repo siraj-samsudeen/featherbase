@@ -22,5 +22,5 @@
 
 ## 4. Ship
 
-- [ ] 4.1 Every test.yml job and both typechecks; push to main
-- [ ] 4.2 Staging walk-through; archive the change
+- [x] 4.1 Every test.yml job and both typechecks; push to main
+- [x] 4.2 Staging walk-through; archive the change
