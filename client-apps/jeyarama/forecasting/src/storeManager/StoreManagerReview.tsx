@@ -173,7 +173,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
             <Fragment key={p.id}>
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
-                <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, may('approve', l))}</span></td>
+                <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{/* #1514: the row's own change, not its subcategory's newest */}{review.linePills(l, may('approve', l), p)}</span></td>
                 {/* #1511: the sender on a line of its own; the label sizes itself to its box, so it is given the cell's width */}
                 <td className={c(false, false, 'sm-by')}>{p.section}<div className="fr-dim">{p.byPerson ? <RowPersonLabel person={p.byPerson} className="w-full" /> : p.by}</div></td>
                 <td className={c(false, false, '', 'money')}>{inr(p.forecast)}</td>
