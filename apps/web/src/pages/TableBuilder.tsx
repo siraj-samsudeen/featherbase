@@ -497,7 +497,7 @@ export function TableBuilder() {
           {/* Wide enough that every box keeps a usable width; on a phone the
               grid scrolls in its own card (Cards is the phone-shaped view). */}
           <table className="w-full min-w-[48rem] text-sm" data-testid="dt-fields">
-            <thead className="bg-subtle text-left">
+            <thead className="bg-subtle">
               <tr>
                 <th className={`min-w-40 px-3 py-2 ${KICKER}`}>Field label</th>
                 {/* #738: List follows the label, so a phone shows it without
@@ -529,7 +529,7 @@ export function TableBuilder() {
                     columns={namingColumns}
                   />
                 </td>
-                <td className="px-2 text-center text-ink-subtle" title="always present">
+                <td className="px-2 text-ink-subtle" title="always present">
                   🔒
                 </td>
               </tr>
@@ -550,7 +550,7 @@ export function TableBuilder() {
                         className={CELL_INPUT}
                       />
                     </td>
-                    <td className="px-2 py-2 text-center align-middle">
+                    <td className="px-2 py-2 align-middle">
                       <label className={`cursor-pointer ${PHONE_TICK}`}>
                         <input
                           type="checkbox"
@@ -631,7 +631,7 @@ export function TableBuilder() {
                         className={`${CELL_INPUT} disabled:border-transparent disabled:bg-transparent`}
                       />
                     </td>
-                    <td className="px-2 py-2 text-center align-middle">
+                    <td className="px-2 py-2 align-middle">
                       <label className={`cursor-pointer ${PHONE_TICK}`}>
                         <input
                           type="checkbox"
@@ -642,7 +642,7 @@ export function TableBuilder() {
                         />
                       </label>
                     </td>
-                    <td className="px-2 py-2 text-center align-middle">
+                    <td className="px-2 py-2 align-middle">
                       <button
                         aria-label="Remove column"
                         onClick={() => removeColumn(i)}
@@ -703,7 +703,7 @@ export function TableBuilder() {
               `(first ${fmtCount(previewRows.length)} of ${fmtCount(dataRows)} rows)`}
           </div>
           <table className="w-full text-sm" data-testid="dt-preview">
-            <thead className="bg-subtle text-left text-xs text-ink-muted">
+            <thead className="bg-subtle text-xs text-ink-muted">
               <tr>
                 {previewCols.map((c) => (
                   <th key={c.column_name} className="px-2 py-1">

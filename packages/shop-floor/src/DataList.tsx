@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown } from './icons'
 import { Button } from './Button'
 import { cx } from './cx'
-import { cellClasses, headCellClasses, TABLE_CLASSES } from './TableLook'
+import { cellClasses, headCellClasses, isNumberKind, TABLE_CLASSES, type ColumnKind } from './TableLook'
 import { EmptyState, type EmptyDescriptor } from './EmptyState'
 import { Notice } from './Notice'
 import { Skeleton } from './Skeleton'
@@ -19,8 +19,8 @@ export interface DataColumn<Row> {
   key: string
   header: ReactNode
   cell: (row: Row) => ReactNode
-  /** `end` for numbers: right-aligned, tabular figures. */
-  align?: 'start' | 'end'
+  /** What the column holds (#1501): numbers are right-aligned with tabular digits, header and cells alike. */
+  kind?: ColumnKind
   phone?: PhoneRole
 }
 
@@ -104,7 +104,7 @@ export function DataList<Row>({
                 className={headCellClasses({
                   first: c === columns[0],
                   last: c === columns[columns.length - 1],
-                  className: c.align === 'end' ? 'text-right' : undefined,
+                  kind: c.kind,
                 })}
               >
                 {c.header}
@@ -116,7 +116,7 @@ export function DataList<Row>({
           {rows.map((row) => (
             <tr key={rowKey(row)} data-testid={rowTestId?.(row)} className="group">
               {columns.map((c, i) => {
-                const cls = cellClasses({ first: i === 0, last: i === columns.length - 1, className: cx('text-ink wrap-break-word [&_*]:wrap-break-word', c.align === 'end' && 'text-right tabular-nums', i === 0 && 'text-left font-medium') })
+                const cls = cellClasses({ kind: c.kind, first: i === 0, last: i === columns.length - 1, className: cx('text-ink wrap-break-word [&_*]:wrap-break-word', i === 0 && 'font-medium') })
                 // The first cell names its row for screen readers.
                 return i === 0 ? (
                   <th key={c.key} scope="row" className={cls}>
@@ -241,7 +241,7 @@ export function DataCards<Row>({
                     {shown.map((c) => (
                       <div key={c.key} className="contents">
                         <dt className="min-w-0 text-ink-muted">{c.header}</dt>
-                        <dd className={cx('min-w-0 wrap-anywhere text-right text-ink', c.align === 'end' && 'tabular-nums')}>{c.cell(row)}</dd>
+                        <dd className={cx('min-w-0 wrap-anywhere text-right text-ink', isNumberKind(c.kind) && 'tabular-nums')}>{c.cell(row)}</dd>
                       </div>
                     ))}
                   </dl>

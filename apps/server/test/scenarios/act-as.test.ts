@@ -5,7 +5,7 @@ import type { TestClient } from 'feather-testing-postgres'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
 import { sql } from '../../src/db'
-import { ACTOR, VIEW_ONLY, WORK, actAsWorld, answer, exit, removeActAsApps, send, start } from '../act-as-app'
+import { ACTOR, VIEW_ONLY, WORK, actAsWorld, answer, exit, removeActAsApps, send, start, withGridAndDecider } from '../act-as-app'
 
 const scenario = scenarioFor(test, 'act-as')
 afterEach(removeActAsApps)
@@ -226,6 +226,85 @@ describe('act-as', () => {
     await step('Arun\'s notice says Priya, acting as Meena, mentioned him', async () => {
       expect(await sql`select for_user, subject, created_by from notification_log`).toEqual([
         { for_user: arun.user, subject: 'Priya Tester, acting as Meena Leader, mentioned you in a comment', created_by: meena.user }])
+    })
+  })
+
+  scenario('A decision names both people', async ({ admin, createUser }, step) => {
+    const { priya, meena, arun } = await actAsWorld(admin, createUser, withGridAndDecider)
+    let row!: Saved
+    await step('a row whose "decided by" names a person', async () => { row = await make(meena, 'meena-1', 'Count the shelf') })
+    await step('Priya, acting as Meena, decided it', async () => {
+      await start(priya, meena.user)
+      expect(await answer(send(priya, 'PATCH', `/api/table/${WORK}/meena-1`, { decided_by: meena.user, updated_at: row.updated_at }))).toEqual([200, ''])
+      await exit(priya)
+    })
+    let named!: Record<string, Record<string, { id: string; name: string; acting?: { tester: { id: string; name: string } } }>>
+    await step('anyone who may read the row asks who decided it', async () => {
+      named = await arun.post('/api/row_people', { table: WORK, rows: ['meena-1'], columns: ['created_by', 'decided_by'] })
+    })
+    await step('the platform answers Meena, by Priya acting as her', async () => {
+      expect(named['meena-1']).toEqual({
+        created_by: expect.objectContaining({ id: meena.user, name: 'Meena Leader' }),
+        decided_by: expect.objectContaining({ id: meena.user, name: 'Meena Leader', acting: { tester: expect.objectContaining({ id: priya.user, name: 'Priya Tester' }) } }),
+      })
+      expect(named['meena-1']!.created_by!.acting).toBeUndefined()
+    })
+  })
+
+  scenario('A row the session made is retired with its grid', async ({ admin, createUser }, step) => {
+    const { priya, meena } = await actAsWorld(admin, createUser, withGridAndDecider)
+    let session!: string
+    await step('Priya, acting as Meena, made a row with two lines in its grid', async () => {
+      await start(priya, meena.user)
+      session = (await priya.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
+      await priya.post('/api/save_row', { table: WORK, row: { row_id: 'made', title: 'Two reasons', lines: [{ item: 'one' }, { item: 'two' }] } })
+      await exit(priya)
+    })
+    let undone!: { retired: number; restored: number }
+    await step('Priya undoes the session', async () => { undone = await priya.post(`/api/view_as/sessions/${session}/undo`, {}) })
+    await step('the row is retired with its lines, its history is kept, and Priya is told 1 row was retired', async () => {
+      expect(await sql`select retired_by, retired_reason from actionproof.work where row_id = 'made'`).toEqual([{ retired_by: priya.user, retired_reason: `Undone: Act as session ${session}` }])
+      expect(await sql`select item from actionproof.work_line where parent = 'made' order by position`).toEqual([{ item: 'one' }, { item: 'two' }])
+      expect(await meena.get<{ data: unknown[] }>(`/api/table/${WORK}?fields=${encodeURIComponent('["row_id"]')}`)).toMatchObject({ data: [] })
+      expect(await sql`select count(*)::int as n from version where ref_name = 'made'`).toEqual([{ n: 2 }])
+      expect(undone).toMatchObject({ retired: 1, restored: 0 })
+    })
+  })
+
+  scenario('A changed row gets its grid back', async ({ admin, createUser }, step) => {
+    const { priya, meena } = await actAsWorld(admin, createUser, withGridAndDecider)
+    let session!: string
+    await step('Priya, acting as Meena, changed one of Meena\'s rows and replaced the lines in its grid', async () => {
+      const own = await meena.post<Saved>('/api/save_row', { table: WORK, row: { row_id: 'meena-1', title: 'Before', lines: [{ item: 'kept' }, { item: 'also kept' }] } })
+      await start(priya, meena.user)
+      session = (await priya.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
+      expect(await answer(send(priya, 'PATCH', `/api/table/${WORK}/meena-1`, { title: 'After', lines: [{ item: 'new' }], updated_at: own.updated_at }))).toEqual([200, ''])
+      expect(await sql`select item from actionproof.work_line where parent = 'meena-1'`).toEqual([{ item: 'new' }])
+      await exit(priya)
+    })
+    let undone!: { retired: number; restored: number }
+    await step('Priya undoes the session', async () => { undone = await priya.post(`/api/view_as/sessions/${session}/undo`, {}) })
+    await step('the row and its lines are as they were before', async () => {
+      expect(undone).toMatchObject({ retired: 0, restored: 1, skipped: [] })
+      expect(await titleOf('meena-1')).toEqual({ title: 'Before', updated_by: meena.user })
+      expect(await sql`select item from actionproof.work_line where parent = 'meena-1' order by position`).toEqual([{ item: 'kept' }, { item: 'also kept' }])
+    })
+  })
+
+  scenario('The Table\'s own rule can refuse', async ({ admin, createUser }, step) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    let session!: string
+    await step('Priya, acting as Meena, made a row of a Table whose rules refuse to retire it', async () => {
+      await start(priya, meena.user)
+      session = (await priya.get<{ viewing: { session: string } }>('/api/view_as')).viewing.session
+      await make(priya, 'keep', 'Keep me')
+      await exit(priya)
+    })
+    let undone!: { retired: number; skipped: { row: string; reason: string }[] }
+    await step('Priya undoes the session', async () => { undone = await priya.post(`/api/view_as/sessions/${session}/undo`, {}) })
+    await step('the row is left, and Priya is told the Table\'s reason', async () => {
+      expect(undone).toMatchObject({ retired: 0, skipped: [{ row: 'keep', reason: 'A row titled Keep me stays' }] })
+      expect(await sql`select retired_at from actionproof.work where row_id = 'keep'`).toEqual([{ retired_at: null }])
     })
   })
 })

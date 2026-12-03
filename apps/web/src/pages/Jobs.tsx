@@ -248,7 +248,6 @@ export function Jobs() {
     {
       key: 'run',
       header: <span className="sr-only">Run now</span>,
-      align: 'end',
       cell: (j) => {
         const queued = j.pending || asked.has(j.method)
         return (

@@ -1,5 +1,5 @@
 // LOCAL DEVELOPMENT ONLY. Gets a throwaway Featherbase database ready for the Forecasting app: installs it, adds a
-// Home Page shortcut and the closed list of change reasons. The made-up people, numbers, ideas and Runs this script used
+// Home Page shortcut and two made-up proposed reasons. The made-up people, numbers, ideas and Runs this script used
 // to add belonged to the legacy prototype Tables, which Forecasting 0.16.0 removed; the pages now read only the
 // read-only copies, which a load fills. No real store, person, code or figure.
 //
@@ -44,18 +44,14 @@ if (page.status === 404) await save('Home Page', { row_id: 'forecasting', label:
   shortcuts: JSON.stringify([{ label: 'Open Forecasting', type: 'url', link_to: '/forecasting/', description: "Review the month's forecast, section by section" }]) })
 
 // The Run's figures are read-only copies of the warehouse feeds (#1418): only a load writes them (fixtures/
-// team-leader-december.json feeds the tests and the story). The closed list of change reasons is added here, once.
+// team-leader-december.json feeds the tests and the story). The ten official reasons come with the app (declared rows,
+// #1505); two that people "wrote" are added here, so the change form's comment has something to suggest.
 {
-  const [loaded] = await sql`select 1 from forecasting.change_reason limit 1`
+  const [loaded] = await sql`select 1 from forecasting.reason where status = 'proposed' limit 1`
   if (!loaded) {
-    // the reasons people pick from are ordinary rows; they keep their codes as ids, so they are created, not saved over
     const add = (table: string, row: Record<string, unknown>) => call(`/api/table/${encodeURIComponent(table)}`, { method: 'POST', body: JSON.stringify(row) })
-    const reasons: [string, string, string][] = [['stock_short', 'Stock out or short', 'both'], ['stock_arriving', 'Stock arriving', 'both'],
-      ['price_changed', 'Price changed', 'both'], ['display_space', 'Display space', 'both'], ['last_month_one_off', 'Last month was a one-off', 'month'],
-      ['event_or_festival', 'Event or festival', 'both'], ['may_not_happen', 'May not happen', 'day'], ['store_hours', 'Store shut or short hours', 'day'],
-      ['range_dropped', 'Range dropped', 'both'], ['customers_asking', 'Customers asking', 'both'], ['other', 'Other (explain)', 'both']]
-    for (const [i, [reason_code, label, applies_to]] of reasons.entries()) await add('forecasting.change_reason', { row_id: reason_code, reason_code, label, applies_to, sort_order: i + 1 })
-    console.log("Forecasting: the change reasons. The Run's figures come from a load of the read-only copies.")
+    for (const label of ['Water logging near store', 'Road work blocking entrance']) await add('forecasting.reason', { label, status: 'proposed' })
+    console.log("Forecasting: two proposed reasons. The Run's figures come from a load of the read-only copies.")
   }
 }
 

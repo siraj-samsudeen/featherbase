@@ -4,7 +4,7 @@
 // each ranked by its own ₹; master-data gaps (grey) last. Every ₹ is at selling price (never cost), measured to the
 // month's last day from the stock date. Pure: the screen, the story and the tests all go through it.
 import { count, inr, type Line } from './model'
-import { NO_BAND, sells } from './bands'
+import { isPriceBand, sells } from './bands'
 
 /** The thresholds, named so they can be argued with (the prototype's constants). */
 export const ATTENTION_SETTINGS = {
@@ -33,13 +33,14 @@ const yes = (v: Num) => v === true || v === 'true' || v === 1 || v === '1'
 /** One item at one store: the copy of the warehouse's fb_item_health (data-warehouse #4980). Its 7, 14 and 28 days
  *  end on the store's last complete day. The region's other stores hold their own rows of the same items. */
 export interface ItemHealthRow {
-  store_code: string; store_short_code: string; subcategory_code: string; price_band: string; item_code: string; item_name: string | null
+  store_code: string; store_short_code: string; subcategory_code: string; price_band: string; price_band_order: number | string | null; item_code: string; item_name: string | null
   stock_qty: Num; warehouse_stock_qty: Num; days_since_stock_movement: Num; is_dead_stock: Num
-  sales_qty_7d: Num; sales_qty_14d: Num; sales_qty_28d: Num; sales_value_before_tax_28d: Num; selling_price_90d_incl_tax: Num
+  sales_qty_7d: Num; sales_qty_14d: Num; sales_qty_28d: Num; sales_qty_90d: Num; sales_value_before_tax_28d: Num; selling_price_90d_incl_tax: Num
   other_stores_selling: Num; other_stores_sales_qty_14d: Num
 }
-export const ITEM_HEALTH_FIELDS = ['store_code', 'store_short_code', 'subcategory_code', 'price_band', 'item_code', 'item_name', 'stock_qty', 'warehouse_stock_qty',
-  'days_since_stock_movement', 'is_dead_stock', 'sales_qty_7d', 'sales_qty_14d', 'sales_qty_28d', 'sales_value_before_tax_28d', 'selling_price_90d_incl_tax',
+export const ITEM_HEALTH_FIELDS = ['store_code', 'store_short_code', 'subcategory_code', 'price_band', 'price_band_order', 'item_code', 'item_name', 'stock_qty',
+  'warehouse_stock_qty', 'days_since_stock_movement', 'is_dead_stock', 'sales_qty_7d', 'sales_qty_14d', 'sales_qty_28d', 'sales_qty_90d', 'sales_value_before_tax_28d',
+  'selling_price_90d_incl_tax',
   'other_stores_selling', 'other_stores_sales_qty_14d']
 /** What the live org chart says about who to ask, and the region's store names (orgChart.ts). */
 export interface People { subcategories: Record<string, { buyer: string | null; categoryHead: string | null }>; stores: Record<string, string>
@@ -71,9 +72,6 @@ export interface Finding {
 export interface FindingPlace { store: string; storeName: string; floor: string; floorOrder: number; section: string; rowId: string }
 export interface PaneItem { item: string; code: string; qty: number | null; value: number | null; stock: number; stores?: number }
 export interface PaneOption { item: string; store: string; storeCode?: string; theirStock: number; theirSold: number; pcs: number }
-
-/** Bands that are not price bands: an item sold but not on the board, or with no band published. */
-const NOT_A_BAND = [NO_BAND, 'No price band published']
 
 /** The month the findings measure to: its name, its days, and the days left from the stock count. */
 export interface AttentionMonth { name: string; days: number; left: number }
@@ -231,7 +229,7 @@ export function needsAttention(lines: Line[], items: ItemHealthRow[], people: Pe
 
     // stocked here, not selling here, selling elsewhere: is it on the shelf?
     const hidden = its.filter(i => n(i.stock_qty) >= 3 && n(i.sales_qty_14d) === 0 && n(i.other_stores_selling) >= 2
-      && n(i.other_stores_sales_qty_14d) > 0 && !NOT_A_BAND.includes(i.price_band))
+      && n(i.other_stores_sales_qty_14d) > 0 && isPriceBand(i.price_band, i.price_band_order))
     if (hidden.length) {
       const exp = hidden.reduce((t, i) => t + Math.min(n(i.stock_qty), n(i.other_stores_sales_qty_14d) / n(i.other_stores_selling) / 14 * left) * price(i), 0)
       const top = hidden.reduce((a, b) => (n(b.other_stores_sales_qty_14d) > n(a.other_stores_sales_qty_14d) ? b : a))
@@ -245,9 +243,11 @@ export function needsAttention(lines: Line[], items: ItemHealthRow[], people: Pe
           .map(i => ({ item: name(i), code: i.item_code, qty: r0(n(i.other_stores_sales_qty_14d)), value: null, stock: r0(n(i.stock_qty)), stores: n(i.other_stores_selling) })) })
     }
 
-    // dead and slow stock, at selling price
+    // dead and slow stock, at selling price. Dead: no sale in 90 days (a missing figure is not a zero), marked dead by
+    // the warehouse, or not moved in 90 days. Never sold is not No price: an unsold item still sits on its band.
     const idle = its.filter(i => n(i.stock_qty) > 0 && n(i.sales_qty_28d) === 0)
-    const dead = idle.filter(i => i.price_band.startsWith('Never sold') || yes(i.is_dead_stock) || n(i.days_since_stock_movement) >= S.deadDays)
+    const unsold90 = (i: ItemHealthRow) => i.sales_qty_90d != null && i.sales_qty_90d !== '' && n(i.sales_qty_90d) <= 0
+    const dead = idle.filter(i => unsold90(i) || yes(i.is_dead_stock) || n(i.days_since_stock_movement) >= S.deadDays)
     const slow = idle.filter(i => !dead.includes(i))
     // stock held, never less than none: an item booked below zero would shrink the total and push a share past 100%
     const allStock = its.reduce((t, i) => t + Math.max(0, n(i.stock_qty)), 0) || 1
@@ -258,18 +258,19 @@ export function needsAttention(lines: Line[], items: ItemHealthRow[], people: Pe
       add(kind, 'purple', group.reduce((t, i) => t + n(i.stock_qty) * price(i), 0), `${sub}: ${pcs(held)} pcs ${title}`,
         `${group.length} items with no sale in ${days}, ${r0(held / allStock * 100)}% of the subcategory's stock here`,
         `Move them off the best display; ask ${head} about a promotion or a return${move}`,
-        kind === 'dead' && group.some(i => i.price_band.startsWith('Never sold')) ? 'Never sold (90 d)' : null,
+        null,
         { noSale: days, items: group.length, stock: r0(held), shareStock: held / allStock * 100 },
         { itemsShow: 'stock', items: [...group].sort((a, b) => n(b.stock_qty) * price(b) - n(a.stock_qty) * price(a)).slice(0, S.topSellers)
           .map(i => ({ item: name(i), code: i.item_code, qty: null, value: r0(n(i.stock_qty) * price(i)), stock: r0(n(i.stock_qty)) })), options: optionsOf(group, 'out') }, 'head')
     }
 
-    const noband = its.filter(i => NOT_A_BAND.includes(i.price_band))
+    // not on an approved band: the subcategory has none (97), the item has no price (98), or No band (99)
+    const noband = its.filter(i => !isPriceBand(i.price_band, i.price_band_order))
     if (noband.length) {
       const sold = noband.reduce((t, i) => t + n(i.sales_value_before_tax_28d), 0), held = noband.reduce((t, i) => t + n(i.stock_qty), 0)
       add('noband', 'grey', sold, `${sub}: ${noband.length} ${noband.length === 1 ? 'item has' : 'items have'} no price band`,
-        `They sold ${inr(sold)} in the last 28 days and hold ${pcs(held)} pcs, but no price band is published for them, so the band view leaves them out`,
-        'Ask the forecast team to publish their price bands', noband[0].price_band,
+        `They sold ${inr(sold)} in the last 28 days and hold ${pcs(held)} pcs, but they are on no approved price band, so the band view leaves them out`,
+        'Ask the forecast team to place them in an approved price band', noband[0].price_band,
         { items: noband.length, sold: r0(noband.reduce((t, i) => t + n(i.sales_qty_28d), 0)), soldValue: r0(sold), stock: r0(held) }, { items: topOf(noband) })
     }
   }

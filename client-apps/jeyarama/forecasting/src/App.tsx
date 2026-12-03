@@ -25,6 +25,8 @@ import { ReachDayReviewPage } from './reach/ReachDayReviewPage'
 import { ReachAttentionPage } from './reach/ReachAttentionPage'
 import type { Reach } from './reach/live'
 import { ChangesPage } from './changes/ChangesPage'
+import { ReasonsPage } from './reasons/ReasonsPage'
+import { LookOnly } from './shared/LookOnly'
 
 const VIEWS = [
   { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'building' as SidebarIcon },
@@ -37,6 +39,8 @@ const VIEWS = [
   { key: 'rb-review', label: 'RB Review', group: 'Forecasts', icon: 'chart' as SidebarIcon },
   // #1467: every change, final or waiting; a row only for the people whose changes are final (signed_in.changes)
   { key: 'changes', label: 'Changes', group: 'Forecasts', icon: 'list' as SidebarIcon },
+  // #1500 B6: the one list of reasons, official and proposed; a System Manager's
+  { key: 'reasons', label: 'Reasons', group: 'Forecasts', icon: 'tag' as SidebarIcon },
 ] as const
 type View = typeof VIEWS[number]['key']
 
@@ -73,9 +77,10 @@ const approvalsAddress = () => address('store-review', { tab: 'approvals' })
 function Sidebar({ current }: { current: View }) {
   const [decides, setDecides] = useState(false)
   const [changes, setChanges] = useState(false)
-  useEffect(() => { void loadMe().then(me => { setDecides(!!me?.decides); setChanges(!!me?.changes) }) }, [])
+  const [admin, setAdmin] = useState(false)
+  useEffect(() => { void loadMe().then(me => { setDecides(!!me?.decides); setChanges(!!me?.changes); setAdmin(!!me?.admin) }) }, [])
   const where = (key: View) => key === 'attention' || key === 'days' ? address(key, reachInAddress() ? reachParams(reachInAddress()) : sectionInAddress()) : address(key)
-  const items = VIEWS.filter(v => v.key !== 'changes' || changes).flatMap(v => [{ id: v.key as string, label: v.label as string, address: where(v.key), icon: v.icon },
+  const items = VIEWS.filter(v => (v.key !== 'changes' || changes) && (v.key !== 'reasons' || admin)).flatMap(v => [{ id: v.key as string, label: v.label as string, address: where(v.key), icon: v.icon },
     ...(v.key === 'store-review' && decides ? [{ ...APPROVALS, address: approvalsAddress() }] : [])])
   const onApprovals = current === 'store-review' && new URLSearchParams(window.location.search).get('tab') === 'approvals'
   useSidebarRows({ current: onApprovals && decides ? approvalsAddress() : where(current), sections: [{ id: 'forecasts', title: 'Forecasts', items }] })
@@ -206,8 +211,10 @@ export function ForecastingApp() {
     <div className="fc-shell">
       <Sidebar current={view} />
       <main key={moves} className="fc-page" data-testid={`page-${view}`}>
+        <LookOnly />
         {(view === 'days' || view === 'attention') && <ReachFilters view={view} />}
         {CHAIN_PAGES[view as ChainView] ? <ChainPage view={view as ChainView} />
+          : view === 'reasons' ? <ReasonsPage />
           : view === 'changes' ? <ChangesPage as={params.get('as')} lineHref={(page, store, line) => address(page, { line, ...(page === 'store-review' ? { store } : {}) })} />
           : view === 'unassigned' ? <UnassignedPage store={params.get('store') ?? ''} href={line => address('unassigned', { line, ...(params.get('store') ? { store: params.get('store')! } : {}) })} />
           : (view === 'days' || view === 'attention') && reach && reachWho ? (view === 'days'

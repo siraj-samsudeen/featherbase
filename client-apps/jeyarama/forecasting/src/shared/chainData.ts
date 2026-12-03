@@ -1,9 +1,9 @@
 // What the managers' pages review: the newest official Run in the app's read-only copies (forecast_line_month and the
-// copies read beside it, as the Team Leader's page reads them), placed on the live org chart (the org_chart read, one
-// store at a time: sections, floors, Team Leaders, Store Managers and each subcategory's category head, from Dash's
+// copies read beside it, as the Team Leader's page reads them), placed on the live org chart (the org_chart read, every
+// store in one: sections, floors, Team Leaders, Store Managers and each subcategory's category head, from Dash's
 // Job Assignment and Merchandise Assignment), or the made-up chain when no real Run is loaded.
 import { listCopy } from '../api'
-import { officialRuns, orgOf } from '../teamLeader/live'
+import { officialRuns, orgsFor } from '../teamLeader/live'
 import type { OrgChart } from '../orgChart'
 import { linesFrom, type CopiedRows, type LineMonthRow, type Line, type OtherModelRow, type PlanRow, type SalesRow } from './model'
 import type { ProposalItem } from './review'
@@ -41,14 +41,13 @@ const LINE_FIELDS = ['run_id', 'region', 'store_code', 'store_short_code', 'subc
 const REGION: Record<string, string> = { KL: 'Kerala', TN: 'Tamil Nadu' }
 export const NOT_PLACED = 'Not placed in a section'
 
-/** Each store's org chart today, a few at a time, in store order (so the first person of a role is the same every
- *  load). A chart that can't be read is asked once more; if it still fails the whole load fails, so the page says it
- *  couldn't load rather than leave the store silently out of every category head's figures. */
+/** Each store's org chart today, all in one read (TASK-00017), in store order (so the first person of a role is the
+ *  same every load). If the read fails it is asked once more; if it still fails the whole load fails, so the page says
+ *  it couldn't load rather than leave a store silently out of every category head's figures. */
 async function orgsOf(stores: string[], codesAt: (store: string) => string[]): Promise<Map<string, OrgChart>> {
-  const got = new Map<string, OrgChart>()
-  for (let i = 0; i < stores.length; i += 4)
-    await Promise.all(stores.slice(i, i + 4).map(s => orgOf(s, codesAt(s)).catch(() => orgOf(s, codesAt(s))).then(o => { got.set(s, o) })))
-  return new Map(stores.map(s => [s, got.get(s)!]))
+  const asks = stores.map(store => ({ store, codes: codesAt(store) }))
+  const charts = await Promise.all(orgsFor(asks)).catch(() => Promise.all(orgsFor(asks)))
+  return new Map(stores.map((s, i) => [s, charts[i]]))
 }
 
 /** The newest real official Run, or the one of the month named (YYYY-MM), every store loaded; null when only the

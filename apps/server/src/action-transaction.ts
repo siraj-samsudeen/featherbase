@@ -9,6 +9,13 @@ export async function afterDocumentCommit(effect: () => Promise<void>): Promise<
   else await effect()
 }
 
+/** #1505: run `fn` inside a transaction that is always rolled back (a preview,
+ *  a rehearsal), dropping every effect its saves register: they describe
+ *  writes that never happen, so no email, webhook or after-commit hook fires. */
+export async function discardingEffects<T>(fn: () => Promise<T>): Promise<T> {
+  return await effects.run([], fn)
+}
+
 export async function actionTransaction<T>(fn: () => Promise<T>): Promise<T> {
   return await afterCommitOf(() => withTransaction(fn))
 }

@@ -3,7 +3,7 @@
 // A subcategory opens its panel under its row; a category at a store opens Drill Table there. Shop Floor's
 // TableLook in Compact Rows.
 import { Fragment, type ReactNode } from 'react'
-import { RecordLink, cellClasses, cx, headCellClasses, TABLE_CLASSES } from '@featherbase/shop-floor'
+import { RecordLink, cellClasses, cx, headCellClasses, TABLE_CLASSES, type ColumnKind } from '@featherbase/shop-floor'
 import { inr, pc, type Line } from '../shared/model'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import { ToolbarChoice } from '../shared/ReviewToolbar'
@@ -36,14 +36,14 @@ export function Furthest({ lines, rank, onRank, open, onOpen, onCategory, hrefFo
           <colgroup><col /><col className="ch-num" /><col className="ch-num" /><col className="ch-num" /><col className="ch-pct" /></colgroup>
           <thead><tr>
             <th className={headCellClasses({ first: true, className: 'px-1.5!' })}>{rank === 'line' ? 'Store · Subcategory' : 'Store · Category'}</th>
-            <th className={headCellClasses({ className: 'px-1.5! text-right' })}>Feather Forecast</th>
-            <th className={headCellClasses({ className: 'px-1.5! text-right' })}>{refName}</th>
-            <th className={headCellClasses({ className: 'px-1.5! text-right' })}>Gap</th>
-            <th className={headCellClasses({ last: true, className: 'px-1.5! text-right' })}>%</th></tr></thead>
+            <th className={headCellClasses({ kind: 'money', className: 'px-1.5!' })}>Feather Forecast</th>
+            <th className={headCellClasses({ kind: 'money', className: 'px-1.5!' })}>{refName}</th>
+            <th className={headCellClasses({ kind: 'delta', className: 'px-1.5!' })}>Gap</th>
+            <th className={headCellClasses({ kind: 'percent', last: true, className: 'px-1.5!' })}>%</th></tr></thead>
           <tbody>{list.map(o => {
             const ref = side === 'aop' ? o.item.aop : o.item.ly, gap = o.item.fc - ref
             const isOpen = !!o.line && open?.key === o.key && open.side === side
-            const td = (first = false, last = false, extra = '') => cellClasses({ density: 'compact', first, last, className: cx('px-1.5!', extra) })
+            const td = (first = false, last = false, extra = '', kind: ColumnKind = 'text') => cellClasses({ kind, density: 'compact', first, last, className: cx('px-1.5!', extra) })
             return (
               <Fragment key={o.key}>
                 <tr className="group cursor-pointer" aria-selected={isOpen} data-key={o.key} onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; click(o, side) }}>
@@ -52,10 +52,10 @@ export function Furthest({ lines, rank, onRank, open, onOpen, onCategory, hrefFo
                     {o.line ? <RecordLink table={LINE_TABLE} rowId={o.line.rowId} name={o.name} href={hrefFor(o.line)} onNavigate={() => {}} /> : o.name}
                     {o.line && pills(o.line)}
                   </td>
-                  <td className={td(false, false, 'text-right font-semibold tabular-nums')}>{inr(o.item.fc)}</td>
-                  <td className={td(false, false, 'text-right tabular-nums')}>{inr(ref)}</td>
-                  <td className={td(false, false, cx('text-right tabular-nums', gap >= 0 ? 'text-positive' : 'text-negative'))}>{gap >= 0 ? '+' : ''}{inr(gap)}</td>
-                  <td className={td(false, true, 'text-right tabular-nums')}>{pc(o.item.fc, ref)}</td>
+                  <td className={td(false, false, 'font-semibold', 'money')}>{inr(o.item.fc)}</td>
+                  <td className={td(false, false, '', 'money')}>{inr(ref)}</td>
+                  <td className={td(false, false, gap >= 0 ? 'text-positive' : 'text-negative', 'delta')}>{gap >= 0 ? '+' : ''}{inr(gap)}</td>
+                  <td className={td(false, true, '', 'percent')}>{pc(o.item.fc, ref)}</td>
                 </tr>
                 {isOpen && o.line && <tr className="ch-panelrow"><td colSpan={5}>{panel(o.line)}</td></tr>}
               </Fragment>)

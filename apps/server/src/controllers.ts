@@ -22,6 +22,10 @@ export interface HookContext {
   user: string
   isNew: boolean
   tx: typeof sql
+  /** #1498: set when Act as Undo retires a row a tester made while acting: the platform taking back a tester's change. */
+  undo?: { session: string }
+  /** #1498: while acting, a row's grids as they were before this save replaced them (Act as's record of the change). */
+  oldGrids?: Record<string, Record<string, unknown>[]> | null
 }
 
 export type Hook = (ctx: HookContext) => void | Promise<void>

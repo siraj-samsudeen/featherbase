@@ -54,7 +54,7 @@ export function ChangeRecord({ values }: { values: Record<string, unknown> }) {
       ) : (
         <table className="w-full table-fixed border-collapse text-sm">
           <thead>
-            <tr className="text-left text-xs text-ink-subtle">
+            <tr className="text-xs text-ink-subtle">
               <th scope="col" className="w-1/4 px-4 py-2 font-semibold">Field</th>
               <th scope="col" className="px-4 py-2 font-semibold">Before</th>
               <th scope="col" className="px-4 py-2 font-semibold">After</th>

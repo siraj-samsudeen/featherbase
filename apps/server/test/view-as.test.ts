@@ -17,6 +17,7 @@ import { runViewingAs } from '../src/view-as-context'
 import { sweepExpiredViewAs, viewAsRoute } from '../src/view-as'
 import { rowCapabilities } from '../src/document'
 import { sql } from '../src/db'
+import { tableRelation } from '../src/table-engine'
 import { grantRole } from './fixtures'
 import { saveUpload } from '../src/storage'
 import { createServer } from 'node:http'
@@ -141,6 +142,25 @@ describe('View as on the platform', () => {
     const events = await sql`select count(*)::int as n from user_event`
     expect((await tester.fetch('/api/events', { method: 'POST', headers: json, body: JSON.stringify({ events: [{ kind: 'page', key: 'x' }] }) })).status).toBe(204)
     expect(await sql`select count(*)::int as n from user_event`).toEqual(events)
+  })
+
+  // #1497: an app's page (Forecasting) hides its write actions while viewing; a save to the app's own Table that is
+  // sent anyway is still refused, though the person viewed may make it themself.
+  test("a save to an app's own Table, sent while viewing, is refused as read-only", async ({ admin, createUser }) => {
+    const directory = await viewable()
+    const file = resolve(directory, 'featherbase.json')
+    const manifest = JSON.parse(await readFile(file, 'utf8'))
+    manifest.permissions.push({ table: 'barproof.note', role: 'Bar Reader', can_read: true, can_write: true, can_create: true })
+    await writeFile(file, JSON.stringify(manifest))
+    expect(await discoverPackages([directory])).toEqual([])
+    await admin.post('/api/install_app', { name: 'barproof' })
+    const tester = await createUser({ email: 'app-save-tester@example.test', roles: [TESTER] })
+    const person = await createUser({ email: 'app-save-person@example.test', roles: ['Bar Reader'] })
+    const note = (client: TestClient, body: string) => client.fetch('/api/save_row', { method: 'POST', headers: json, body: JSON.stringify({ table: 'barproof.note', row: { row_id: body.slice(0, 20).replaceAll(' ', '-'), body } }) })
+    expect((await note(person, 'the person saves it themself')).status).toBe(201)
+    expect((await status(start(tester, person.user)))[0]).toBe(200)
+    expect(await status(note(tester, 'sent while viewing'))).toEqual([403, expect.stringContaining('View as is read-only')])
+    expect(await sql`select 1 from ${sql(await tableRelation('barproof.note'))} where body = 'sent while viewing'`).toEqual([])
   })
 
   // #1265: a search made while viewing as someone is gathered whole inside the request,

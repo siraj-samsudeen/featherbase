@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { choiceLabel } from 'shared'
 import { api, ApiError } from '../lib/api'
 import { CannotShow } from './CannotShow'
-import { buttonClasses, cardClasses, inputClasses, labelClasses } from '@featherbase/shop-floor'
+import { buttonClasses, cardClasses, columnAlignClasses, inputClasses, kindOfValues, labelClasses, type ColumnKind } from '@featherbase/shop-floor'
 import { useI18n } from '../lib/i18n'
 
 // RPT-005: renders a server-side Code Report — its declared filter controls
@@ -95,6 +95,8 @@ function ScriptReportForm({ meta }: { meta: ScriptReportMeta }) {
     Object.fromEntries(meta.filters.map((f) => [f.column_name, f.default ?? ''])),
   )
   const [result, setResult] = useState<RunResult | null>(null)
+  // #1501: a result column of numbers is right-aligned, header and cells alike.
+  const kinds: Record<string, ColumnKind> = Object.fromEntries((result?.columns ?? []).map((col) => [col, kindOfValues(result!.rows.map((row) => row[col]))]))
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
 
@@ -156,9 +158,9 @@ function ScriptReportForm({ meta }: { meta: ScriptReportMeta }) {
         <div className={cardClasses('overflow-x-auto')}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border text-left text-ink-muted">
+              <tr className="border-b border-border text-ink-muted">
                 {result.columns.map((col) => (
-                  <th key={col} className="px-3 py-2 font-medium" data-testid={`sr-col-${col}`}>
+                  <th key={col} className={`px-3 py-2 font-medium ${columnAlignClasses(kinds[col])}`} data-testid={`sr-col-${col}`}>
                     {col}
                   </th>
                 ))}
@@ -168,7 +170,7 @@ function ScriptReportForm({ meta }: { meta: ScriptReportMeta }) {
               {result.rows.map((row, i) => (
                 <tr key={i} className="border-b border-border last:border-0">
                   {result.columns.map((col) => (
-                    <td key={col} className="px-3 py-2 text-ink">
+                    <td key={col} className={`px-3 py-2 text-ink ${columnAlignClasses(kinds[col])}`}>
                       {row[col] == null ? '—' : String(row[col])}
                     </td>
                   ))}

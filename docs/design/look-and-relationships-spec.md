@@ -16,7 +16,7 @@ Issues in the public featherbase repo use made-up examples only (Bayside, Northg
 ## Part 1 · Visual system (shared tokens on shared components) → frame builder
 1. Canvas #F4F5F7 behind the sidebar and panel; one white panel per page, radius 14; content fills the space after the sidebar.
 2. No row rules, no column rules, no boxes round inputs or filters; separate with space and quiet fills.
-3. Table header is a quiet-fill band (36 px); row hover and selected row #F1F5FF.
+3. Table header is a quiet-fill band (36 px); row hover and selected row #F1F5FF. Table columns declare a type; alignment, digits and format come from it. Never set alignment by hand (`ColumnKind`, `headCellClasses`/`cellClasses`/`fmtColumn` in `packages/shop-floor/src/TableLook.tsx`; #1501).
 4. Buttons are fills (grey #F1F2F4; one blue primary per page); inputs grey-filled; focus is the only outline.
 5. Raised surfaces (menus, peek, hover cards) use shadow, no border.
 6. Page title 20/600 through the shared PageHeader on every page; group heading 15/600; body 14; meta 13 grey. Title Case.

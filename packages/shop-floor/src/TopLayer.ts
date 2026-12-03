@@ -71,3 +71,25 @@ export function useTopLayer(open: boolean, panel: RefObject<HTMLElement | null>,
     }
   }, [open, panel, anchor, place])
 }
+
+/** What a cover lifted into the top layer needs: the browser's popover box (centred, fitted, bordered, its own
+ *  background) undone, so the cover fills the window as `fixed inset-0` would. */
+export const TOP_LAYER_COVER = 'fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0'
+
+/**
+ * A window-filling cover (a modal's scrim) lifted into the browser's top layer while it is on the page: over
+ * everything, whatever holds it. A cover from the shared bar stays in the bar's shadow root, where the
+ * platform's styles are, instead of moving to an app's <body>, where they are not (Exit's question on
+ * Forecasting, staging, 01-Dec-2026); and no sidebar holds it to its own width. Give the cover TOP_LAYER_COVER.
+ */
+export function useTopLayerCover(cover: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = cover.current
+    // Only where the browser can lift it: a popover it cannot show is hidden.
+    if (!el || typeof el.showPopover !== 'function') return
+    el.setAttribute('popover', 'manual')
+    el.showPopover()
+    // A cover still on the page leaves the top layer; one React removed has left it already.
+    return () => { if (el.isConnected) el.hidePopover?.() }
+  }, [cover])
+}

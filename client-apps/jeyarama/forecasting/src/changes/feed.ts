@@ -1,10 +1,12 @@
 // The Changes page's rows (#1467): every change on the month's lines, final or waiting, as the people whose changes
 // are final see each other's, and the questions asked about them. Pure: the page reads the rows (the platform keeps
 // each reader to their own places), this file shapes them. No React and no fetching.
+import type { RowPeople, RowPerson } from '../api'
 import { rolesOn, type LineAt, type Person } from '../shared/can'
 import type { Chain } from '../shared/chainData'
 import type { ChangeRow } from '../shared/chainWrites'
 import { hash } from '../shared/madeUpChain'
+import { parseBatch, totalWords } from '../shared/totals'
 
 /** Where a change stands: waiting for the Store Manager; final (made by someone whose change is final, or approved
  *  by the Store Manager, as sent or with their own number); or sent back. */
@@ -15,21 +17,28 @@ export interface FeedChange {
   runId: string; storeCode: string; subcategory: string; category: string; lineRowId: string | null
   /** Its store (site code and name) and section, as people read them. */
   store: string; storeName: string; section: string
-  by: string; role: string
+  /** Who made it, by name; on a real Run also their Person id and the platform's label for them (#1498). The made-up
+   *  chain has no Person ids, so it names people by name only. */
+  by: string; byId?: string; byPerson?: RowPerson; role: string
   /** When it was made (ISO). */
   at: string
   /** Feather Forecast, and what the change makes the month. */
   from: number; to: number
   reasons: string[]; why: string
   standing: Standing
-  /** Who decided it (approved, replaced or sent back), and their note when they sent it back. */
-  decidedBy: string | null; note: string | null
+  /** Who decided it (approved, replaced or sent back), by name and on a real Run as labelled, and their note when they sent it back. */
+  decidedBy: string | null; decidedByPerson?: RowPerson; note: string | null
   /** Where the line sits, for the rule (shared/can.ts): whether the viewer may ask about it. */
   line: LineAt
+  /** #1509: the change to a total it is one line of (shared/totals.ts). */
+  batch?: string
 }
+/** A question about a change: who asked it and who it is put to by name, and on a real Run by Person id and label
+ *  (#1498); the answer likewise. */
 export interface FeedQuestion {
   id: string; change: string; text: string; askedBy: string; askedOf: string; askedAt: string
-  answer: { text: string; by: string } | null
+  askedById?: string; askedOfId?: string; askedByPerson?: RowPerson; askedOfPerson?: RowPerson
+  answer: { text: string; by: string; byId?: string; byPerson?: RowPerson } | null
 }
 
 /** A line as the feed needs it: its row, where it sits, and its names. */
@@ -45,18 +54,37 @@ const STANDING: Record<string, (r: ChangeRow) => Standing | null> = {
 }
 
 /** The feed, newest first: every change that stands or waits. Withdrawn changes and ones their sender replaced are
- *  gone; a change whose line is not among `lines` still shows, by the names its own row carries. */
-export function feedFrom(rows: (ChangeRow & { category_name?: string | null; reasons?: { reason_code: string }[] })[], lines: Map<string, FeedLine>): FeedChange[] {
+ *  gone; a change whose line is not among `lines` still shows, by the names its own row carries. `people`: who is
+ *  named on each row (created_by, decided_by), as POST /api/row_people answers (#1498). */
+export function feedFrom(rows: (ChangeRow & { category_name?: string | null; reasons?: { reason_code: string }[] })[], lines: Map<string, FeedLine>, people: RowPeople = {}): FeedChange[] {
   const num = (v: unknown) => (v == null || v === '' ? 0 : Number(v))
   return rows.flatMap((r): FeedChange[] => {
     const standing = STANDING[r.change_status]?.(r)
     if (!standing) return []
     const l = lines.get(feedKey(r.run_id, r.store_code, r.subcategory_name))
+    const by = people[r.row_id]?.created_by, decider = r.decided_by ? people[r.row_id]?.decided_by : undefined
     return [{ id: r.row_id, runId: r.run_id, storeCode: r.store_code, subcategory: r.subcategory_name, category: l?.category ?? String(r.category_name ?? ''), lineRowId: l?.rowId ?? null,
-      store: l?.store ?? r.store_code, storeName: l?.storeName ?? '', section: l?.section ?? '', by: r.proposed_by, role: String(r.proposed_by_role ?? ''), at: String(r.created_at ?? ''),
+      store: l?.store ?? r.store_code, storeName: l?.storeName ?? '', section: l?.section ?? '', by: by?.name ?? 'Unknown person', byId: r.created_by, ...(by ? { byPerson: by } : {}), role: String(r.proposed_by_role ?? ''), at: String(r.created_at ?? ''),
       from: num(r.engine_value_before_tax), to: num(r.changed_value_before_tax), reasons: (r.reasons ?? []).map(x => x.reason_code), why: r.explanation, standing,
-      decidedBy: r.decided_by, note: r.decision_note, line: l?.at ?? { store: r.store_code, section: null, head: null } }]
+      decidedBy: r.decided_by ? decider?.name ?? 'Unknown person' : null, ...(decider ? { decidedByPerson: decider } : {}), note: r.decision_note, line: l?.at ?? { store: r.store_code, section: null, head: null },
+      ...(parseBatch(r.change_batch) ? { batch: r.change_batch! } : {}) }]
   }).sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+}
+
+/** One entry of the Changes page: a change, or a change to a total (#1509) with its lines. A batch's figures are its
+ *  lines' added up; its maker, reasons, comment and standing are its first line's (one reason set covers it). */
+export type Entry = { kind: 'one'; change: FeedChange }
+  | { kind: 'batch'; batch: string; words: string; changes: FeedChange[]; first: FeedChange; from: number; to: number; standing: Standing }
+export function entriesOf(changes: FeedChange[]): Entry[] {
+  const out: Entry[] = [], at = new Map<string, Extract<Entry, { kind: 'batch' }>>()
+  for (const c of changes) {
+    if (!c.batch) { out.push({ kind: 'one', change: c }); continue }
+    const e = at.get(c.batch)
+    if (e) { e.changes.push(c); e.from += c.from; e.to += c.to; continue }
+    const made: Extract<Entry, { kind: 'batch' }> = { kind: 'batch', batch: c.batch, words: totalWords(parseBatch(c.batch)!.path), changes: [c], first: c, from: c.from, to: c.to, standing: c.standing }
+    at.set(c.batch, made); out.push(made)
+  }
+  return out
 }
 
 /** The changes a person sees where the page itself must choose (the made-up chain, or an administrator viewing as

@@ -4,7 +4,7 @@
 // the page's own panel under it, as wide as the visible table. The look is Shop Floor's TableLook, written out
 // in forecasting.css because the column bands and the pinned first column are not in TableLook yet.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, PartsBar, cx } from '@featherbase/shop-floor'
+import { ChevronRight, PartsBar, columnAlignClasses, cx, deltaClasses, fmtColumn, type ColumnKind } from '@featherbase/shop-floor'
 import { Hover } from './Hover'
 import { asp, contributions, count, inr, pc, shares, type Group, type Line } from './model'
 import { VsAop } from './Aop'
@@ -30,6 +30,8 @@ export interface TableRow {
   /** A tree node: clicking runs this instead of opening a panel, and `expanded` turns its chevron. */
   onClick?: () => void
   expanded?: boolean
+  /** #1509: a panel drawn under the row whatever it opens (a total's change form). */
+  extra?: ReactNode
 }
 /** What the managers' tables sort by, from three headings: Feather Forecast (biggest first), Last year under
  *  Value vs (biggest change in rupees first), AOP under Value vs (furthest behind the plan first). */
@@ -40,6 +42,11 @@ export const SORTERS: Record<SortKey, (a: { fc: number; ly: number; aop: number 
   aop: (a, b) => (a.fc - a.aop) - (b.fc - b.aop),
 }
 type Block = [string, string, string, string]
+
+/** #1500 D17: a row's Final: a line's agreed number, or a group's lines' Finals added up, so its Change (Final less
+ *  Feather Forecast) nets every change under it. */
+export const finalOfItem = (item: Item, finalOf: (line: Line) => number): number =>
+  ('members' in item ? item.members.reduce((t, m) => t + finalOf(m), 0) : finalOf(item))
 
 /** Each row's parent, by key ('' for the top): the nearest row above it one level up, a row's level being its tree
  *  depth, or 1 for a group's member. Rows with one parent are siblings, whose shares come to 100%. */
@@ -54,8 +61,11 @@ export function parentsOf(rows: Pick<TableRow, 'key' | 'depth' | 'look'>[]): Map
   return parent
 }
 
-export function MeasureTable({ header, view, rows, total, totalLabel = 'Section', firstHeading = 'Subcategory', open, onToggle, panel, flash, vsAop = false, sort, onSort, valueOnly, rowEnd }: {
+export function MeasureTable({ header, view, rows, total, totalLabel = 'Section', firstHeading = 'Subcategory', open, onToggle, panel, flash, vsAop = false, sort, onSort, valueOnly, rowEnd, finalOf, totalAfter, totalExtra }: {
   header: Header; view: ViewChoices; rows: TableRow[]; total: Item; totalLabel?: string; firstHeading?: string
+  /** #1500 D14: a line's agreed number (its Feather Forecast when unchanged). Given, the table opens with Final and
+   *  Change; a group's Final is its lines' Finals added up, so its Change nets everything under it. */
+  finalOf?: (line: Line) => number
   /** The managers' columns: AOP always shown, and Feather Forecast against it under Value vs (no Gap to AOP column:
    *  the KPI tile carries the gap, owner 27-Nov-2026). */
   vsAop?: boolean
@@ -64,6 +74,8 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
   open: string | null; onToggle: (key: string | null) => void
   /** A row whose quantity means nothing (pieces of different categories, RB 28-Nov) shows its value only. */
   valueOnly?: (item: Item) => boolean
+  /** #1509: what follows the total row's name (Change total), and a panel under it. */
+  totalAfter?: ReactNode; totalExtra?: ReactNode
   /** A last cell on each row (RB's ⓘ, opening the row's card in the side pane). */
   rowEnd?: (row: TableRow) => ReactNode
   /** The panel an open row shows, given its width (the visible table's). */
@@ -119,35 +131,49 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
     const v = (l as unknown as Record<string, number>)[k] || 0
     return key == null ? (v ? '100%' : '—') : shareOf.get(`${k}|${key}`) ?? '—'
   }
-  const columns = 1 + blocks.reduce((t, b) => t + colsOf(b).length, 0) + vs + 1 + (rowEnd ? 1 : 0)
+  // #1501: each column's kind aligns its header and cells and stacks its digits
+  const KIND: Record<M, ColumnKind> = { v: 'money', s: 'percent', q: 'count', a: 'money' }
+  const al = (kind: ColumnKind) => columnAlignClasses(kind)
+  const fin = (l: Item) => finalOfItem(l, finalOf!)
+  const agreed = (l: Item) => {
+    if (!finalOf) return null
+    const f = fin(l), change = f - l.fc
+    return <>
+      <td className={cx('fr-final', al('money'))}>{fmtColumn('money', f)}</td>
+      <td className={cx('fr-change', al('delta'), deltaClasses(change))}>{fmtColumn('delta', change)}</td>
+    </>
+  }
+  const columns = 1 + (finalOf ? 2 : 0) + blocks.reduce((t, b) => t + colsOf(b).length, 0) + vs + 1 + (rowEnd ? 1 : 0)
   const cell = (l: Item, [k, q]: Block, m: M, first: boolean, cls: string, key: string | null) => {
     const at = (o: Item, key: string) => (o as unknown as Record<string, number>)[key]
     const v = at(l, k), qty = at(l, q)
     const blank = (m === 'q' || m === 'a') && valueOnly?.(l)
-    return <td key={`${k}${m}`} className={`${first ? 'fr-b0 ' : ''}${m === 's' ? 'fr-share ' : ''}${cls}`}>{blank ? '' : m === 'v' ? inr(v) : m === 's' ? share(key, l, k) : m === 'q' ? count(qty) : asp(v, qty)}</td>
+    return <td key={`${k}${m}`} className={cx(first && 'fr-b0', m === 's' && 'fr-share', cls, al(KIND[m]))}>{blank ? '' : m === 'v' ? inr(v) : m === 's' ? share(key, l, k) : m === 'q' ? count(qty) : asp(v, qty)}</td>
   }
   const figures = (l: Item, strong: boolean, key: string | null) => <>
     {blocks.map((b, bi) => colsOf(b).map((m, mi) => cell(l, b, m, mi === 0, m === 's' ? 'fr-dim' : strong && bi === 0 ? 'fr-fc' : strong ? 'fr-dim' : '', key)))}
-    <td className="fr-b0">{pc(l.fc, l.ly)}</td><td>{pc(l.fc, l.r31)}</td>
-    {showAop && <td>{vsAop ? <VsAop o={l} /> : pc(l.fc, l.aop)}</td>}
-    <td className="fr-b0">{l.fc > 0 && <PartsBar parts={shares(l)} shape={view.shape} />}</td>
+    <td className={cx('fr-b0', al('percent'))}>{pc(l.fc, l.ly)}</td><td className={al('percent')}>{pc(l.fc, l.r31)}</td>
+    {showAop && <td className={al('percent')}>{vsAop ? <VsAop o={l} /> : pc(l.fc, l.aop)}</td>}
+    <td className={cx('fr-b0', al('text'))}>{l.fc > 0 && <PartsBar parts={shares(l)} shape={view.shape} />}</td>
   </>
 
   return (
     <div className="fr-scroll" ref={scroller}>
       <table className={vsAop ? "fr-table fr-table-mgr" : "fr-table"}>
         <thead>
-          <tr className="fr-blocks"><th />
-            {blocks.map((b, i) => <th key={b[2]} colSpan={colsOf(b).length} className="fr-b0">{i === 0 && onSort ? sortable('size', b[2], `${b[3]}, biggest first`) : <Hover text={b[3]}>{b[2]}</Hover>}</th>)}
-            <th colSpan={vs} className="fr-b0"><Hover text={`Feather Forecast's value against last year, last month${showAop ? ' and the AOP' : ''}`}>Value vs</Hover></th>
-            <th className="fr-b0">Built from</th>{rowEnd && <th />}</tr>
-          <tr><th><span className="fr-first" title={firstHeading}>{firstHeading}</span></th>
-            {blocks.map(b => colsOf(b).map((m, i) => <th key={b[2] + m} className={i === 0 ? 'fr-b0' : ''}>{m === 's'
+          <tr className="fr-blocks"><th />{finalOf && <th colSpan={2} className="fr-b0" />}
+            {blocks.map((b, i) => <th key={b[2]} colSpan={colsOf(b).length} className="fr-b0 text-center">{i === 0 && onSort ? sortable('size', b[2], `${b[3]}, biggest first`) : <Hover text={b[3]}>{b[2]}</Hover>}</th>)}
+            <th colSpan={vs} className="fr-b0 text-center"><Hover text={`Feather Forecast's value against last year, last month${showAop ? ' and the AOP' : ''}`}>Value vs</Hover></th>
+            <th className={cx('fr-b0', al('text'))}>Built from</th>{rowEnd && <th />}</tr>
+          <tr><th className={al('text')}><span className="fr-first" title={firstHeading}>{firstHeading}</span></th>
+            {finalOf && <><th className={cx('fr-b0', al('money'))}><Hover text="The agreed number: a change made or approved, else Feather Forecast">Final</Hover></th>
+              <th className={al('delta')}><Hover text="Final less Feather Forecast; blank when nothing changed">Change</Hover></th></>}
+            {blocks.map(b => colsOf(b).map((m, i) => <th key={b[2] + m} className={cx(i === 0 && 'fr-b0', al(KIND[m]))}>{m === 's'
               ? <Hover text={`Each row's part of the rows beside it at the same level (they add up to 100%): ${b[0] === 'fc' ? 'Feather Forecast' : `${month.name} ${month.year - 1}`}`}>Share</Hover>
               : { v: 'Value', q: 'Qty', a: 'ASP' }[m]}</th>))}
-            <th className="fr-b0">{onSort ? sortable('ly', vsAop ? <>Last<br />year</> : 'Last year', `${month.name} ${month.year - 1}, biggest change in rupees first`) : <Hover text={`${month.name} ${month.year - 1}`}>Last year</Hover>}</th>
-            <th><Hover text={`Last 28 days at ${month.name}'s ${month.days} days`}>{vsAop ? <>Last<br />month ({month.days}-day)</> : `Last month (${month.days}-day)`}</Hover></th>
-            {showAop && <th>{onSort ? sortable('aop', 'AOP', 'Feather Forecast against the annual plan, furthest behind first') : <Hover text={`The annual plan for ${month.label}`}>AOP</Hover>}</th>}<th className="fr-b0" />{rowEnd && <th />}</tr>
+            <th className={cx('fr-b0', al('percent'))}>{onSort ? sortable('ly', vsAop ? <>Last<br />year</> : 'Last year', `${month.name} ${month.year - 1}, biggest change in rupees first`) : <Hover text={`${month.name} ${month.year - 1}`}>Last year</Hover>}</th>
+            <th className={al('percent')}><Hover text={`Last 28 days at ${month.name}'s ${month.days} days`}>{vsAop ? <>Last<br />month ({month.days}-day)</> : `Last month (${month.days}-day)`}</Hover></th>
+            {showAop && <th className={al('percent')}>{onSort ? sortable('aop', 'AOP', 'Feather Forecast against the annual plan, furthest behind first') : <Hover text={`The annual plan for ${month.label}`}>AOP</Hover>}</th>}<th className="fr-b0" />{rowEnd && <th />}</tr>
         </thead>
         <tbody>{rows.map(r => {
           const isOpen = r.onClick ? Boolean(r.expanded) : open === r.key, look = r.look ?? []
@@ -156,18 +182,21 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
               <tr className={['fr-row', look.includes('band') && 'fr-band', look.includes('head') && 'fr-ghead', look.includes('member') && 'fr-member', r.sub && 'fr-tall'].filter(Boolean).join(' ')}
                 data-key={r.key} data-n={r.dataName ?? r.key} aria-selected={isOpen && !r.onClick} aria-expanded={r.opens === false ? undefined : isOpen}
                 onClick={e => { if (r.opens === false) return; if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; if (r.onClick) r.onClick(); else onToggle(isOpen ? null : r.key) }}>
-                <td style={r.depth ? { paddingLeft: 10 + (vsAop ? 16 : 26) * r.depth } : undefined}>
+                <td className={al('text')} style={r.depth ? { paddingLeft: 10 + (vsAop ? 16 : 26) * r.depth } : undefined}>
                   <span className="fr-name"><span className="fr-twisty" aria-hidden>{r.opens !== false && <ChevronRight size={14} className={cx('transition-transform motion-reduce:transition-none', isOpen && 'rotate-90')} />}</span>{r.label}{r.after}</span>
                   {r.note && <span className="fr-gwhy">{r.note}</span>}
                   {r.sub && <span className="fr-sub" style={r.depth ? { marginLeft: 22 } : undefined}>{r.sub}</span>}
                 </td>
+                {agreed(r.item)}
                 {figures(r.item, true, r.key)}
                 {rowEnd && <td className="fr-rowend">{rowEnd(r)}</td>}
               </tr>
+              {r.extra && <tr className="fr-panelrow"><td colSpan={columns}><div className="fr-panel" style={width ? { width } : undefined}>{r.extra}</div></td></tr>}
               {isOpen && !r.onClick && <tr className="fr-panelrow"><td colSpan={columns}>{panel(r, width)}</td></tr>}
             </Fragment>)
         })}</tbody>
-        <tfoot><tr><td>{totalLabel}</td>{figures(total, false, null)}{rowEnd && <td />}</tr></tfoot>
+        <tfoot><tr><td className={al('text')}><span className="fr-name">{totalLabel}{totalAfter}</span></td>{agreed(total)}{figures(total, false, null)}{rowEnd && <td />}</tr>
+          {totalExtra && <tr className="fr-panelrow"><td colSpan={columns}><div className="fr-panel" style={width ? { width } : undefined}>{totalExtra}</div></td></tr>}</tfoot>
       </table>
     </div>
   )

@@ -31,14 +31,14 @@ const COLUMNS: DataColumn<Line>[] = [
   {
     key: 'ach',
     header: 'Achievement',
-    align: 'end',
+    kind: 'percent',
     phone: 'status',
     cell: (l) => <StatusPill tone={achievementTone(pct(l))}>{fmtPct(Math.round(pct(l) * 10) / 10)}</StatusPill>,
   },
-  { key: 'target', header: 'Target', align: 'end', cell: (l) => fmtINR(l.target) },
-  { key: 'sales', header: 'Sales', align: 'end', cell: (l) => fmtINR(l.sales) },
-  { key: 'gap', header: 'Gap', align: 'end', cell: (l) => fmtINR(l.sales - l.target, { signed: true }) },
-  { key: 'qty', header: 'Pieces', align: 'end', phone: 'hidden', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
+  { key: 'target', header: 'Target', kind: 'money', cell: (l) => fmtINR(l.target) },
+  { key: 'sales', header: 'Sales', kind: 'money', cell: (l) => fmtINR(l.sales) },
+  { key: 'gap', header: 'Gap', kind: 'delta', cell: (l) => fmtINR(l.sales - l.target, { signed: true }) },
+  { key: 'qty', header: 'Pieces', kind: 'count', phone: 'hidden', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
 ]
 
 const LONG_COLUMNS: DataColumn<Line>[] = [
@@ -145,8 +145,8 @@ export const LongValuesInACard: Story = {
 /** More than three figures: the card says "N more" and opens the rest in place. */
 const WIDE: DataColumn<Line>[] = [
   ...COLUMNS.slice(0, 5),
-  { key: 'pieces', header: 'Pieces', align: 'end', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
-  { key: 'avg', header: 'Average bill', align: 'end', cell: (l) => fmtINR(Math.round(l.sales / 120)) },
+  { key: 'pieces', header: 'Pieces', kind: 'count', cell: (l) => fmtCount(Math.round(l.sales / 450)) },
+  { key: 'avg', header: 'Average bill', kind: 'money', cell: (l) => fmtINR(Math.round(l.sales / 120)) },
 ]
 
 function SelectableCards() {

@@ -1,7 +1,7 @@
 // The managers' pages on the app's tables (#1442): the changes sent up to the Store Manager that they see in Approvals, the decisions the
 // Store Manager makes on them, and the viewer's own changes and questions. Every write goes through the server, which
 // decides who may move which status (server.ts, CHANGE_MOVES); this file only says what was asked.
-import { listReview, listWhere, saveRow } from '../api'
+import { listReview, listWhere, rowPeople, saveRow } from '../api'
 import type { Line } from './model'
 import type { Answer, ChangeSpec, Proposal, ProposalItem, Question, ReviewState } from './review'
 import { waitsForApproval } from './can'
@@ -11,11 +11,15 @@ export interface ChangeRow {
   row_id: string; updated_at: string; created_at?: string; run_id: string; store_code: string; subcategory_name: string
   change_scope: string; change_method: string; change_percent: number | string | null; set_value_before_tax: number | string | null
   engine_value_before_tax: number | string | null; changed_value_before_tax: number | string | null; explanation: string
-  change_status: string; proposed_by: string; proposed_by_role: string | null
+  change_status: string
+  /** Who sent it, and who decided it: Person ids (#1498); the server fills both. */
+  created_by: string; proposed_by_role: string | null
   decided_by: string | null; decision_note: string | null; replaces_change: string | null
+  /** #1509: the batch a change to a total shares (shared/totals.ts); null for a change to one line. */
+  change_batch?: string | null
 }
 export const CHANGE_FIELDS = ['created_at', 'run_id', 'store_code', 'subcategory_name', 'change_scope', 'change_method', 'change_percent', 'set_value_before_tax',
-  'engine_value_before_tax', 'changed_value_before_tax', 'explanation', 'change_status', 'proposed_by', 'proposed_by_role', 'decided_by', 'decision_note', 'replaces_change']
+  'engine_value_before_tax', 'changed_value_before_tax', 'explanation', 'change_status', 'created_by', 'proposed_by_role', 'decided_by', 'decision_note', 'replaces_change', 'change_batch']
 
 /** A line's key, as the change tables hold it: Run, store (plant code) and subcategory. */
 export const keyOf = (runId: unknown, storeCode: unknown, sub: unknown) => `${String(runId)}\u0000${String(storeCode)}\u0000${String(sub)}`
@@ -50,12 +54,14 @@ export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ 
   // (only when the one who decided that change made it, on the same line: replaces_change itself is not checked on entry)
   const replacement = new Map(rows.filter(r => {
     const of = r.replaces_change ? byId.get(r.replaces_change) : undefined
-    return r.change_status === 'approved' && of && of.decided_by === r.proposed_by && keyOf(of.run_id, of.store_code, of.subcategory_name) === keyOf(r.run_id, r.store_code, r.subcategory_name)
+    return r.change_status === 'approved' && of && of.decided_by === r.created_by && keyOf(of.run_id, of.store_code, of.subcategory_name) === keyOf(r.run_id, r.store_code, r.subcategory_name)
   }).map(r => [r.replaces_change!, r]))
   const sent = rows.filter(r => waitsForApproval(String(r.proposed_by_role)) && (r.change_status !== 'replaced' || r.decided_by))
   // the scoped read brings each change's reasons; a read without them (the forecast team's own grant) asks for them
   const reasons = sent.every(r => Array.isArray(r.reasons))
     ? new Map(sent.map(r => [r.row_id, r.reasons!.map(x => x.reason_code)])) : await reasonsOf(sent.map(r => r.row_id))
+  // who sent each, as the platform names them (#1498); a page that cannot read them still shows the changes
+  const people = await rowPeople('forecasting.forecast_change', sent.map(r => r.row_id), ['created_by']).catch(() => ({} as Awaited<ReturnType<typeof rowPeople>>))
   const proposals: ProposalItem[] = []
   for (const r of sent) {
     const l = lineAt.get(keyOf(r.run_id, r.store_code, r.subcategory_name))
@@ -64,7 +70,8 @@ export async function loadProposals(runIds: string[], lines: Line[]): Promise<{ 
     const change: ChangeSpec = r.change_method === 'percent' ? { scope: 'month', method: 'percent', percent: num(r.change_percent) } : { scope: 'month', method: 'set_value', value: proposed }
     const by = replacement.get(r.row_id)
     const state = r.change_status === 'sent' ? 'waiting' : r.change_status === 'rejected' ? 'sent_back' : 'approved'
-    proposals.push({ id: r.row_id, line: l.rowId, by: r.proposed_by, role: String(r.proposed_by_role), section: l.section, sentOn: String(r.created_at ?? '').slice(0, 10),
+    const sender = people[r.row_id]?.created_by
+    proposals.push({ id: r.row_id, line: l.rowId, by: sender?.name ?? 'Unknown person', byId: r.created_by, ...(sender ? { byPerson: sender } : {}), role: String(r.proposed_by_role), section: l.section, sentOn: String(r.created_at ?? '').slice(0, 10),
       forecast, proposed, reasons: reasons.get(r.row_id) ?? [], note: r.explanation, change, state,
       ...(state === 'approved' ? { final: r.change_status === 'replaced' && by ? num(by.changed_value_before_tax) : proposed } : {}),
       ...(state === 'sent_back' ? { backReason: r.decision_note ?? '' } : {}) })
@@ -76,13 +83,14 @@ interface QuestionRow { row_id: string; run_id: string; store_code: string; subc
 interface CommentRow { ref_name: string; content: string; created_at: string }
 const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? html
 
-/** The viewer's own changes on these lines (final, as a manager's are) and the questions they asked, with answers. */
+/** The viewer's own changes on these lines (final, as a manager's are) and the questions they asked, with answers.
+ *  `person`: the viewer's Person id; their own rows are the ones they created (#1498). */
 export async function loadViewerState(runIds: string[], lines: Line[], person: string): Promise<{ state: ReviewState; own: Map<string, ChangeRow> }> {
   const lineAt = new Map(lines.map(l => [keyOf(l.runId, l.storeCode, l.name), l]))
   const [mine, asked] = await Promise.all([
-    listReview<ChangeRow>('forecasting.forecast_change', CHANGE_FIELDS, [['run_id', 'in', runIds], ['proposed_by', '=', person], ['change_status', '=', 'approved']], 'created_at asc'),
+    listReview<ChangeRow>('forecasting.forecast_change', CHANGE_FIELDS, [['run_id', 'in', runIds], ['created_by', '=', person], ['change_status', '=', 'approved']], 'created_at asc'),
     listReview<QuestionRow>('forecasting.forecast_question', ['run_id', 'store_code', 'subcategory_name', 'question_text', 'created_at', 'answered_by_role', 'answer_seen_at', 'about'],
-      [['run_id', 'in', runIds], ['asked_by', '=', person]], 'created_at asc')
+      [['run_id', 'in', runIds], ['created_by', '=', person]], 'created_at asc')
       // a question about a change is put to its maker and shows on the Changes page (#1467), not on the line
       .then(qs => qs.filter(q => q.about !== 'change')),
   ])
@@ -93,22 +101,25 @@ export async function loadViewerState(runIds: string[], lines: Line[], person: s
     const l = lineAt.get(keyOf(r.run_id, r.store_code, r.subcategory_name))
     if (!l) continue
     own.set(l.rowId, r)
-    answers[l.rowId] = { status: 'change_proposed', value: num(r.changed_value_before_tax), reasons: reasons.get(r.row_id) ?? [], note: r.explanation }
+    answers[l.rowId] = { status: 'change_proposed', value: num(r.changed_value_before_tax), reasons: reasons.get(r.row_id) ?? [], note: r.explanation, ...(r.change_batch ? { batch: r.change_batch } : {}) }
   }
   const comments = asked.length ? await listWhere<CommentRow>('Comment', ['ref_name', 'content', 'created_at'],
     [['ref_table', '=', 'forecasting.forecast_question'], ['ref_name', 'in', asked.map(q => q.row_id)]], 'created_at asc').catch(() => [] as CommentRow[]) : []
+  // who answered each, as the platform names them (#1498)
+  const answerers = asked.length ? await rowPeople('forecasting.forecast_question', asked.map(q => q.row_id), ['answered_by']).catch(() => ({} as Awaited<ReturnType<typeof rowPeople>>)) : {}
   const questions: Question[] = asked.flatMap(q => {
     const l = lineAt.get(keyOf(q.run_id, q.store_code, q.subcategory_name))
     if (!l) return []
     const last = comments.filter(c => c.ref_name === q.row_id).at(-1)
     return [{ id: q.row_id, line: l.rowId, text: q.question_text, askedAt: q.created_at,
-      answer: last ? { text: plain(last.content), by: `${q.answered_by_role || 'Forecast Creator'} · Head Office` } : null,
+      answer: last ? { text: plain(last.content), by: `${q.answered_by_role || 'Forecast Creator'} · Head Office`, ...(answerers[q.row_id]?.answered_by ? { byPerson: answerers[q.row_id].answered_by } : {}) } : null,
       seen: Boolean(last && q.answer_seen_at && Date.parse(q.answer_seen_at) >= Date.parse(last.created_at)) }]
   })
   return { state: { answers, questions }, own }
 }
 
-/** The writes behind a manager's page, as the signed-in person (`person`, in `role`); each returns once the server saved it. */
+/** The writes behind a manager's page, as the signed-in person (`person`, their Person id; `role`, the page's); each
+ *  returns once the server saved it. The server stamps who sent and who decided (#1498), so no write names anyone. */
 export function chainWrites(person: string, role: string, rows: Map<string, ChangeRow>, own: Map<string, ChangeRow>, lineOf: (rowId: string) => Line | undefined) {
   /** The row's newest version (a save hands it back; the server refuses a stale one). */
   const save = async (r: ChangeRow, patch: Record<string, unknown>) => {
@@ -123,12 +134,13 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
     return r
   }
   /** A final change of the viewer's own on a line (a manager's change, or the Store Manager's number in place of a proposal). */
-  const ownChange = async (l: Line, value: number, reasons: string[], note: string, replaces: string | null) => {
+  const ownChange = async (l: Line, value: number, reasons: string[], note: string, replaces: string | null, batch: string | null = null) => {
     const saved = idOf(await saveRow('forecasting.forecast_change', { ...lineKey(l), change_scope: 'month', change_method: 'set_value', set_value_before_tax: Math.round(value),
-      explanation: note, reasons: reasons.map(reason_code => ({ reason_code })), proposed_by: person, proposed_by_role: role, change_status: 'approved', replaces_change: replaces }))
+      explanation: note, reasons: reasons.map(reason_code => ({ reason_code })), proposed_by_role: role, change_status: 'approved', replaces_change: replaces,
+      ...(batch ? { change_batch: batch } : {}) }))
     const r = { row_id: saved.row_id, updated_at: saved.updated_at, run_id: String(l.runId), store_code: String(l.storeCode), subcategory_name: l.name, change_scope: 'month',
       change_method: 'set_value', change_percent: null, set_value_before_tax: value, engine_value_before_tax: l.fc, changed_value_before_tax: value, explanation: note,
-      change_status: 'approved', proposed_by: person, proposed_by_role: role, decided_by: null, decision_note: null, replaces_change: replaces } as ChangeRow
+      change_status: 'approved', created_by: person, proposed_by_role: role, decided_by: null, decision_note: null, replaces_change: replaces, change_batch: batch } as ChangeRow
     rows.set(r.row_id, r)
     return r
   }
@@ -136,7 +148,7 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
   const fresh = (r: ChangeRow) => rows.get(r.row_id) ?? r
   /** The Store Manager's number that stands in place of a proposal, by the proposal. */
   const replacedBy = new Map<string, ChangeRow>()
-  for (const r of rows.values()) if (r.change_status === 'approved' && r.replaces_change && r.proposed_by === person && rows.get(r.replaces_change)?.proposed_by !== person) replacedBy.set(r.replaces_change, r)
+  for (const r of rows.values()) if (r.change_status === 'approved' && r.replaces_change && r.created_by === person && rows.get(r.replaces_change)?.created_by !== person) replacedBy.set(r.replaces_change, r)
   /** Withdraws the viewer's own final change on a line, if any: one approved number per line (#1442). */
   const dropOwn = async (line: string, keep?: ChangeRow) => {
     const before = own.get(line)
@@ -149,7 +161,7 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
     async approve(p: ProposalItem, value?: number) {
       const r = fresh(row(p))
       if (value == null || Math.round(value) === Math.round(p.proposed)) {
-        await save(r, { change_status: 'approved', decided_by: person })
+        await save(r, { change_status: 'approved' })
         // the proposal is the line's number now; the Store Manager's own earlier one goes, or the step is taken back
         try { await dropOwn(p.line) } catch (e) { await save(fresh(r), { change_status: 'sent' }).catch(() => undefined); throw e }
         return
@@ -158,18 +170,18 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
       const l = lineOf(p.line)
       if (!l) throw new Error('That subcategory is not on this page')
       const mine = await ownChange(l, value, p.reasons, `In place of ${p.by}'s proposal: ${p.note}`, r.row_id)
-      try { await save(r, { change_status: 'replaced', decided_by: person }) } catch (e) { await save(fresh(mine), { change_status: 'withdrawn' }).catch(() => undefined); throw e }
+      try { await save(r, { change_status: 'replaced' }) } catch (e) { await save(fresh(mine), { change_status: 'withdrawn' }).catch(() => undefined); throw e }
       await dropOwn(p.line, mine).catch(() => undefined) // an older own number left approved is outranked by this newer one
       replacedBy.set(r.row_id, mine)
       own.set(p.line, mine)
     },
-    async sendBack(p: ProposalItem, reason: string) { await save(fresh(row(p)), { change_status: 'rejected', decided_by: person, decision_note: reason }) },
+    async sendBack(p: ProposalItem, reason: string) { await save(fresh(row(p)), { change_status: 'rejected', decision_note: reason }) },
     async undo(p: ProposalItem) {
       const r = fresh(row(p)), mine = replacedBy.get(r.row_id), was = r.change_status
       await save(r, { change_status: 'sent' })
       if (!mine) return
       // the Store Manager's number goes with the decision; if it can't, the decision is put back
-      try { await save(fresh(mine), { change_status: 'withdrawn' }) } catch (e) { await save(fresh(r), { change_status: was, decided_by: person }).catch(() => undefined); throw e }
+      try { await save(fresh(mine), { change_status: 'withdrawn' }) } catch (e) { await save(fresh(r), { change_status: was }).catch(() => undefined); throw e }
       replacedBy.delete(r.row_id)
       if (own.get(p.line)?.row_id === mine.row_id) own.delete(p.line)
     },
@@ -183,10 +195,34 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
       if (proposal) replacedBy.set(proposal, mine)
       own.set(l.rowId, mine)
     },
+    /**
+     * #1509: a change to a total, spread to its lines: one final change per line, all sharing `batch`, with the same
+     * reasons and comment. All are saved or none: a line refused withdraws the ones already saved, and the refusal is
+     * thrown. Only then do the viewer's earlier own changes on those lines go (the newer change outranks one left).
+     * A line the total puts back at Feather Forecast has the viewer's own change there withdrawn instead.
+     */
+    async proposeTotal(items: { l: Line; value: number }[], reasons: string[], note: string, batch: string) {
+      const writing = items.filter(i => Math.round(i.value) !== Math.round(i.l.fc))
+      const made: { l: Line; r: ChangeRow }[] = []
+      try {
+        await inTurn(writing, async ({ l, value }) => { made.push({ l, r: await ownChange(l, value, reasons, note, own.get(l.rowId)?.row_id ?? null, batch) }) })
+      } catch (e) {
+        await inTurn(made, ({ r }) => save(fresh(r), { change_status: 'withdrawn' }).then(() => undefined)).catch(() => undefined)
+        throw e
+      }
+      for (const { l, r } of made) { await dropOwn(l.rowId, r).catch(() => undefined); own.set(l.rowId, r) }
+      for (const { l } of items.filter(i => !writing.includes(i))) await dropOwn(l.rowId)
+    },
+    /** #1509: Withdraw the batch: every line of it the viewer holds, each by the same move as a single Withdraw. */
+    async withdrawBatch(batch: string) {
+      const lines = [...own].filter(([, r]) => r.change_batch === batch).map(([line]) => line)
+      for (const line of lines) await dropOwn(line)
+      return lines
+    },
     /** Feather Forecast stands on the line: the viewer's own change there goes. */
     async accept(l: Line) { await dropOwn(l.rowId) },
     async ask(l: Line, text: string) {
-      const saved = idOf(await saveRow('forecasting.forecast_question', { ...lineKey(l), question_text: text, asked_by: person, question_status: 'open', about: 'line' }))
+      const saved = idOf(await saveRow('forecasting.forecast_question', { ...lineKey(l), question_text: text, question_status: 'open', about: 'line' }))
       return saved.row_id
     },
     async seen(questions: Question[]) {
@@ -199,3 +235,12 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
   }
 }
 export type ChainWrites = ReturnType<typeof chainWrites>
+
+/** Runs `work` on each item, four at a time (a total can be hundreds of lines); the first failure is thrown once
+ *  every started save has settled. */
+async function inTurn<T>(items: T[], work: (item: T) => Promise<void>, at = 4) {
+  let next = 0, failed: unknown = null
+  const worker = async () => { while (next < items.length && !failed) { const item = items[next++]; try { await work(item) } catch (e) { failed ??= e } } }
+  await Promise.all(Array.from({ length: Math.min(at, items.length) }, worker))
+  if (failed) throw failed
+}

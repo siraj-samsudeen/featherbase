@@ -7,7 +7,7 @@ import { NO_COLUMN_TYPES, useMeta } from '../lib/meta'
 import { useI18n } from '../lib/i18n'
 import { FilterBar, type Filter } from './ListFilters'
 import { Notice, buttonClasses, cardClasses, inputClasses, labelClasses, touchLinkClasses, raisedClasses } from '@featherbase/shop-floor'
-import { fmtCount, fmtNumber } from '@featherbase/shop-floor'
+import { columnAlignClasses, fmtCount, fmtNumber, kindOfColumnType, type ColumnKind } from '@featherbase/shop-floor'
 
 type Row = Record<string, unknown>
 
@@ -144,6 +144,8 @@ export function ReportView({
     queryFn: () => listResource<Row>(table, { ...listArgs, limit_page_length: PAGE }),
   })
 
+  // #1501: what each column holds aligns its header, cells and totals alike.
+  const kindOf = (c: string) => kindOfColumnType(available.find((f) => f.column_name === c)?.column_type)
   const numericCols = useMemo(
     () => columns.filter((c) => NUMERIC.has(available.find((f) => f.column_name === c)?.column_type ?? '')),
     [columns, available],
@@ -419,7 +421,7 @@ export function ReportView({
         </RouterLink>
       </td>
       {columns.map((c) => (
-        <td key={c} className="px-3 py-1.5">
+        <td key={c} className={`px-3 py-1.5 ${columnAlignClasses(kindOf(c))}`}>
           {cell(row, c)}
         </td>
       ))}
@@ -595,11 +597,11 @@ export function ReportView({
       ) : (
         <div className={cardClasses('overflow-x-auto')}>
           <table className="w-full text-sm" data-testid="report-table">
-            <thead className="bg-subtle text-left text-xs text-ink-muted">
+            <thead className="bg-subtle text-xs text-ink-muted">
               <tr>
-                <th className="px-3 py-2 font-medium">Name</th>
+                <th className={`px-3 py-2 font-medium ${columnAlignClasses()}`}>Name</th>
                 {columns.map((c) => (
-                  <th key={c} className="px-3 py-2 font-medium" data-testid={`report-head-${c}`}>
+                  <th key={c} className={`px-3 py-2 font-medium ${columnAlignClasses(kindOf(c))}`} data-testid={`report-head-${c}`}>
                     {label(c)}
                   </th>
                 ))}
@@ -615,6 +617,7 @@ export function ReportView({
                     label={displayChoice(g.key, groupBy)}
                     columns={columns}
                     numericCols={numericCols}
+                    kindOf={kindOf}
                     fmt={fmt}
                     bodyRow={bodyRow}
                   />
@@ -626,7 +629,7 @@ export function ReportView({
                 >
                   <td className="px-3 py-1.5">Total ({fmt(grand.count)})</td>
                   {columns.map((c) => (
-                    <td key={c} className="px-3 py-1.5" data-testid={`grand-sum-${c}`}>
+                    <td key={c} className={`px-3 py-1.5 ${columnAlignClasses(kindOf(c))}`} data-testid={`grand-sum-${c}`}>
                       {numericCols.includes(c) ? fmt(grand.sums[c]) : ''}
                     </td>
                   ))}
@@ -720,6 +723,7 @@ function ReportGroup({
   label,
   columns,
   numericCols,
+  kindOf,
   fmt,
   bodyRow,
 }: {
@@ -727,6 +731,7 @@ function ReportGroup({
   label: string
   columns: string[]
   numericCols: string[]
+  kindOf: (column: string) => ColumnKind
   fmt: (v: number) => string
   bodyRow: (row: Row) => React.ReactNode
 }) {
@@ -746,7 +751,7 @@ function ReportGroup({
           {label} <span data-testid="group-count">({fmt(group.count)})</span>
         </td>
         {columns.map((c) => (
-          <td key={c} className="px-3 py-1.5 font-medium" data-testid={`group-sum-${c}`}>
+          <td key={c} className={`px-3 py-1.5 font-medium ${columnAlignClasses(kindOf(c))}`} data-testid={`group-sum-${c}`}>
             {numericCols.includes(c) ? fmt(group.sums[c]) : ''}
           </td>
         ))}

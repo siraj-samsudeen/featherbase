@@ -11,7 +11,9 @@ interface BaseTables { list(table: string, args: { fields: string[]; filters?: [
 
 export interface OrgSection { id: string; name: string; floor: string; floorOrder: number; teamLeaders: string[]
   /** The Team Leaders' Employee rows, in the order of teamLeaders. */
-  teamLeaderIds: string[] }
+  teamLeaderIds: string[]
+  /** #1498: their Persons (who they sign in as), in the same order; null for one whose Employee row names none. */
+  teamLeaderPersons: (string | null)[] }
 export interface OrgSubcategory { section: string | null; buyer: string | null
   /** The head whose subcategory it is today (#1467): of the category, subdivision, division and merchandising heads'
    *  Merchandise Assignments that cover it, the most specific row's (one naming the subcategory, then its category,
@@ -67,74 +69,112 @@ async function all(base: BaseTables, table: string, args: { fields: string[]; fi
   }
 }
 
-/** `sold`: the subcategory codes the store's forecast lines carry (#1465), so one placed in no section still gets its
- *  heads; without it, the codes the store's sections and merchandise rows name. */
+/** One store's chart today: `orgCharts` for one store. */
 export async function orgChart(base: BaseTables, store: string, today: string, sold: string[] = []): Promise<OrgChart> {
-  const [site] = await base.list('Site', { fields: ['row_id', 'operating_region'], filters: [['row_id', '=', store]], limit_page_length: 1 })
-  const region = site ? String(site.operating_region ?? '') || null : null
-  const stores = Object.fromEntries((region ? await all(base, 'Site', { fields: ['row_id', 'name'], filters: [['operating_region', '=', region]] }) : [])
-    .map(x => [String(x.row_id), String(x.name ?? x.row_id)]))
+  return (await orgCharts(base, [{ store, sold }], today))[store]
+}
+
+/** Rows grouped by a column, each group in the order read. */
+const byColumn = (rows: Row[], column: string) => {
+  const out = new Map<string, Row[]>()
+  for (const r of rows) { const k = String(r[column] ?? ''); out.set(k, [...(out.get(k) ?? []), r]) }
+  return out
+}
+
+/** Several stores' charts today, each exactly as it would be read alone (TASK-00017): every org Table is read once for
+ *  all of them and the rows split by store here, so a person with many stores waits for one read, not one a store.
+ *  `sold`: the subcategory codes the store's forecast lines carry (#1465), so one placed in no section still gets its
+ *  heads; without it, the codes the store's sections and merchandise rows name. */
+export async function orgCharts(base: BaseTables, asks: { store: string; sold?: string[] }[], today: string): Promise<Record<string, OrgChart>> {
+  const storeIds = [...new Set(asks.map(a => a.store))]
+  if (!storeIds.length) return {}
   // one read at a time: the platform refuses a handler's base Table reads awaited together
-  const sections = await all(base, 'Section', { fields: ['row_id', 'name', 'floor', 'status'], filters: [['site', '=', store]] })
-  const floors = await all(base, 'Store Floor', { fields: ['row_id', 'name', 'floor_order'], filters: [['site', '=', store]] })
-  const placed = await all(base, 'Section Subcategory', { fields: ['subcategory', 'section', 'starts_on', 'ends_on'], filters: [['store', '=', store]] })
-  const jobs = await all(base, 'Job Assignment', { fields: ['employee', 'job', 'section', 'starts_on', 'ends_on'], filters: [['site', '=', store], ['job', 'in', ['Team Leader', 'Store Manager']]] })
-  const todays = jobs.filter(j => throughEnd(j, today))
-  // the region's rows and the rows for every region (no region named, #1465)
-  const merch = (await all(base, 'Merchandise Assignment', { fields: ['employee', 'responsibility', 'division', 'subdivision', 'category', 'subcategory', 'operating_region', 'starts_on', 'ends_on'],
-    filters: [['responsibility', 'in', ['Buyer', ...Object.keys(HEAD_RESPONSIBILITIES)]]] }))
-    .filter(m => beforeEnd(m, today) && (!String(m.operating_region ?? '') || String(m.operating_region) === region))
-  const people = [...new Set([...todays, ...merch].map(r => String(r.employee ?? '')).filter(Boolean))]
-  const names = new Map((people.length ? await all(base, 'Employee', { fields: ['row_id', 'name'], filters: [['row_id', 'in', people]] }) : [])
-    .map(e => [String(e.row_id), String(e.name ?? e.row_id)]))
-  const nameOf = (id: unknown) => (id ? names.get(String(id)) ?? String(id) : null)
+  const regionOf = new Map((await all(base, 'Site', { fields: ['row_id', 'operating_region'], filters: [['row_id', 'in', storeIds]] }))
+    .map(s => [String(s.row_id), String(s.operating_region ?? '') || null]))
+  const regions = [...new Set([...regionOf.values()].filter((r): r is string => !!r))]
+  const sitesOf = byColumn(regions.length ? await all(base, 'Site', { fields: ['row_id', 'name', 'operating_region'], filters: [['operating_region', 'in', regions]] }) : [], 'operating_region')
+  const sectionsOf = byColumn(await all(base, 'Section', { fields: ['row_id', 'name', 'floor', 'status', 'site'], filters: [['site', 'in', storeIds]] }), 'site')
+  const floorsOf = byColumn(await all(base, 'Store Floor', { fields: ['row_id', 'name', 'floor_order', 'site'], filters: [['site', 'in', storeIds]] }), 'site')
+  const placedOf = byColumn(await all(base, 'Section Subcategory', { fields: ['subcategory', 'section', 'starts_on', 'ends_on', 'store'], filters: [['store', 'in', storeIds]] }), 'store')
+  const jobsOf = byColumn((await all(base, 'Job Assignment', { fields: ['employee', 'job', 'section', 'starts_on', 'ends_on', 'site'], filters: [['site', 'in', storeIds], ['job', 'in', ['Team Leader', 'Store Manager']]] }))
+    .filter(j => throughEnd(j, today)), 'site')
+  const merchToday = (await all(base, 'Merchandise Assignment', { fields: ['employee', 'responsibility', 'division', 'subdivision', 'category', 'subcategory', 'operating_region', 'starts_on', 'ends_on'],
+    filters: [['responsibility', 'in', ['Buyer', ...Object.keys(HEAD_RESPONSIBILITIES)]]] })).filter(m => beforeEnd(m, today))
 
-  const floorOf = new Map(floors.map(f => [String(f.row_id), f]))
-  const orgSections: OrgSection[] = sections.filter(s => String(s.status ?? 'Active') !== 'Closed').map(s => {
-    const f = floorOf.get(String(s.floor ?? ''))
-    return { id: String(s.row_id), name: String(s.name), floor: f ? String(f.name) : 'No floor', floorOrder: f?.floor_order == null ? 99 : Number(f.floor_order),
-      ...(tls => ({ teamLeaders: tls.map(j => nameOf(j.employee)!), teamLeaderIds: tls.map(j => String(j.employee)) }))(
-        todays.filter(j => j.job === 'Team Leader' && j.employee && String(j.section ?? '') === String(s.row_id))) }
+  // each store's own rows, as a read of that store alone would give them
+  const parts = storeIds.map(store => {
+    const region = regionOf.get(store) ?? null
+    const todays = jobsOf.get(store) ?? []
+    // the region's rows and the rows for every region (no region named, #1465)
+    const merch = merchToday.filter(m => !String(m.operating_region ?? '') || String(m.operating_region) === region)
+    // each subcategory's section today: of its rows that apply, the one that started last
+    const bySub = new Map<string, Row[]>()
+    for (const r of (placedOf.get(store) ?? []).filter(r => throughEnd(r, today))) bySub.set(String(r.subcategory), [...(bySub.get(String(r.subcategory)) ?? []), r])
+    const sold = [...new Set(asks.filter(a => a.store === store).flatMap(a => a.sold ?? []))]
+    const named = [...new Set([...bySub.keys(), ...merch.map(m => String(m.subcategory ?? '')).filter(Boolean), ...sold.filter(Boolean)])]
+    const people = new Set([...todays, ...merch].map(r => String(r.employee ?? '')).filter(Boolean))
+    return { store, region, todays, merch, bySub, named, people }
   })
-
-  // each subcategory's section today: of its rows that apply, the one that started last
-  const bySub = new Map<string, Row[]>()
-  for (const r of placed.filter(r => throughEnd(r, today))) bySub.set(String(r.subcategory), [...(bySub.get(String(r.subcategory)) ?? []), r])
-  const named = [...new Set([...bySub.keys(), ...merch.map(m => String(m.subcategory ?? '')).filter(Boolean), ...sold.filter(Boolean)])]
+  const everyone = [...new Set(parts.flatMap(p => [...p.people]))]
+  const allNames = new Map<string, string>()
+  const personOf = new Map<string, string>()
+  for (let i = 0; i < everyone.length; i += PAGE)
+    for (const e of await all(base, 'Employee', { fields: ['row_id', 'name', 'person'], filters: [['row_id', 'in', everyone.slice(i, i + PAGE)]] })) {
+      allNames.set(String(e.row_id), String(e.name ?? e.row_id))
+      if (e.person) personOf.set(String(e.row_id), String(e.person))
+    }
   // each code's place in the merchandise tree; a code the instance doesn't know is left out (#1465)
+  const everyCode = [...new Set(parts.flatMap(p => p.named))]
   const above = new Map<string, Row>()
-  for (let i = 0; i < named.length; i += PAGE)
-    for (const r of await all(base, 'Subcategory', { fields: ['row_id', 'category', 'subdivision', 'division'], filters: [['row_id', 'in', named.slice(i, i + PAGE)]] })) above.set(String(r.row_id), r)
-  const codes = named.filter(c => above.has(c) || bySub.has(c))
-  /** How specific a merchandise row is: the index of its deepest filled link, or past them all for a row naming none
-   *  (a merchandising head's, over everything). A row covers what that link names (as Dash reads it). */
-  const rank = (m: Row) => { const i = MERCHANDISE_LEVELS.findIndex(l => String(m[l] ?? '')); return i < 0 ? MERCHANDISE_LEVELS.length : i }
-  const covers = (m: Row, code: string) => {
-    const level = MERCHANDISE_LEVELS[rank(m)]
-    if (!level) return true
-    return String(m[level]) === (level === 'subcategory' ? code : String(above.get(code)?.[level] ?? ''))
+  for (let i = 0; i < everyCode.length; i += PAGE)
+    for (const r of await all(base, 'Subcategory', { fields: ['row_id', 'category', 'subdivision', 'division'], filters: [['row_id', 'in', everyCode.slice(i, i + PAGE)]] })) above.set(String(r.row_id), r)
+
+  const out: Record<string, OrgChart> = {}
+  for (const { store, region, todays, merch, bySub, named, people } of parts) {
+    // the Employee rows, in the order read (by row id), of this store's people only
+    const names = new Map([...allNames].filter(([id]) => people.has(id)))
+    const nameOf = (id: unknown) => (id ? names.get(String(id)) ?? String(id) : null)
+    const stores = Object.fromEntries((region ? sitesOf.get(region) ?? [] : []).map(x => [String(x.row_id), String(x.name ?? x.row_id)]))
+    const floorOf = new Map((floorsOf.get(store) ?? []).map(f => [String(f.row_id), f]))
+    const orgSections: OrgSection[] = (sectionsOf.get(store) ?? []).filter(s => String(s.status ?? 'Active') !== 'Closed').map(s => {
+      const f = floorOf.get(String(s.floor ?? ''))
+      return { id: String(s.row_id), name: String(s.name), floor: f ? String(f.name) : 'No floor', floorOrder: f?.floor_order == null ? 99 : Number(f.floor_order),
+        ...(tls => ({ teamLeaders: tls.map(j => nameOf(j.employee)!), teamLeaderIds: tls.map(j => String(j.employee)),
+          teamLeaderPersons: tls.map(j => personOf.get(String(j.employee)) ?? null) }))(
+          todays.filter(j => j.job === 'Team Leader' && j.employee && String(j.section ?? '') === String(s.row_id))) }
+    })
+    const codes = named.filter(c => above.has(c) || bySub.has(c))
+    /** How specific a merchandise row is: the index of its deepest filled link, or past them all for a row naming none
+     *  (a merchandising head's, over everything). A row covers what that link names (as Dash reads it). */
+    const rank = (m: Row) => { const i = MERCHANDISE_LEVELS.findIndex(l => String(m[l] ?? '')); return i < 0 ? MERCHANDISE_LEVELS.length : i }
+    const covers = (m: Row, code: string) => {
+      const level = MERCHANDISE_LEVELS[rank(m)]
+      if (!level) return true
+      return String(m[level]) === (level === 'subcategory' ? code : String(above.get(code)?.[level] ?? ''))
+    }
+    // #1467: whose subcategory it is. Of the rows that cover it, the most specific wins (a head named for one
+    // subcategory over its category's, a category's over its division's), and of two alike the one that started last.
+    const who = (code: string, responsibilities: string[]) => {
+      const mine = merch.filter(m => responsibilities.includes(String(m.responsibility)) && m.employee && covers(m, code))
+      const best = Math.min(...mine.map(rank))
+      const row = latest(mine.filter(m => rank(m) === best))
+      return { name: row ? nameOf(row.employee) : null, id: row ? String(row.employee) : null, role: row ? HEAD_RESPONSIBILITIES[String(row.responsibility)] : undefined }
+    }
+    const managers = todays.filter(j => j.job === 'Store Manager' && j.employee)
+    const subcategories: Record<string, OrgSubcategory> = {}
+    for (const code of codes) subcategories[code] = { section: latest(bySub.get(code) ?? []) ? String(latest(bySub.get(code)!).section ?? '') || null : null,
+      buyer: who(code, ['Buyer']).name, ...(h => ({ categoryHead: h.name, categoryHeadId: h.id, ...(h.role ? { headRole: h.role } : {}) }))(who(code, Object.keys(HEAD_RESPONSIBILITIES))) }
+    // every head and what they cover here (#1465): all their rows' codes, the most specific responsibility named
+    const heads = new Map<string, OrgHead & { rank: number }>()
+    for (const m of merch.filter(m => String(m.responsibility) in HEAD_RESPONSIBILITIES && m.employee)) {
+      const id = String(m.employee), mine = codes.filter(c => covers(m, c))
+      if (!mine.length) continue
+      const h = heads.get(id) ?? heads.set(id, { id, name: nameOf(id)!, responsibility: String(m.responsibility), codes: [], rank: rank(m) }).get(id)!
+      h.codes = [...new Set([...h.codes, ...mine])].sort()
+      if (rank(m) < h.rank) { h.rank = rank(m); h.responsibility = String(m.responsibility) }
+    }
+    out[store] = { store, region, stores, people: Object.fromEntries([...names].map(([id, name]) => [name, id])), sections: orgSections, storeManagers: managers.map(j => nameOf(j.employee)!),
+      storeManagerIds: managers.map(j => String(j.employee)), subcategories, heads: [...heads.values()].map(({ rank: _, ...h }) => h) }
   }
-  // #1467: whose subcategory it is. Of the rows that cover it, the most specific wins (a head named for one
-  // subcategory over its category's, a category's over its division's), and of two alike the one that started last.
-  const who = (code: string, responsibilities: string[]) => {
-    const mine = merch.filter(m => responsibilities.includes(String(m.responsibility)) && m.employee && covers(m, code))
-    const best = Math.min(...mine.map(rank))
-    const row = latest(mine.filter(m => rank(m) === best))
-    return { name: row ? nameOf(row.employee) : null, id: row ? String(row.employee) : null, role: row ? HEAD_RESPONSIBILITIES[String(row.responsibility)] : undefined }
-  }
-  const managers = todays.filter(j => j.job === 'Store Manager' && j.employee)
-  const subcategories: Record<string, OrgSubcategory> = {}
-  for (const code of codes) subcategories[code] = { section: latest(bySub.get(code) ?? []) ? String(latest(bySub.get(code)!).section ?? '') || null : null,
-    buyer: who(code, ['Buyer']).name, ...(h => ({ categoryHead: h.name, categoryHeadId: h.id, ...(h.role ? { headRole: h.role } : {}) }))(who(code, Object.keys(HEAD_RESPONSIBILITIES))) }
-  // every head and what they cover here (#1465): all their rows' codes, the most specific responsibility named
-  const heads = new Map<string, OrgHead & { rank: number }>()
-  for (const m of merch.filter(m => String(m.responsibility) in HEAD_RESPONSIBILITIES && m.employee)) {
-    const id = String(m.employee), mine = codes.filter(c => covers(m, c))
-    if (!mine.length) continue
-    const h = heads.get(id) ?? heads.set(id, { id, name: nameOf(id)!, responsibility: String(m.responsibility), codes: [], rank: rank(m) }).get(id)!
-    h.codes = [...new Set([...h.codes, ...mine])].sort()
-    if (rank(m) < h.rank) { h.rank = rank(m); h.responsibility = String(m.responsibility) }
-  }
-  return { store, region, stores, people: Object.fromEntries([...names].map(([id, name]) => [name, id])), sections: orgSections, storeManagers: managers.map(j => nameOf(j.employee)!),
-    storeManagerIds: managers.map(j => String(j.employee)), subcategories, heads: [...heads.values()].map(({ rank: _, ...h }) => h) }
+  return out
 }

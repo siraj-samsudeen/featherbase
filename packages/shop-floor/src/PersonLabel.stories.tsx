@@ -14,6 +14,8 @@ import { PersonLabel } from './PersonLabel'
  * - Several current codes: the main one, then a `+1 code` chip listing the others.
  * - No code: `role · place`. Nothing at all: the email. Former staff: `Former Staff · left … · code`.
  * - The server works the values out, and leaves out any part the viewer may not read. Made-up people.
+ * - **Acting (#1496)**: a tester acting as the person put them there: ` · by <tester> (acting)` after the name, the
+ *   same words on every screen. Apps take it from `POST /api/row_people` with `RowPersonLabel`.
  */
 const meta = {
   title: 'Shop floor/PersonLabel',
@@ -73,3 +75,14 @@ export const NotOpenToTheViewer: Story = {
     await expect(within(canvasElement).queryByRole('link')).toBeNull()
   },
 }
+
+export const Acting: Story = {
+  args: { acting: { tester: { id: 'psn_madeupmadeupmadeupbb', name: 'Ravi Tester', can_open: true } } },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement)
+    await expect(c.getByTestId('acting-by')).toHaveTextContent('· by Ravi Tester (acting)')
+    await expect(c.getByTestId('acting-by')).toHaveAttribute('title', 'Ravi Tester made this change while acting as Arun Prakash. It counts as theirs.')
+  },
+}
+
+export const ActingInline: Story = { args: { ...Acting.args, layout: 'inline' } }

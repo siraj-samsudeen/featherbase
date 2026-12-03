@@ -1,7 +1,8 @@
 // By Price Band (#1419, approved 28-Nov-2026): a subcategory's month forecast split the way its last 28 days' sales
-// split by the warehouse's own price bands (value by value share, pieces by piece share), with today's stock in each
-// band, how long it lasts at the month's forecast pace, and the band's best-selling items. Read from three copies of
-// the warehouse's feeds: price_band_mix, stock_band and price_band_top_item.
+// split by its approved price bands (value by value share, pieces by piece share), with today's stock in each band,
+// how long it lasts at the month's forecast pace, and the band's best-selling items. Read from three copies of the
+// warehouse's feeds: price_band_mix, stock_band and price_band_top_item (data-warehouse #5045: the approved bands at
+// orders 1–14, Offer at 90, and from 97 the rows that are not bands).
 
 type Num = number | string | null | undefined
 const n = (v: Num) => (v == null || v === '' ? 0 : Number(v))
@@ -38,7 +39,16 @@ export interface Band {
 /** The band the warehouse gives an item sold but not on its board: never counted as short. */
 export const NO_BAND = 'No band'
 
-/** A subcategory's bands at a store, cheapest first: the forecast (fc, fq) split by each band's share of the 28 days.
+/** From this order up the warehouse's rows are not price bands: 97 the subcategory has no approved bands, 98 the
+ *  item has no price to place it in one, 99 No band. Offer (90), offer-priced items, is a band. */
+export const NOT_A_BAND_FROM = 97
+const NOT_A_BAND = ['No price bands approved', 'No price', NO_BAND]
+
+/** A real price band, by its order; a row that carries no order is judged by its name. */
+export const isPriceBand = (name: string, order: Num) =>
+  (order == null || order === '' ? !NOT_A_BAND.includes(name) : n(order) < NOT_A_BAND_FROM)
+
+/** A subcategory's bands at a store in the warehouse's order (cheapest first, then Offer, then the rows that are not bands): the forecast (fc, fq) split by each band's share of the 28 days.
  *  A band with stock but no sales is still listed, with no forecast; a band in neither is not. */
 export function bandsOf(rows: BandRows, store: string, code: string, fc: number, fq: number): Band[] {
   const mine = <T extends BandKey>(r: T[]) => r.filter(x => x.store_code === store && x.subcategory_code === code)
@@ -48,7 +58,7 @@ export function bandsOf(rows: BandRows, store: string, code: string, fc: number,
     const m = mix.find(r => r.price_band === name), s = stock.find(r => r.price_band === name)
     const share = n(m?.value_share), shareQ = n(m?.qty_share)
     return {
-      name, order: n((m ?? s)!.price_band_order), fc: Math.round(fc * share), fq: Math.round(fq * shareQ * 10) / 10, share,
+      name, order: orderOf(name, (m ?? s)!.price_band_order), fc: Math.round(fc * share), fq: Math.round(fq * shareQ * 10) / 10, share,
       stock: Math.round(n(s?.stock_qty)), q28: n(m?.sales_qty), v28: n(m?.sales_value_before_tax), shareSales: null, shareStock: null, sold: n(m?.items_sold),
       n50: m?.items_to_50_pct == null || m.items_to_50_pct === '' ? null : n(m.items_to_50_pct),
       n70: m?.items_to_70_pct == null || m.items_to_70_pct === '' ? null : n(m.items_to_70_pct),
@@ -59,12 +69,12 @@ export function bandsOf(rows: BandRows, store: string, code: string, fc: number,
   return withShares(bands)
 }
 
-/** Bands that are not price bands: an item sold but not on the board, or with no band published. */
-const NOT_A_BAND = [NO_BAND, 'No price band published']
+/** A row with no order sorts with the bands, or last when its name says it is not one. */
+const orderOf = (name: string, order: Num) => (order == null || order === '' ? (isPriceBand(name, order) ? 0 : 99) : n(order))
 
-/** A band that sells: it sold pieces in the 28 days and is a real price band (not Never sold, not a data gap).
- *  Only these get a share, so dead stock and unpriced items don't distort the shares. */
-export const sells = (b: Band) => b.q28 > 0 && !NOT_A_BAND.includes(b.name) && !b.name.startsWith('Never sold')
+/** A band that sells: it sold pieces in the 28 days and is a real price band (not a data gap).
+ *  Only these get a share, so unsold stock and unpriced items don't distort the shares. */
+export const sells = (b: Band) => b.q28 > 0 && isPriceBand(b.name, b.order)
 
 /** Each selling band's share of the selling bands' pieces sold and of their stock, in %, to one decimal. */
 function withShares(bands: Band[]): Band[] {
@@ -101,8 +111,8 @@ export const isShort = (b: Band, monthDays: number, left: number) => { const c =
 /** It holds stock but sold nothing in the 28 days, so it has no forecast to last for. */
 export const notSelling = (b: Band) => b.fq === 0 && b.stock > 0
 
-/** The section's bands that run out before the month ends, the biggest shortfall (forecast pieces − stock) first. */
+/** The section's price bands that run out before the month ends, the biggest shortfall (forecast pieces − stock) first. */
 export function shortBands<L extends { name: string; bands?: Band[] }>(lines: L[], monthDays: number, left: number) {
-  return lines.flatMap(l => (l.bands ?? []).filter(b => b.name !== NO_BAND && isShort(b, monthDays, left)).map(b => ({ line: l, band: b, gap: b.fq - b.stock })))
+  return lines.flatMap(l => (l.bands ?? []).filter(b => isPriceBand(b.name, b.order) && isShort(b, monthDays, left)).map(b => ({ line: l, band: b, gap: b.fq - b.stock })))
     .sort((a, b) => b.gap - a.gap)
 }
