@@ -3,6 +3,8 @@
 .sm-approvals > * > tr > td, .sm-approvals > * > tr > th { white-space: nowrap; }
 .sm-approvals > tbody > tr > .sm-wrap { white-space: normal; min-width: 200px; }
 .sm-approvals > tbody > tr > td:first-child { min-width: 250px; }
+/* #1511: Section · Sent by: the person's label measures its box, not its words, so the cell holds it room and wraps */
+.sm-approvals > tbody > tr > .sm-by { white-space: normal; min-width: 280px; }
 .sm-name { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sm-name > a { font-weight: 600; }
 .sm-panelcell { padding: 0; }
