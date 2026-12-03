@@ -70,7 +70,8 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
   }
 
   if (answer && !redo) {
-    // #1511: what the Store Manager decided on the change sent; an approval is final, so it offers no Change
+    // #1511: what the Store Manager decided on the change sent; an approved change can still be changed (the owner,
+    // 03-Dec-2026): the new one goes for approval again
     const d = answer.status === 'change_proposed' ? answer.decision : undefined
     const who = d?.by ?? 'Your Store Manager'
     const pcs = (v: number) => `${inr(v)} (${count(v / unitPrice)} pcs)`
@@ -83,10 +84,10 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
         {d && <b data-testid="decision">{d.state === 'approved' ? `${who} approved it.`
           : d.state === 'replaced' ? `${who} approved it with their own number${d.value != null ? `, ${pcs(d.value)}` : ''}.`
             : `${who} sent it back${d.note ? `: “${d.note}”` : ''}. Feather Forecast stands.`}</b>}{d ? ' ' : ''}
-        {(!d || d.state === 'sent_back') && <button type="button" className="fr-link" onClick={e => {
+        <button type="button" className="fr-link" onClick={e => {
           e.stopPropagation(); setRedo(true)
           if (answer.status === 'change_proposed') { fill(answer); setChanging(true) } else setChanging(!canAccept)
-        }}>{d ? 'Propose again' : 'Change'}</button>}
+        }}>{d?.state === 'sent_back' ? 'Propose again' : 'Change'}</button>
       </Notice>
     </>
   }
