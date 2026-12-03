@@ -13,7 +13,7 @@ import { LINE_TABLE, ReviewTree } from '../shared/ReviewTree'
 import { MANAGER_VIEW, PartsLegend, ReviewToolbar, ToolbarChoice } from '../shared/ReviewToolbar'
 import { useScope } from '../shared/ScopeSearch'
 import { KINDS, type Kind, type Scope } from '../shared/scope'
-import { useChainReview } from '../shared/useChainReview'
+import { useChainReview, type ChainReview } from '../shared/useChainReview'
 import { nodeWaiting, ProposalCard } from '../shared/Proposals'
 import { LinePanel } from '../shared/LinePanel'
 import { ChangeForm } from '../shared/ChangeForm'
@@ -157,6 +157,8 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   const mine = review.proposals.filter(p => lines.some(l => l.rowId === p.line))
   const lineOf = (rowId: string) => all.find(l => l.rowId === rowId)!
   const waiting = mine.filter(p => p.state === 'waiting')
+  /** The number a proposal row shows: the approved one once decided, else the proposed one. */
+  const shownOf = (p: ChainReview['proposals'][number]) => (p.state === 'approved' && p.final != null ? p.final : p.proposed)
   const ordered = [...waiting, ...mine.filter(p => p.state !== 'waiting')]
   const head = (text: string, i: number, last: boolean, kind: ColumnKind) => <th key={text} className={headCellClasses({ kind, first: i === 0, last })}>{text}</th>
   const HEADINGS: [string, ColumnKind][] = [['Subcategory', 'text'], ['Section · Sent by', 'text'], ['Feather Forecast', 'money'], ['Proposed', 'money'], ['Change', 'percent'], ['Last month (31-day rate)', 'money'], ['Last year', 'money'], ['AOP', 'money'], ['Reasons', 'text']]
@@ -172,10 +174,12 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
               <tr className="group cursor-pointer" aria-selected={isOpen} data-key={p.id}
                 onClick={e => { if ((e.target as HTMLElement).closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey)) return; setPline(isOpen ? null : p.id) }}>
                 <td className={c(true)}><span className="sm-name"><RecordLink table={LINE_TABLE} rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />{review.linePills(l, may('approve', l))}</span></td>
-                <td className={c()}>{p.section}<span className="fr-dim"> · {p.byPerson ? <RowPersonLabel person={p.byPerson} /> : p.by}</span></td>
+                {/* #1511: the sender on a line of its own; the label sizes itself to its box, so it is given the cell's width */}
+                <td className={c(false, false, 'sm-by')}>{p.section}<div className="fr-dim">{p.byPerson ? <RowPersonLabel person={p.byPerson} className="w-full" /> : p.by}</div></td>
                 <td className={c(false, false, '', 'money')}>{inr(p.forecast)}</td>
-                <td className={c(false, false, 'font-semibold', 'money')}>{inr(p.state === 'approved' && p.final != null ? p.final : p.proposed)}</td>
-                <td className={c(false, false, p.proposed >= p.forecast ? 'text-positive' : 'text-negative', 'percent')}>{pc(p.proposed, p.forecast)}</td>
+                <td className={c(false, false, 'font-semibold', 'money')}>{inr(shownOf(p))}</td>
+                {/* #1511: the change the number in the column before makes: the approved one once decided */}
+                <td className={c(false, false, shownOf(p) >= p.forecast ? 'text-positive' : 'text-negative', 'percent')}>{pc(shownOf(p), p.forecast)}</td>
                 <td className={c(false, false, '', 'money')}>{inr(l.r31)}</td>
                 <td className={c(false, false, '', 'money')}>{inr(l.ly)}</td>
                 <td className={c(false, false, '', 'money')}>{inr(l.aop)}</td>

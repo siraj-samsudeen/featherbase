@@ -70,16 +70,24 @@ export function ChangeForm({ l, answer, month, onAccept, onPropose, onWithdraw, 
   }
 
   if (answer && !redo) {
+    // #1511: what the Store Manager decided on the change sent; an approved change can still be changed (the owner,
+    // 03-Dec-2026): the new one goes for approval again
+    const d = answer.status === 'change_proposed' ? answer.decision : undefined
+    const who = d?.by ?? 'Your Store Manager'
+    const pcs = (v: number) => `${inr(v)} (${count(v / unitPrice)} pcs)`
     return <>
       <h4>{title}</h4>
-      <Notice tone={answer.status === 'accepted' ? 'positive' : 'info'}>
-        {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${inr(answer.value)} (${count((answer.value ?? 0) / unitPrice)} pcs)${doneTail}.`}
+      <Notice tone={answer.status === 'accepted' || d?.state === 'approved' || d?.state === 'replaced' ? 'positive' : d?.state === 'sent_back' ? 'caution' : 'info'}>
+        {answer.status === 'accepted' ? `You accepted the forecast of ${inr(l.fc)}.` : `${doneWords} ${pcs(answer.value ?? 0)}${doneTail}.`}
         {answer.change && answer.change.scope === 'day' ? ` ${changeWords(answer.change, inr, day)}.` : ''}
         {answer.reasons.length ? <>{' '}<ReasonList codes={answer.reasons} reasons={reasons} />.</> : ''}{answer.note ? ` “${answer.note}”` : ''}{' '}
+        {d && <b data-testid="decision">{d.state === 'approved' ? `${who} approved it.`
+          : d.state === 'replaced' ? `${who} approved it with their own number${d.value != null ? `, ${pcs(d.value)}` : ''}.`
+            : `${who} sent it back${d.note ? `: “${d.note}”` : ''}. Feather Forecast stands.`}</b>}{d ? ' ' : ''}
         <button type="button" className="fr-link" onClick={e => {
           e.stopPropagation(); setRedo(true)
           if (answer.status === 'change_proposed') { fill(answer); setChanging(true) } else setChanging(!canAccept)
-        }}>Change</button>
+        }}>{d?.state === 'sent_back' ? 'Propose again' : 'Change'}</button>
       </Notice>
     </>
   }
