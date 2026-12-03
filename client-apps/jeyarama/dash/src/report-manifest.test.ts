@@ -314,12 +314,15 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['act_as', '0.13.51', '0.13.52', 0],
       // #1483: a Dive that never says it is ready is retried once, and the page tells the server; no Table change.
       ['dive_retry', '0.13.52', '0.13.53', 0],
+      // a report given from Waiting for access brings Dash Reader when they can't open Dash yet; no Table change.
+      ['report_opener', '0.13.53', '0.13.54', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.53')
+    expect(pkg.version).toBe('0.13.54')
+    expect(manifest.access.grant.opener).toBe('Dash Reader')
   })
 })

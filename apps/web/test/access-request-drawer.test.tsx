@@ -77,6 +77,12 @@ test('approving with System Manager warns, asks to confirm, then gives it and th
   expect(screen.queryByTestId('access-request-drawer')).not.toBeInTheDocument()
   expect(await screen.findByTestId('waiting-empty')).toBeInTheDocument()
   expect((await sql`select role from has_role where parent = ${id}`).map((r) => r.role)).toEqual(['System Manager'])
+  // The Approved tab keeps who was given what, and by whom.
+  await userEvent.click(screen.getByRole('button', { name: 'Approved' }))
+  const page = screen.getByTestId('waiting-for-access')
+  await waitFor(() => expect(page).toHaveTextContent('Ravi Made-up'))
+  expect(page).toHaveTextContent('System Manager')
+  expect(page).toHaveTextContent('Approved access')
 })
 
 test('a role that does not open what they asked for is given, and the drawer says so', async ({ admin }) => {
@@ -152,10 +158,12 @@ test("an app's own section: what it says about them, its choices, one given and 
   await userEvent.click(within(gifts).getByRole('checkbox', { name: /Refused one/ }))
   await userEvent.click(within(gifts).getByRole('checkbox', { name: /Apples/ }))
   await userEvent.click(within(gifts).getByRole('checkbox', { name: /Apples/ }))
+  // Gita can't open the app yet, so its opener role comes with what is picked, named before Approve.
+  expect(within(drawer).getByTestId('comes-with')).toHaveTextContent('Gift Reader · needed to open it')
   await userEvent.click(within(drawer).getByTestId('request-approve'))
-  expect(await within(drawer).findByTestId('request-partly')).toHaveTextContent(/Given: Gifts: Gift Books\. Gifts: Gift Refused one: Not this one\. Given, but this doesn't open/)
-  await waitFor(() => expect(within(drawer).getByTestId('request-has')).toHaveTextContent('Books'))
-  expect(within(gifts).queryByRole('checkbox', { name: /Books/ })).not.toBeInTheDocument()
+  // Now they can open it, the request has gone: the page says what was given and what was refused.
+  expect(await screen.findByTestId('waiting-done')).toHaveTextContent('Access given to Gita Made-up: Gift Reader, Gifts: Gift Books. Not given: Gifts: Gift Refused one (Not this one)')
+  expect(screen.queryByTestId('access-request-drawer')).not.toBeInTheDocument()
 })
 
 test('each action says so when the request has gone meanwhile, and Cancel backs out of decline and dismiss', async ({ admin }) => {

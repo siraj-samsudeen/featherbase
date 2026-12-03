@@ -98,8 +98,15 @@ describe('approve', () => {
     const res = await decide(admin, id, 'approve', { roles: many })
     await expectStatus(res, 200)
     expect(await rolesOf(asha.user!)).toEqual(many)
-    const granted = (await activity(asha.user!)).map((r) => String(r.operation)).filter((o) => o.startsWith('access_granted'))
+    const granted = (await activity(asha.user!)).map((r) => String(r.operation)).filter((o) => o.startsWith('access_granted')).sort()
     expect(granted).toEqual(many.map((r) => `access_granted for ${asha.user} in featherbase: roles ${r}`))
+  })
+
+  test('declining or dismissing records no approval', async ({ admin, createUser }) => {
+    quiet()
+    const asha = await createUser({ email: 'asha.nothing@example.com', roles: [] })
+    await expectStatus(await decide(admin, await waiting(asha.user!), 'decline', { reason: 'No' }), 200)
+    expect(await sql`select 1 from access_approval where person = ${asha.user!}`).toHaveLength(0)
   })
 
   test('a decline reason longer than the activity line still declines, keeping the whole reason on the request', async ({ admin, createUser }) => {
@@ -131,6 +138,7 @@ describe('approve', () => {
     expect(rows.filter((r) => String(r.operation).startsWith('access_granted'))).toHaveLength(1)
     expect(rows.at(-1)).toMatchObject({ user: admin.user ?? 'Administrator' })
     expect(String(rows.at(-1)!.operation)).toContain('roles Master Data Editor')
+    expect(await sql`select roles_given, access_given, opens from access_approval where person = ${asha.user!}`).toEqual([{ roles_given: 'Master Data Editor', access_given: null, opens: false }])
     expect(mailed.length).toBe(sent)
     // Master Data Editor does not open Featherbase: given, and the request stays.
     expect(await res.json()).toMatchObject({ given: ['Master Data Editor'], open: false })
@@ -259,7 +267,7 @@ describe("an app's own access in the drawer (#1173)", () => {
     const answer = await response
     expect([answer.status, await answer.text()]).toEqual([417, expect.stringContaining(text)])
   }
-  type Details = { role_hints: Record<string, number>; apps: { app: string; title: string; about: unknown[]; choices: { id: string; given: boolean }[]; problem?: string }[] }
+  type Details = { role_hints: Record<string, number>; apps: { app: string; title: string; about: unknown[]; choices: { id: string; given: boolean }[]; problem?: string; opener?: string | null }[] }
 
   test("shows the app's section: what it says about them and each choice, marking what they have, and hints from their peers' roles", async ({ admin, createUser }) => {
     const { seed, id } = await setup(admin, createUser)
@@ -269,7 +277,9 @@ describe("an app's own access in the drawer (#1173)", () => {
     await seed('peer', peer.user)
     const shown = await (await details(admin, id)).json() as Details
     expect(shown.apps).toEqual([{ app: 'grantproof', title: 'Gifts', about: [{ label: 'Job', value: 'Tester' }],
-      choices: [expect.objectContaining({ id: 'gift:a', given: true }), expect.objectContaining({ id: 'gift:b', given: false }), expect.objectContaining({ id: 'gift:fail', given: false })] }])
+      choices: [expect.objectContaining({ id: 'gift:a', given: true }), expect.objectContaining({ id: 'gift:b', given: false }), expect.objectContaining({ id: 'gift:fail', given: false })],
+      // They can't open Gifts yet, so anything given from it brings its opener role.
+      opener: 'Gift Reader' }])
     expect(shown.role_hints).toMatchObject({ 'Gift Reader': 1 })
   })
 
@@ -286,8 +296,16 @@ describe("an app's own access in the drawer (#1173)", () => {
   test('gives each picked choice through the app once, reports a refused one, and records what was given', async ({ admin, createUser }) => {
     const { asha, id } = await setup(admin, createUser)
     const response = await decide(admin, id, 'approve', { grants: [{ app: 'grantproof', choice: 'gift:b' }, { app: 'grantproof', choice: 'gift:b' }, { app: 'grantproof', choice: 'gift:fail' }] })
-    expect(await response.json()).toEqual({ given: ['Gifts: Gift Books'], failed: [{ label: 'Gifts: Gift Refused one', problem: 'Not this one' }], open: false })
-    expect((await activity(asha.user!)).map((r) => String(r.operation)).filter(o => o.startsWith('access_granted'))).toEqual([`access_granted for ${asha.user} in grantproof: Gifts: Gift Books`])
+    // The app's opener comes with the gift, so what was given opens for them.
+    expect(await response.json()).toEqual({ given: ['Gift Reader', 'Gifts: Gift Books'], failed: [{ label: 'Gifts: Gift Refused one', problem: 'Not this one' }], open: true })
+    expect(await rolesOf(asha.user!)).toEqual(['Gift Reader'])
+    expect((await activity(asha.user!)).map((r) => String(r.operation)).filter(o => o.startsWith('access_granted')).sort()).toEqual([
+      `access_granted for ${asha.user} in grantproof: Gifts: Gift Books`, `access_granted for ${asha.user} in grantproof: roles Gift Reader`])
+
+    // The Approved tab's record: who, what the app said about them, what was given and refused, by whom.
+    const [kept] = await sql`select person, email, app, app_name, about, roles_given, access_given, refused, opens, approved_by from access_approval where person = ${asha.user!}`
+    expect(kept).toEqual({ person: asha.user, email: 'grant-asha@example.test', app: 'Grant proof', app_name: 'grantproof', about: 'Job: Tester',
+      roles_given: 'Gift Reader', access_given: 'Gifts: Gift Books', refused: 'Gifts: Gift Refused one (Not this one)', opens: true, approved_by: admin.user ?? 'Administrator' })
   })
 
   test('refuses a choice the app does not offer, an app that gives nothing from here, and only what they already have', async ({ admin, createUser }) => {

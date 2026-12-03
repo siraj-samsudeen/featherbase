@@ -142,6 +142,10 @@ const accessDeclaration = z.object({
     title: z.string().min(1).max(60),
     read: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
     action: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+    /** One of the app's own roles that opens it. Anything given from this
+     *  section brings it along when the person can't open the app yet, so a
+     *  report given is a report they can reach. */
+    opener: z.string().min(1).optional(),
   }).strict().optional(),
 }).strict()
 
@@ -604,6 +608,8 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
     throw new Error(`The app's gate is its read ${manifest.access.gate}, which is not one of the app's reads`)
   const strangers = (manifest.access?.approvers ?? []).filter(role => !(manifest.roles ?? []).includes(role))
   if (strangers.length) throw new Error(`The app's access approvers must be its own roles: ${strangers.join(', ')}`)
+  const opener = manifest.access?.grant?.opener
+  if (opener && !(manifest.roles ?? []).includes(opener)) throw new Error(`The app's access opener must be one of its own roles: ${opener}`)
   const sidebarStrangers = (manifest.sidebar?.sections ?? []).flatMap(section => section.items.flatMap(item => item.roles ?? []))
     .filter(role => !(manifest.roles ?? []).includes(role))
   if (sidebarStrangers.length) throw new Error(`A sidebar row may be for the app's own roles only: ${[...new Set(sidebarStrangers)].join(', ')}`)
@@ -1349,7 +1355,7 @@ export function accessApprovers(name: string): { roles: readonly string[]; page?
 }
 
 /** #1173: the apps loaded here that say how their own access is given. */
-export function accessGrantApps(): { app: string; title: string; read: string; action: string }[] {
+export function accessGrantApps(): { app: string; title: string; read: string; action: string; opener?: string }[] {
   return [...packages.values()].flatMap((pkg) => {
     const grant = pkg.manifest.access?.grant
     return grant ? [{ app: pkg.name, ...grant }] : []

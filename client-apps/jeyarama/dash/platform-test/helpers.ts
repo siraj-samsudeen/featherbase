@@ -84,7 +84,9 @@ type Revertable = { migrations: { id: string }[]; tables?: { name: string; decid
  *  role's two columns back on its list, and no setup runs or access decisions. It comes off before all the others. */
 export const RUN_TABLES = ['dash.setup_run', 'dash.access_decision']
 export function revertRolesInFeatherbase(manifest: Revertable) {
-  // #1483's 0.13.53 (a Dive that never says ready is retried once, and its timeouts told) changes no Table and comes off first.
+  // 0.13.54 (a report given from Waiting for access brings Dash Reader) changes no Table and comes off first.
+  revertReportOpener(manifest as never)
+  // #1483's 0.13.53 (a Dive that never says ready is retried once, and its timeouts told) changes no Table and comes off next.
   revertDiveRetry(manifest as never)
   // #1469's 0.13.52 (Act As Tester, a role with View As Tester's one grant) changes no Table and comes off next.
   revertActAs(manifest as never)
@@ -235,6 +237,12 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
   expect(manifest.migrations.pop()).toMatchObject({ id: 'team_report_giving', fromVersion: '0.13.3' })
   manifest.roles = manifest.roles.filter(role => role !== TEAM_MANAGER)
   manifest.permissions = manifest.permissions.filter(p => p.role !== TEAM_MANAGER)
+}
+
+/** 0.13.54 taken out of a manifest: Waiting for access names no opener role for Dash's grants. */
+export function revertReportOpener(manifest: { migrations: { id: string }[]; access?: { grant?: { opener?: string } } }) {
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'report_opener', fromVersion: '0.13.53', operations: [] })
+  delete manifest.access?.grant?.opener
 }
 
 /** #1483's 0.13.53 taken out of a manifest. Its three reads stay declared: the older manifest is served by this build's handlers. */

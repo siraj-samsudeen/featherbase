@@ -98,7 +98,8 @@
     "grant": {
       "title": "Dash reports",
       "read": "grant_options",
-      "action": "give_report"
+      "action": "give_report",
+      "opener": "Dash Reader"
     }
   },
   "viewAs": {
@@ -3721,6 +3722,12 @@
       "id": "dive_retry",
       "fromVersion": "0.13.52",
       "toVersion": "0.13.53",
+      "operations": []
+    },
+    {
+      "id": "report_opener",
+      "fromVersion": "0.13.53",
+      "toVersion": "0.13.54",
       "operations": []
     }
   ],

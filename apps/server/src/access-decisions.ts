@@ -76,6 +76,13 @@ async function optionsOf(grant: { app: string; read: string }, person: string, u
   return parsed.data
 }
 
+/** The app's opener role when anything given from its section needs it to
+ *  reach them: they can't open the app yet and don't hold it. Else null. */
+async function openerFor(grant: { app: string; opener?: string }, person: string, holds: string[]): Promise<string | null> {
+  if (!grant.opener || holds.includes(grant.opener)) return null
+  return (await canOpen(person, grant.app)) ? null : grant.opener
+}
+
 /** Everything the drawer shows for one request. */
 export async function accessRequestDetails(id: string, user: string) {
   await assertSystemManager(user)
@@ -87,14 +94,16 @@ export async function accessRequestDetails(id: string, user: string) {
     where i.person_id = ${person} and i.ended_at is null and i.subject is not null order by i.linked_at`
   const apps = []
   const peers = new Set<string>()
+  const holds = [...await heldRoles(person), ...await rolesForEveryone()]
   for (const grant of await grantApps()) {
+    const opener = await openerFor(grant, person, holds)
     try {
       const options = await optionsOf(grant, person, user)
       for (const peer of options.peers ?? []) if (peer !== person) peers.add(peer)
-      apps.push({ app: grant.app, title: grant.title, about: options.about ?? [], choices: options.choices })
+      apps.push({ app: grant.app, title: grant.title, about: options.about ?? [], choices: options.choices, opener })
     } catch (error) {
       console.warn(JSON.stringify({ event: 'access_grant_options_failed', app: grant.app, error: errorMessage(error) }))
-      apps.push({ app: grant.app, title: grant.title, about: [], choices: [], problem: `Couldn't load what ${grant.title} can give` })
+      apps.push({ app: grant.app, title: grant.title, about: [], choices: [], problem: `Couldn't load what ${grant.title} can give`, opener })
     }
   }
   const hints: Record<string, number> = {}
@@ -158,6 +167,13 @@ export async function approveAccessRequest(id: string, user: string, body: unkno
   }
   if (!newRoles.length && !picked.length) reject('Pick a role or something else to give that they do not have yet')
 
+  // Something given from an app they can't open yet brings the app's opener
+  // role, so what they were given is something they can reach.
+  for (const grant of new Set(picked.map((p) => p.grant))) {
+    const opener = await openerFor(grant, person, held)
+    if (opener && offered.includes(opener) && !newRoles.includes(opener)) newRoles.push(opener)
+  }
+
   if (newRoles.length) {
     const [p] = await sql`select updated_at from person where row_id = ${person}`
     const existing = await sql`select row_id, role from has_role where parent = ${person} and parenttype = 'Person' order by position, row_id`
@@ -185,8 +201,29 @@ export async function approveAccessRequest(id: string, user: string, body: unkno
   for (const part of [...newRoles.map((role) => `roles ${role}`), ...appLines])
     await logActivity(user, fitActivity(`access_granted for ${person} in ${row.app_name}: ${part}`))
   const open = await canOpen(person, String(row.app_name))
+  if (given.length) await recordApproval({ row, person, user, roles: newRoles, access: appLines, failed, open, apps, optionsByApp })
   await settleAccessRequests()
   return { given, failed, open }
+}
+
+/** The Approved tab's row: who was given what, what the apps said about them
+ *  then (their job, site and section), who approved it. */
+async function recordApproval({ row, person, user, roles, access, failed, open, apps, optionsByApp }: {
+  row: Record<string, unknown>; person: string; user: string; roles: string[]; access: string[]
+  failed: { label: string; problem: string }[]; open: boolean
+  apps: Awaited<ReturnType<typeof grantApps>>; optionsByApp: Map<string, Options>
+}) {
+  const about: string[] = []
+  for (const grant of apps) {
+    let options = optionsByApp.get(grant.app)
+    if (!options) options = await optionsOf(grant, person, user).catch(() => undefined)
+    for (const line of options?.about ?? []) about.push(`${line.label}: ${line.value}`)
+  }
+  const [p] = await sql`select email from person where row_id = ${person}`
+  await sql`insert into access_approval (row_id, person, email, app, app_name, about, roles_given, access_given, refused, opens, approved_by, created_by, updated_by)
+    values (substr(md5(random()::text || clock_timestamp()::text), 1, 10), ${person}, ${p?.email ?? null}, ${String(row.app)}, ${String(row.app_name)},
+      ${about.join(' · ') || null}, ${roles.join(', ') || null}, ${access.join(', ') || null},
+      ${failed.map((f) => `${f.label} (${f.problem})`).join(', ') || null}, ${open}, ${user}, ${user}, ${user})`
 }
 
 /** Decline with a reason: the request stays, marked declined. */

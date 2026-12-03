@@ -12,7 +12,11 @@ import { api } from '../lib/api'
 // Managers) and re-checks everything picked.
 
 interface Choice { id: string; label: string; group?: string; given?: boolean }
-interface AppSection { app: string; title: string; about: { label: string; value: string }[]; choices: Choice[]; problem?: string }
+interface AppSection {
+  app: string; title: string; about: { label: string; value: string }[]; choices: Choice[]; problem?: string
+  /** The app's role that comes with anything given here, because they can't open the app yet. */
+  opener?: string | null
+}
 export interface RequestDetails {
   id: string
   app: string
@@ -87,7 +91,12 @@ export function AccessRequestDrawer({ id, onClose, onDone, wide = false }: {
     }))
     if (!answer) return
     await refresh()
-    if (answer.open && !answer.failed.length) { onDone(`Access given to ${name}: ${answer.given.join(', ')}`); return }
+    // Once they can open it the request has gone: say what was given, and anything refused.
+    if (answer.open) {
+      const refused = answer.failed.length ? `. Not given: ${answer.failed.map((f) => `${f.label} (${f.problem})`).join(', ')}` : ''
+      onDone(`Access given to ${name}: ${answer.given.join(', ')}${refused}`)
+      return
+    }
     setRoles([]); setGrants([]); setConfirming(false); setPartly(answer)
     await details.refetch()
   }
@@ -108,6 +117,12 @@ export function AccessRequestDrawer({ id, onClose, onDone, wide = false }: {
 
   const toggleRole = (role: string) => { setRoles((list) => list.includes(role) ? list.filter((r) => r !== role) : [...list, role]); setConfirming(false) }
   const toggleGrant = (key: string) => setGrants((list) => list.includes(key) ? list.filter((k) => k !== key) : [...list, key])
+
+  // Roles that come with what is picked: an app's opener, once something
+  // from that app is picked, unless it is ticked as a role already.
+  const comesWith = useMemo(() => [...new Set((data?.apps ?? [])
+    .filter((section) => section.opener && grants.some((key) => key.startsWith(`${section.app}\u0000`)))
+    .map((section) => section.opener!))].filter((role) => !roles.includes(role)), [data, grants, roles])
 
   // Picked app choices by key, for the footer's summary.
   const choiceLabels = useMemo(() => {
@@ -182,6 +197,11 @@ export function AccessRequestDrawer({ id, onClose, onDone, wide = false }: {
                           ))}
                           {grants.map((key) => (
                             <ChoiceChip key={key} picked onToggle={() => toggleGrant(key)}>{choiceLabels.get(key) ?? key}</ChoiceChip>
+                          ))}
+                          {comesWith.map((role) => (
+                            <span key={`with-${role}`} data-testid="comes-with" title="They can't open this app yet, so this role comes with what you picked">
+                              <Chip hue="grey" compact>{role} · needed to open it</Chip>
+                            </span>
                           ))}
                         </div>
                       </div>
