@@ -6,7 +6,7 @@ import type { ChangeRow } from '../shared/chainWrites'
 import { madeUpChain } from '../shared/madeUpChain'
 import { personOf } from '../shared/seat'
 import type { RowPeople } from '../api'
-import { feedFrom, feedKey, filtered, madeUpFeed, seenBy, type FeedLine } from './feed'
+import { entriesOf, feedFrom, feedKey, filtered, madeUpFeed, seenBy, type FeedLine } from './feed'
 
 const row = (o: Partial<ChangeRow>): ChangeRow => ({ row_id: 'C', updated_at: '', created_at: '2026-11-26T10:00:00Z', run_id: 'r', store_code: '9001', subcategory_name: 'Kids Jean', change_scope: 'month',
   change_method: 'set_value', change_percent: null, set_value_before_tax: 80000, engine_value_before_tax: 100000, changed_value_before_tax: 80000, explanation: 'Stock is late',
@@ -79,5 +79,29 @@ describe('the Changes feed (#1467)', () => {
       for (const p of [selvi, bina, kumar]) expect(seenBy(p, changes).every(c => can(p, 'ask', c.line))).toBe(true)
       for (const q of questions) expect(changes.find(c => c.id === q.change)!.by).toBe(q.askedOf)
     })
+  })
+})
+
+// #1509: a change to a total is one entry, opening to its lines
+describe('a change to a total on the Changes page (#1509)', () => {
+  const B = 'T~ab12cd~Store=North'
+  const feed = feedFrom([
+    row({ row_id: 'x1', change_status: 'approved', created_by: 'u_omar', proposed_by_role: 'Store Manager', change_batch: B, created_at: '2026-12-02T09:00:01Z', engine_value_before_tax: 100000, changed_value_before_tax: 95000 }),
+    row({ row_id: 'x2', change_status: 'approved', created_by: 'u_omar', proposed_by_role: 'Store Manager', change_batch: B, created_at: '2026-12-02T09:00:02Z', subcategory_name: 'Kids Shirt', engine_value_before_tax: 50000, changed_value_before_tax: 47500 }),
+    row({ row_id: 'solo', created_at: '2026-12-01T09:00:00Z' }),
+    // a day range's batch is not a total: its changes stay their own entries
+    row({ row_id: 'day', created_at: '2026-11-30T09:00:00Z', change_batch: 'L1:2026-12-01:2026-12-03' }),
+  ], lines, people(['x1', 'x2', 'solo', 'day']))
+  it('folds the lines of one batch into one entry, its figures added up, newest first among the others', () => {
+    const entries = entriesOf(feed)
+    expect(entries.map(e => e.kind === 'batch' ? `batch:${e.changes.length}` : e.change.id)).toEqual(['batch:2', 'solo', 'day'])
+    const b = entries[0]
+    if (b.kind !== 'batch') throw new Error('not a batch')
+    expect(b).toMatchObject({ batch: B, words: 'Store North', from: 150000, to: 142500, standing: 'final' })
+    expect(b.first.by).toBe('Tara')
+    expect(b.changes.map(c => c.id).sort()).toEqual(['x1', 'x2'])
+  })
+  it('counts a batch once in each filter', () => {
+    expect(entriesOf(filtered(feed, 'final')).length).toBe(1)
   })
 })

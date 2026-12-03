@@ -15,3 +15,21 @@ secret or host detail goes there.
   slash forms.
 - **Words:** say "subcategory", never "material group", in anything a person
   reads.
+- **Rows the code relies on are declared, not loaded** (owner, 02-Dec-2026,
+  #1505). When a page, check or job needs a row to exist with certain values
+  (a reason list, a status, a type), declare it in the app's
+  `featherbase.json`:
+  - put it under `rows` on the app's own Table;
+  - add an `addRow`, `alterRow` or `retireRow` step in the version that
+    changes it.
+
+  Never seed it with a script, an Admin import or instance settings. The test:
+  would the app break if this row were missing or different? Lock what the
+  code reads (a reason's direction). List wording and order in the Table's
+  `seeded_columns`: they are filled once, then edited in Admin and never
+  overwritten. Rows people add as they work are not declared.
+
+  When designing an app or a change, list these rows with the Tables. Give each
+  one a fixed snake_case id: the code names the row by that id, and production
+  may already hold it.
+

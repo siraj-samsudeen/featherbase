@@ -13,7 +13,8 @@
 import { orgChart, orgCharts, type OrgChart } from './orgChart'
 import { noticesFor } from './notices'
 import { livePerson, signedIn } from './signedIn'
-import { roleFor, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
+import { roleFor, roleForTotal, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
+import { parseBatch, type TotalLevel } from './shared/totals'
 import { myPlaces, plantsIn } from './scoped'
 
 type Row = Record<string, unknown>
@@ -78,8 +79,9 @@ async function whereIs(ctx: Context, line: Row, row: Row): Promise<{ at: LineAt;
 }
 /** Who does this on a line (#1467): the signed-in person (ctx.user), in the role the one rule gives them there
  *  (shared/can.ts, the same rule the pages draw their buttons by), or the save is refused. `page`: the section's own
- *  page, where only the store's people act. `row`: the row that names the line (the saved one when a change moves). */
-async function reviewer(ctx: Context, line: Row, action: Action, { page, row = ctx.row }: { page?: Page; row?: Row } = {}): Promise<Who> {
+ *  page, where only the store's people act. `row`: the row that names the line (the saved one when a change moves).
+ *  `total`: the line is one of a change to a total at this level (#1509), which the role must change totals at. */
+async function reviewer(ctx: Context, line: Row, action: Action, { page, row = ctx.row, total }: { page?: Page; row?: Row; total?: TotalLevel } = {}): Promise<Who> {
   const live = await livePerson(ctx.baseTables, ctx.user, todayIST())
   // a real instance whose org chart can't be read lets no one act
   if (!live) ctx.reject('The org chart cannot be read just now, so the forecast cannot be changed; try again shortly')
@@ -91,12 +93,16 @@ async function reviewer(ctx: Context, line: Row, action: Action, { page, row = c
   const who = (role: string): Who => ({ name, role, reportsTo: null, area: live.jobs.find(j => j.role === role)?.area ?? '', employees: live.employees })
   // a Store Manager and the Chief Executive cover a line by its store alone; anyone else by where it sits today
   const store = String(line.store_short_code)
-  const byStore = roleFor(live, action, { store, section: null, head: null }, page)
+  const pick = (at: LineAt) => (total ? roleForTotal(live, total, at) : roleFor(live, action, at, page))
+  const byStore = pick({ store, section: null, head: null })
   if (byStore) return who(byStore)
   // an org chart that can't be read places no line: nobody acts on it from a section or as its head
   const { at, sectionName } = await whereIs(ctx, line, row).catch((): never => ctx.reject('The org chart cannot be read just now, so the forecast cannot be changed; try again shortly'))
-  const role = roleFor(live, action, at, page)
+  const role = pick(at)
   if (!role) {
+    // #1509: someone who may change the line on its own, but not a total at this level
+    const alone = total && roleFor(live, action, at, page)
+    if (alone) ctx.reject(`A ${alone} does not change a ${total} total`)
     const covers = rolesOn(live, at)
     const what = WORDS[action]
     if (covers.length) ctx.reject(action === 'approve' || action === 'send_back' ? `The Store Manager decides a sent change; ${name} is a ${covers[0]}`
@@ -178,7 +184,10 @@ async function prepareChange(ctx: Context) {
   if (undoRetires(ctx, 'A forecast change is withdrawn, not retired')) return
   if (!ctx.isNew) return moveChange(ctx)
   const line = await lineOf(ctx)
-  const p = await reviewer(ctx, line, 'change')
+  // #1509: a line of a change to a total shares a batch that names the total; the role must change totals there
+  const batch = row.change_batch == null || row.change_batch === '' ? null : parseBatch(row.change_batch)
+  if (row.change_batch != null && row.change_batch !== '' && !batch) ctx.reject('This batch does not name a total, such as a store or a category', { change_batch: 'A total' })
+  const p = await reviewer(ctx, line, 'change', batch ? { total: batch.level } : {})
   if (row.change_scope !== 'month') ctx.reject('A change covers the whole month for now', { change_scope: 'month' })
   const engine = Number(line.forecast_value_before_tax), qty = Number(line.forecast_qty)
   let changed: number

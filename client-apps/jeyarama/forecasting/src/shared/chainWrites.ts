@@ -15,9 +15,11 @@ export interface ChangeRow {
   /** Who sent it, and who decided it: Person ids (#1498); the server fills both. */
   created_by: string; proposed_by_role: string | null
   decided_by: string | null; decision_note: string | null; replaces_change: string | null
+  /** #1509: the batch a change to a total shares (shared/totals.ts); null for a change to one line. */
+  change_batch?: string | null
 }
 export const CHANGE_FIELDS = ['created_at', 'run_id', 'store_code', 'subcategory_name', 'change_scope', 'change_method', 'change_percent', 'set_value_before_tax',
-  'engine_value_before_tax', 'changed_value_before_tax', 'explanation', 'change_status', 'created_by', 'proposed_by_role', 'decided_by', 'decision_note', 'replaces_change']
+  'engine_value_before_tax', 'changed_value_before_tax', 'explanation', 'change_status', 'created_by', 'proposed_by_role', 'decided_by', 'decision_note', 'replaces_change', 'change_batch']
 
 /** A line's key, as the change tables hold it: Run, store (plant code) and subcategory. */
 export const keyOf = (runId: unknown, storeCode: unknown, sub: unknown) => `${String(runId)}\u0000${String(storeCode)}\u0000${String(sub)}`
@@ -99,7 +101,7 @@ export async function loadViewerState(runIds: string[], lines: Line[], person: s
     const l = lineAt.get(keyOf(r.run_id, r.store_code, r.subcategory_name))
     if (!l) continue
     own.set(l.rowId, r)
-    answers[l.rowId] = { status: 'change_proposed', value: num(r.changed_value_before_tax), reasons: reasons.get(r.row_id) ?? [], note: r.explanation }
+    answers[l.rowId] = { status: 'change_proposed', value: num(r.changed_value_before_tax), reasons: reasons.get(r.row_id) ?? [], note: r.explanation, ...(r.change_batch ? { batch: r.change_batch } : {}) }
   }
   const comments = asked.length ? await listWhere<CommentRow>('Comment', ['ref_name', 'content', 'created_at'],
     [['ref_table', '=', 'forecasting.forecast_question'], ['ref_name', 'in', asked.map(q => q.row_id)]], 'created_at asc').catch(() => [] as CommentRow[]) : []
@@ -132,12 +134,13 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
     return r
   }
   /** A final change of the viewer's own on a line (a manager's change, or the Store Manager's number in place of a proposal). */
-  const ownChange = async (l: Line, value: number, reasons: string[], note: string, replaces: string | null) => {
+  const ownChange = async (l: Line, value: number, reasons: string[], note: string, replaces: string | null, batch: string | null = null) => {
     const saved = idOf(await saveRow('forecasting.forecast_change', { ...lineKey(l), change_scope: 'month', change_method: 'set_value', set_value_before_tax: Math.round(value),
-      explanation: note, reasons: reasons.map(reason_code => ({ reason_code })), proposed_by_role: role, change_status: 'approved', replaces_change: replaces }))
+      explanation: note, reasons: reasons.map(reason_code => ({ reason_code })), proposed_by_role: role, change_status: 'approved', replaces_change: replaces,
+      ...(batch ? { change_batch: batch } : {}) }))
     const r = { row_id: saved.row_id, updated_at: saved.updated_at, run_id: String(l.runId), store_code: String(l.storeCode), subcategory_name: l.name, change_scope: 'month',
       change_method: 'set_value', change_percent: null, set_value_before_tax: value, engine_value_before_tax: l.fc, changed_value_before_tax: value, explanation: note,
-      change_status: 'approved', created_by: person, proposed_by_role: role, decided_by: null, decision_note: null, replaces_change: replaces } as ChangeRow
+      change_status: 'approved', created_by: person, proposed_by_role: role, decided_by: null, decision_note: null, replaces_change: replaces, change_batch: batch } as ChangeRow
     rows.set(r.row_id, r)
     return r
   }
@@ -192,6 +195,30 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
       if (proposal) replacedBy.set(proposal, mine)
       own.set(l.rowId, mine)
     },
+    /**
+     * #1509: a change to a total, spread to its lines: one final change per line, all sharing `batch`, with the same
+     * reasons and comment. All are saved or none: a line refused withdraws the ones already saved, and the refusal is
+     * thrown. Only then do the viewer's earlier own changes on those lines go (the newer change outranks one left).
+     * A line the total puts back at Feather Forecast has the viewer's own change there withdrawn instead.
+     */
+    async proposeTotal(items: { l: Line; value: number }[], reasons: string[], note: string, batch: string) {
+      const writing = items.filter(i => Math.round(i.value) !== Math.round(i.l.fc))
+      const made: { l: Line; r: ChangeRow }[] = []
+      try {
+        await inTurn(writing, async ({ l, value }) => { made.push({ l, r: await ownChange(l, value, reasons, note, own.get(l.rowId)?.row_id ?? null, batch) }) })
+      } catch (e) {
+        await inTurn(made, ({ r }) => save(fresh(r), { change_status: 'withdrawn' }).then(() => undefined)).catch(() => undefined)
+        throw e
+      }
+      for (const { l, r } of made) { await dropOwn(l.rowId, r).catch(() => undefined); own.set(l.rowId, r) }
+      for (const { l } of items.filter(i => !writing.includes(i))) await dropOwn(l.rowId)
+    },
+    /** #1509: Withdraw the batch: every line of it the viewer holds, each by the same move as a single Withdraw. */
+    async withdrawBatch(batch: string) {
+      const lines = [...own].filter(([, r]) => r.change_batch === batch).map(([line]) => line)
+      for (const line of lines) await dropOwn(line)
+      return lines
+    },
     /** Feather Forecast stands on the line: the viewer's own change there goes. */
     async accept(l: Line) { await dropOwn(l.rowId) },
     async ask(l: Line, text: string) {
@@ -208,3 +235,12 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
   }
 }
 export type ChainWrites = ReturnType<typeof chainWrites>
+
+/** Runs `work` on each item, four at a time (a total can be hundreds of lines); the first failure is thrown once
+ *  every started save has settled. */
+async function inTurn<T>(items: T[], work: (item: T) => Promise<void>, at = 4) {
+  let next = 0, failed: unknown = null
+  const worker = async () => { while (next < items.length && !failed) { const item = items[next++]; try { await work(item) } catch (e) { failed ??= e } } }
+  await Promise.all(Array.from({ length: Math.min(at, items.length) }, worker))
+  if (failed) throw failed
+}
