@@ -132,7 +132,7 @@ Then the access log shows Priya started and ended acting as Meena
 ```
 
 ### Requirement: A session's changes can be seen and undone
-The tester of a session, and a System Manager, SHALL be able to see every row the session changed and undo them together: a changed row gets its earlier values back, its grid rows included; a row the session made is retired, never deleted, and keeps its history; and a row it deleted comes back. The Table's own rules for retiring run, told it is an undo, and a refusal is the reason the row is left. A row someone has changed since is left as it is, and the tester is told which and why. The tester is told how many rows were retired and how many put back. Before undoing, the tester is told what cannot be taken back: notices already sent, and anything that left the system.
+The tester of a session, and a System Manager, SHALL be able to see every row the session changed and undo them together: a changed row gets its earlier values back, grid rows included; a row the session made is retired, never deleted, through the Table's own rules; a row it deleted comes back. A row changed since, or refused, is left, with the reason. Before undoing, the tester is told what cannot be taken back: notices already sent, and anything that left the system.
 
 #### Scenario: Undo puts the row back
 
