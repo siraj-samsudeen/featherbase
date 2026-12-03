@@ -12,7 +12,8 @@ import type { TestClient } from 'feather-testing-postgres'
 import { WORK, actAsWorld, exit, pinned, removeActAsApps, start } from 'server/test/act-as-app'
 import { sql } from 'server/src/db'
 import { test, expect, renderApp, renderSession } from './pg-test'
-import { ActSessionChanges, ActingBy, ActingMarksContext, AccessLogSession, countOf, namesOf, sessionInScope } from '../src/components/ActAs'
+import { ActSessionChanges, ActSessionsList, ActingBy, ActingMarksContext, AccessLogSession, countOf, namesOf, sessionInScope } from '../src/components/ActAs'
+import { api } from '../src/lib/api'
 import { ListCell } from '../src/components/ListRows'
 import { RetiredNotice } from '../src/components/RowRetirement'
 import { DEFAULT_SETTINGS } from '../src/lib/settings'
@@ -241,4 +242,16 @@ test('Your Act as sessions lists every session that changed something, newest fi
   await userEvent.click(within(items[1]!).getByTestId('act-undo'))
   expect(await within(items[1]!).findByTestId('act-undo-result', {}, WAIT)).toHaveTextContent('1 retired · 0 put back.')
   expect(await sql`select row_id from actionproof.work where retired_at is not null`).toEqual([{ row_id: 'old' }])
+})
+
+test('Your Act as sessions says so when none changed anything, and when they cannot be read', async ({ admin, createUser }) => {
+  const { priya } = await actAsWorld(admin, createUser)
+  await renderApp('/featherbase/account/act-as-sessions', priya)
+  expect(await screen.findByTestId('act-sessions-none', {}, WAIT)).toHaveTextContent('None of your sessions changed anything.')
+  // The read failing (the server unreachable) says so, rather than showing nothing.
+  const failing = vi.spyOn(api, 'get').mockRejectedValue(new Error('offline'))
+  try {
+    shown(<ActSessionsList all={false} />)
+    expect(await screen.findByText('Your sessions could not be read.', {}, WAIT)).toHaveAttribute('role', 'alert')
+  } finally { failing.mockRestore() }
 })
