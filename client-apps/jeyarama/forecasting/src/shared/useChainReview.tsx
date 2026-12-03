@@ -12,6 +12,7 @@ import { chainWrites, loadViewerState, type ChangeRow } from './chainWrites'
 import type { TreeTotals } from './ReviewTree'
 import { parseBatch, totalWords, type TotalLevel } from './totals'
 import { Hover } from './Hover'
+import { keepDecision } from './decisions'
 
 /** Who is acting on a real Run's page: the signed-in person's Person id (their own changes and questions are the rows
  *  they created, #1498) and the role the page is for. */
@@ -43,7 +44,11 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
     if (!writes) { then(); return }
     try { await work(); setProblem(null); then() } catch (e) { setProblem(`Not saved: ${(e as Error).message}`) }
   }
-  const set = (p: ProposalItem, patch: Partial<ProposalItem>) => setProposals(ps => ps.map(x => (x.id === p.id ? { ...x, ...patch } : x)))
+  /** A saved decision: on this page, and in the Run the next page opens from (#1515). */
+  const set = (p: ProposalItem, patch: Partial<ProposalItem>) => {
+    setProposals(ps => ps.map(x => (x.id === p.id ? { ...x, ...patch } : x)))
+    if (live) keepDecision(live.chain, p.id, patch)
+  }
   /** The page's own-change entry for a line, as the tables now hold it (the Store Manager's number in place of a proposal). */
   const ownFrom = (line: string) => setState(s => {
     const r = own.get(line), answers = { ...s.answers }
