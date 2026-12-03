@@ -8,7 +8,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { Button, ChipButton, RecordLink, Segmented, Select, StatusPill, columnAlignClasses, cx } from '@featherbase/shop-floor'
 import { count, inr } from './model'
 import { OFF_POINTS, dayIsOff, daysOf, directionOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type Direction, type SubDays } from './days'
-import { labelOf, offeredFor, useReasons } from './reasons'
+import { REASONS_FAILED, labelOf, offeredFor, useReasons, useReasonsState } from './reasons'
 import { CommentBox, ReasonTiles, proposedReasonFrom } from './ReasonPicker'
 import { Writes } from './LookOnly'
 
@@ -55,7 +55,7 @@ export function ExplainForm({ title, direction, initial, onSave, onCancel }: {
   title: string; direction: Direction; initial?: DayExplanation
   onSave: (d: Pick<ExplainDraft, 'reasons' | 'note'>) => Promise<void> | void; onCancel: () => void
 }) {
-  const reasons = useReasons()
+  const { reasons, failed: reasonsFailed } = useReasonsState()
   const proposed = (code: string) => reasons?.find(r => r.code === code)?.status === 'proposed'
   const [ticked, setTicked] = useState<string[]>(() => (initial?.reasons ?? []).filter(c => !proposed(c)))
   const [picked, setPicked] = useState<string[]>(() => (initial?.reasons ?? []).filter(proposed))
@@ -78,6 +78,7 @@ export function ExplainForm({ title, direction, initial, onSave, onCancel }: {
     <div className="fr-explain" data-testid="explain-form" onClick={e => e.stopPropagation()}>
       <p className="fr-explain-title">{title}</p>
       <h5 className="fr-explain-why">Why {way} sales? Tick any that apply</h5>
+      {reasonsFailed && <p className="fr-dim" role="alert">{REASONS_FAILED}</p>}
       <ReasonTiles offered={offered} picked={ticked} onToggle={c => setTicked(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))} />
       <CommentBox reasons={reasons} comment={note} onComment={setNote} picked={picked} onPick={setPicked} given={given}
         placeholder="What happened, and whether it carries into the coming days" />
