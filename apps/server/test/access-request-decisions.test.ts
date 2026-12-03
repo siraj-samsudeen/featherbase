@@ -89,7 +89,33 @@ describe('what the drawer shows', () => {
 })
 
 describe('approve', () => {
-  test('gives the ticked roles, keeps the ones they had, records one activity row, sends no mail and closes the request', async ({ admin, createUser }) => {
+  test('many things given at once each get their own activity row, so a long list never fails the approve', async ({ admin, createUser }) => {
+    quiet()
+    const many = ['Category Manager Made-up', 'Inventory Controller Made-up', 'Pricing Analyst Made-up', 'Store Manager Made-up', 'Warehouse Lead Made-up']
+    for (const r of many) await role(r)
+    const asha = await createUser({ email: 'asha.many@example.com', roles: [] })
+    const id = await waiting(asha.user!)
+    const res = await decide(admin, id, 'approve', { roles: many })
+    await expectStatus(res, 200)
+    expect(await rolesOf(asha.user!)).toEqual(many)
+    const granted = (await activity(asha.user!)).map((r) => String(r.operation)).filter((o) => o.startsWith('access_granted'))
+    expect(granted).toEqual(many.map((r) => `access_granted for ${asha.user} in featherbase: roles ${r}`))
+  })
+
+  test('a decline reason longer than the activity line still declines, keeping the whole reason on the request', async ({ admin, createUser }) => {
+    quiet()
+    const asha = await createUser({ email: 'asha.long@example.com', roles: [] })
+    const id = await waiting(asha.user!)
+    const reason = 'Not in head office. '.repeat(12).trim()
+    await expectStatus(await decide(admin, id, 'decline', { reason }), 200)
+    const [row] = await sql`select declined_reason from access_request where row_id = ${id}`
+    expect(row.declined_reason).toBe(reason)
+    const line = String((await activity(asha.user!)).at(-1)!.operation)
+    expect(line.length).toBe(140)
+    expect(line.endsWith('…')).toBe(true)
+  })
+
+  test('gives the ticked roles, keeps the ones they had, records an activity row, sends no mail and closes the request', async ({ admin, createUser }) => {
     quiet()
     await role('Master Data Editor')
     await role('Tasker Member')

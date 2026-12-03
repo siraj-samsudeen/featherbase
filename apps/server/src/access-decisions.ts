@@ -33,6 +33,9 @@ const optionsSchema = z.object({
 }).strict()
 type Options = z.infer<typeof optionsSchema>
 
+/** An activity line cut to the 140 characters its column holds. */
+const fitActivity = (line: string) => line.length > 140 ? `${line.slice(0, 139)}…` : line
+
 const reject = (message: string): never => { throw new AppError('ValidationError', message) }
 
 async function requestRow(id: string) {
@@ -176,10 +179,11 @@ export async function approveAccessRequest(id: string, user: string, body: unkno
       failed.push({ label, problem: error instanceof AppError ? error.message : 'It did not go through' })
     }
   }
-  if (given.length) {
-    const parts = [newRoles.length ? `roles ${newRoles.join(', ')}` : '', ...appLines].filter(Boolean)
-    await logActivity(user, `access_granted for ${person} in ${row.app_name}: ${parts.join('; ')}`)
-  }
+  // One activity row per thing given: the operation column holds 140
+  // characters, and one line listing several reports overflowed it and
+  // failed the whole approve.
+  for (const part of [...newRoles.map((role) => `roles ${role}`), ...appLines])
+    await logActivity(user, fitActivity(`access_granted for ${person} in ${row.app_name}: ${part}`))
   const open = await canOpen(person, String(row.app_name))
   await settleAccessRequests()
   return { given, failed, open }
@@ -194,7 +198,7 @@ export async function declineAccessRequest(id: string, user: string, body: unkno
   const row = await requestRow(id)
   await sql`update access_request set declined_at = now(), declined_by = ${user}, declined_reason = ${reason},
     updated_at = now(), updated_by = ${user} where row_id = ${id}`
-  await logActivity(user, `access_declined for ${row.person} in ${row.app_name}: ${reason}`)
+  await logActivity(user, fitActivity(`access_declined for ${row.person} in ${row.app_name}: ${reason}`))
   return { declined: id }
 }
 
