@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { checkUpgradeDeclarations, parseManifest, upgradeMayGrant, type DeclaredVersion } from '../src/runtime-packages'
+import { checkUpgradeDeclarations, parseManifest, type DeclaredVersion } from '../src/runtime-packages'
 import { migrationLedger } from '../src/runtime-migrations'
 
 const ROOT = resolve(__dirname, '../../..')
@@ -47,20 +47,14 @@ describe('every Jeyarama app upgrades from its released version (#1465)', () => 
   }
 })
 
-describe('every permission a Jeyarama app declares is one an upgrade may grant (#1169, #1467)', () => {
-  for (const app of APPS) {
-    it(`${app}: on its own Tables, to its own roles`, () => {
-      const { manifest } = here(app)
-      expect(manifest.permissions.filter(p => !upgradeMayGrant(manifest.name, manifest, p)).map(p => `${p.role} on ${p.table}`)).toEqual([])
-    })
-  }
-  it('refuses an upgrade that grants on a platform Table, as production refused Forecasting 0.17.0', () => {
+// #1523: an upgrade applies a grant on a platform Table too (production refused Forecasting 0.17.0 for one).
+describe('an upgrade grants what its version declares', () => {
+  it('applies a grant on a platform Table', () => {
     const prior = here('forecasting')
     const manifest = { ...prior.manifest, migrations: [...prior.manifest.migrations, { id: 'comment_grant', fromVersion: prior.version, toVersion: '99.0.0', operations: [] }],
       permissions: [...prior.manifest.permissions, { table: 'Comment', role: 'Forecasting Member', can_read: true, can_create: true }] }
     const target = { ...prior, version: '99.0.0', manifest: parseManifest(manifest) }
-    expect(() => checkUpgradeDeclarations('forecasting', prior, target, migrationLedger(prior.manifest.migrations))).toThrow('Permission or package identity changes are unsupported')
-    expect(upgradeMayGrant('forecasting', manifest, { table: 'Comment', role: 'Forecasting Member' })).toBe(false)
+    expect(() => checkUpgradeDeclarations('forecasting', prior, target, migrationLedger(prior.manifest.migrations))).not.toThrow()
   })
 })
 

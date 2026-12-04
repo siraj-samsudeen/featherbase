@@ -55,10 +55,10 @@ listed in its preview and the deploy's log, and recorded in the activity log.
 #### Scenario: A rule for everyone shows before it applies
 
 ```gherkin
-Given an installed app whose version lets only its own role read its notes
-When the user previews a version that lets every signed-in person read them
+Given an installed app whose version lets every signed-in person read its tasks
+When the user previews a version that lets every signed-in person edit them
 Then the preview lists that rule
-And after the upgrade every signed-in person can read the notes
+And after the upgrade every signed-in person can edit the tasks
 And the activity log records the rule added
 ```
 
