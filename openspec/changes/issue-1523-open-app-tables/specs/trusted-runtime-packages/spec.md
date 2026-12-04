@@ -90,10 +90,10 @@ Where an instance's tables of an app no longer match what the app declares — a
 #### Scenario: A renamed table shows in the next preview
 
 ```gherkin
-Given the user renamed an app's Site table to Location
+Given the user renamed an app's Task table to Job
 When the user previews the app's next version
-Then the preview says the app's Site table is missing
-And it says Location is a table the app does not declare
+Then the preview says the app's Task table is missing
+And it says Job is a table the app does not declare
 ```
 
 ### Requirement: An upgrade can give a job new access, and says so

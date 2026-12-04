@@ -688,3 +688,44 @@ describe('an upgrade that declares a new role', () => {
     }
   })
 })
+
+// #1523: what an instance changed by hand on an app's Tables shows before the app's next upgrade.
+describe("differences from what an app declares", () => {
+  async function renamedTask(admin: TestClient, edit: (manifest: Record<string, unknown>) => Record<string, unknown>) {
+    const source = resolve('../..', 'test-apps/other')
+    const { directory, manifest } = await targetPackage()
+    await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(edit(manifest)))
+    await discoverPackages([source])
+    await admin.post('/api/install_app', { name: 'other' })
+    await admin.post(`/api/table_def/${encodeURIComponent('other.task')}/rename`, { to: 'job' })
+    await discoverPackages([source, directory])
+    await loadInstalledApps()
+    return directory
+  }
+
+  scenario('A renamed table shows in the next preview', async ({ admin }, step) => {
+    let directory = ''
+    let plan!: { differences: string[] }
+    await step("the user renamed an app's Task table to Job", async () => {
+      // A code-only next version: nothing in it touches the renamed Table.
+      directory = await renamedTask(admin, manifest => ({ ...manifest, tables: (manifest.tables as { columns: unknown[] }[]).map(t => ({ ...t, columns: t.columns.slice(0, -1) })),
+        migrations: [{ ...(manifest.migrations as { operations: unknown[] }[])[0], id: 'code_only', operations: [] }] }))
+    })
+    try {
+      await step("the user previews the app's next version", async () => {
+        plan = await admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })
+      })
+      await step("the preview says the app's Task table is missing", () => expect(plan.differences).toContain('other.task is missing'))
+      await step('it says Job is a table the app does not declare', () => expect(plan.differences).toContain('other.job is a table the app does not declare'))
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('a preview refused because of a difference names it', async ({ admin }) => {
+    const directory = await renamedTask(admin, manifest => manifest)
+    try {
+      await expect(admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })).rejects.toMatchObject({ status: 417,
+        message: expect.stringContaining('This instance differs from what other declares: other.task is missing; other.job is a table the app does not declare') })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})
+

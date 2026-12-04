@@ -25,6 +25,7 @@ import { appCopyTables, forgetAppCopies, registerAppCopies, syncAppCopies, valid
 import { glossaryDeclaration, syncAppGlossary, validateGlossary } from './glossary'
 import { sql, withTransaction, usingTransaction } from './db'
 import { logActivity } from './audit'
+import { appTableDifferences } from './app-differences'
 import { getMeta, invalidateMeta } from './meta'
 import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
 import { syncDeclaredRows } from './app-reference-rows'
@@ -911,7 +912,23 @@ export function checkUpgradeDeclarations(name: string, prior: DeclaredVersion, t
   return { ledger, pending, operations, added, priorGrants, held }
 }
 
+/** #1523: the upgrade's plan, with how this instance's Tables of the app differ from what its installed version
+ *  declares (changed by hand). They are listed outside the plan's identity, as losses are, and a refused preview
+ *  names them too, since a step meeting a renamed or deleted Table is the usual reason. */
 async function upgradePlan(name: string, version: string, preview = true) {
+  const [installed] = await sql`select manifest from installed_app where name = ${name} and runtime_package`
+  const differences = installed ? await appTableDifferences(name, (installed.manifest as { tables?: { name: string; columns: { column_name: string }[] }[] } | null)?.tables ?? []) : []
+  try {
+    const planned = await planUpgrade(name, version, preview)
+    return { ...planned, plan: { ...planned.plan, differences } }
+  } catch (error) {
+    if (differences.length && error instanceof AppError)
+      throw new AppError(error.type, `${error.message}. This instance differs from what ${name} declares: ${differences.join('; ')}`, error.fields)
+    throw error
+  }
+}
+
+async function planUpgrade(name: string, version: string, preview: boolean) {
   const [row] = await sql`select * from installed_app where name = ${name} and runtime_package`
   if (!row) refuse('Upgrade requires an installed runtime application')
   const target = await verifyArtifact(artifacts.get(`${name}@${version}`))
