@@ -1064,7 +1064,7 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
         // #1505: its declared rows, in step with this version's declaration.
         await syncDeclaredRows(name, version, prepared.target.manifest.tables,
           { prior: prepared.prior.manifest.tables, operations: prepared.pending.flatMap(m => m.operations), actor })
-        await applyJobPlan(name, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
+        await applyJobPlan(name, version, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
       })))
     } catch (error) {
       invalidateMeta()
