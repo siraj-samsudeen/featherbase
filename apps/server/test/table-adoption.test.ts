@@ -200,8 +200,8 @@ describe('a plainly named Table counts as the app\'s own', () => {
   })
 
   test('a job may read every row of it', () => {
-    const manifest = { server: 'server.mjs', tables: [site], jobs: [{ name: 'count_sites', cadence: '1 day', readsAllRows: ['Site'] }] }
-    expect(() => validateAppJobs('places', manifest as Parameters<typeof validateAppJobs>[1], new Set())).not.toThrow()
+    const manifest = { server: 'server.mjs', tables: [site], jobs: [{ name: 'count_sites', cadence: '1 day', description: 'Counts sites', readsAllRows: ['Site'] }] }
+    expect(() => validateAppJobs('places', manifest as unknown as Parameters<typeof validateAppJobs>[1], new Set())).not.toThrow()
   })
 
   test('app code may name it as its own Table', () => {
