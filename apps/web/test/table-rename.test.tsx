@@ -8,6 +8,7 @@ import { openListMenu } from './list-menus'
 import { resolve } from 'node:path'
 import { tableSlug } from 'shared'
 import { discoverPackages } from 'server/src/runtime-packages'
+import { sql } from 'server/src/db'
 
 type Admin = Parameters<typeof renderApp>[1]
 const OLD = 'Twr SAP Plant'
@@ -102,7 +103,7 @@ test("an app's Table is renamed from its list and stays the app's", async ({ adm
   await user.type(input, 'chore')
   await user.click(screen.getByTestId('rename-table-confirm'))
   await waitFor(() => expect(pathOf(app)).toBe(`/featherbase/admin/table/${tableSlug('tasker.chore')}`), { timeout: 10_000 })
-  expect(await admin.get('/api/table/tasker.chore:meta')).toMatchObject({ name: 'tasker.chore', owner_app: 'tasker' })
+  expect(await sql`select owner_app from table_def where name = 'tasker.chore'`).toEqual([{ owner_app: 'tasker' }])
 }, 40_000)
 
 async function openRename(admin: Admin) {

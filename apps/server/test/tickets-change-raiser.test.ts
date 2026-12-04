@@ -336,7 +336,7 @@ describe('Tickets: changing who raised a ticket (#963)', () => {
     await makeTable(admin, { name: 'Example Elsewhere', columns: ['label'] })
     const other = await save(admin, 'Example Elsewhere', { label: 'x' })
     await manager().handOver('Example Elsewhere', other.row_id, w.next.user)
-    expect((await sql`select created_by from example_elsewhere where row_id = ${other.row_id}`)[0].created_by).toBe(w.next.user)
+    expect(await admin.get(`/api/table/${encodeURIComponent('Example Elsewhere')}/${other.row_id}`)).toMatchObject({ created_by: w.next.user })
     await manager().handOver('tickets.request', ticket.row_id, w.next.user)
     expect(await creator()).toBe(w.next.user)
   })

@@ -130,7 +130,7 @@ describe('Tickets: the assignee and raised-for person of a private ticket read i
     expect(await shares(ticket)).toEqual([])
   })
 
-  test('setReaders is for rows of the app\'s own Tables the caller reads, keeps only enabled people, and leaves other shares', async ({ admin, createUser }) => {
+  test('setReaders is for rows of declared Tables the caller reads, keeps only enabled people, and leaves other shares', async ({ admin, createUser }) => {
     const w = await world(admin, createUser)
     const ticket = await w.raise({ current_value: 'x' })
     const docs = (person: Person, tables = ['tickets.request']) => callerDocuments('tickets', tables, person.user).documents
@@ -138,7 +138,8 @@ describe('Tickets: the assignee and raised-for person of a private ticket read i
     await expect(docs(w.colleague).setReaders('tickets.request', ticket.row_id, [w.colleague.user])).rejects.toMatchObject({ type: 'PermissionError' })
     await makeTable(admin, { name: 'Example Elsewhere', columns: ['label'] })
     const other = await save(admin, 'Example Elsewhere', { label: 'x' })
-    await expect(docs(w.support, ['Example Elsewhere']).setReaders('Example Elsewhere', other.row_id, [w.next.user])).rejects.toThrow(/owned rows/)
+    // #1523: a declared Table the app does not own is judged by the caller's own access, not refused for its owner.
+    await expect(docs(w.support, ['Example Elsewhere']).setReaders('Example Elsewhere', other.row_id, [w.next.user])).rejects.toMatchObject({ type: 'PermissionError' })
     await expect(docs(w.support).setReaders('tickets.request', ticket.row_id, [''])).rejects.toThrow(/Person IDs/)
     await sql`update person set enabled = false where row_id = ${w.otherFor.user}`
     // A share that lets someone change the row is not the app's to take away.
