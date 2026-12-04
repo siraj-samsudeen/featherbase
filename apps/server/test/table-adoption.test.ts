@@ -8,7 +8,10 @@ import { resolve } from 'node:path'
 import { afterAll, describe, expect } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
 import { test } from './pg-test'
-import { discoverPackages } from '../src/runtime-packages'
+import { discoverPackages, upgradeMayGrant } from '../src/runtime-packages'
+import { validateScopedTables } from '../src/app-scoped-tables'
+import { validateAppJobs } from '../src/app-jobs'
+import { isAppsOwnTable, registerAppTables } from '../src/app-own-tables'
 import { loadInstalledApps } from '../src/apps'
 import { createTable } from '../src/table-engine'
 import { sql } from '../src/db'
@@ -176,5 +179,36 @@ describe('an app takes over an existing Table that belongs to no app', () => {
     expect(await sql`select count(*)::int as n from featherbase.site`).toEqual([{ n: 3 }])
     expect((await sql`select operation from activity_log where operation like 'app_table_adopted%'`).map((l) => l.operation))
       .toEqual(['app_table_adopted places@0.2.0: Site; added opened_on; kept the instance\'s region; 2 differences'])
+  })
+})
+
+// #1524: an app's own Tables are the ones it declares, prefixed or plain; the
+// checks read that, never the name's prefix.
+describe('a plainly named Table counts as the app\'s own', () => {
+  const site = { name: 'Site', columns: [{ column_name: 'region', column_type: 'Data' }] }
+
+  test('it may be one of the app\'s Tables about places', () => {
+    expect(() => validateScopedTables('places', [site], [{ table: 'Site', keys: [], filters: { region: 'region' } }])).not.toThrow()
+    expect(() => validateScopedTables('places', [site], [{ table: 'Person', keys: [], filters: { region: 'region' } }]))
+      .toThrow('The scoped Table Person is not one of the app\'s own Tables')
+  })
+
+  test('an upgrade may grant its own role on it, never on a platform Table', () => {
+    const manifest = { roles: ['Places Clerk'], tables: [site] }
+    expect(upgradeMayGrant('places', manifest, { role: 'Places Clerk', table: 'Site' })).toBe(true)
+    expect(upgradeMayGrant('places', manifest, { role: 'Places Clerk', table: 'Comment' })).toBe(false)
+  })
+
+  test('a job may read every row of it', () => {
+    const manifest = { server: 'server.mjs', tables: [site], jobs: [{ name: 'count_sites', cadence: '1 day', readsAllRows: ['Site'] }] }
+    expect(() => validateAppJobs('places', manifest as Parameters<typeof validateAppJobs>[1], new Set())).not.toThrow()
+  })
+
+  test('app code may name it as its own Table', () => {
+    registerAppTables('places', ['Site', 'places.zone'])
+    expect(isAppsOwnTable('places', 'Site')).toBe(true)
+    expect(isAppsOwnTable('places', 'places.zone')).toBe(true)
+    expect(isAppsOwnTable('places', 'Comment')).toBe(false)
+    expect(isAppsOwnTable('other', 'Site')).toBe(false)
   })
 })
