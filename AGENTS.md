@@ -96,6 +96,19 @@ about the code that no check can verify drifts; don't write it down as fact.
    [ADR 0014](adr/0014-one-repo-for-platform-and-apps.md). Checks enforce
    the boundaries.
 
+### Design principles
+
+Use these principles when you design or change anything here:
+
+1. **Make the common case easy.** Intelligent defaults, so the usual case needs
+   nothing said, with a clean override for the exception. The override lives
+   where the default lives.
+2. **Easy to change.** Protect by showing, not by refusing: declare, count,
+   preview and record what a change does, and let it happen. Refuse only what
+   can't be undone. Pre-release, easy to change wins over protection.
+3. **Deep modules, not shallow.** A small interface hiding a lot of work beats a
+   wide interface over little.
+
 ### Trial: push to main without a PR (2026-11-09 to 2026-11-23)
 
 For two weeks the owner is trying direct pushes to `main` instead of a PR per
