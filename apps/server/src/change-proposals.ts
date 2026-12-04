@@ -106,9 +106,9 @@ async function reachable(app: string, table: string, declared: boolean, linked: 
   if (!declared) reject(`The app has not declared Table ${table}`)
   const meta = await getMeta(table)
   // #1046: an app reads its own Tables as itself without the instance listing
-  // them; an instance Table is read only once the instance links it.
+  // them; an instance Table, another app's included (#1523), is read only once the instance links it.
   if (!linked.includes(table) && meta.owner_app !== app) reject(`Table ${table} is not listed in this app's linked Tables setting`)
-  if (meta.system || meta.data_source || meta.kind !== 'table' || (meta.owner_app && meta.owner_app !== app)
+  if (meta.system || meta.data_source || meta.kind !== 'table'
     || meta.columns.some(column => column.column_type === 'Sub-table')) reject(`Table ${table} is not supported as a base Table`)
   return meta
 }

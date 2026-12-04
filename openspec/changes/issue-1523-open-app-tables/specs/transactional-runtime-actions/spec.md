@@ -86,18 +86,18 @@ An app MAY declare base Tables of the instance, another app's included, with the
 
 An app SHALL be able to declare another app's table for its actions and reads, and read and write it with the acting person's permissions. Each change shows in the row's history as that person's, like any other.
 
-#### Scenario: An action renames a site in another app's table
+#### Scenario: An action changes a task in another app's table
 
 ```gherkin
-Given an app with a Site table, and a person who may edit sites
-When an action of another app, which declares Site, renames a site for that person
-Then the site has the new name, with that person as who changed it
+Given an app with a Task table, and a person who may edit tasks
+When an action of another app, which declares Task, changes a task's quantity for that person
+Then the task has the new quantity, with that person as who changed it
 ```
 
-#### Scenario: A person who may only read sites is refused
+#### Scenario: A person who may only read tasks is refused
 
 ```gherkin
-Given an app with a Site table, and a person who may only read sites
-When an action of another app, which declares Site, renames a site for that person
-Then the change is refused and the site keeps its name
+Given an app with a Task table, and a person who may only read tasks
+When an action of another app, which declares Task, changes a task's quantity for that person
+Then the change is refused and the task keeps its quantity
 ```

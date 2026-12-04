@@ -639,9 +639,11 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
   for (const declaration of [manifest.actions, manifest.reads]) {
     if (!declaration) continue
     if (!manifest.server) throw new Error('Declared operations require a server module')
+    // #1523: another app's Table (app.name) is reached as the person acting, under their own permissions;
+    // a platform Table needs a permission the app declares as well.
     for (const table of declaration.tables) {
-      if (!names.has(table) && (!manifest.permissions.some(permission => permission.table === table) || table.includes('.')))
-        throw new Error('Shared action Tables require declared permissions; other apps are not allowed')
+      if (!names.has(table) && !table.includes('.') && !manifest.permissions.some(permission => permission.table === table))
+        throw new Error('Platform action Tables require declared permissions')
     }
   }
   if (manifest.server) {

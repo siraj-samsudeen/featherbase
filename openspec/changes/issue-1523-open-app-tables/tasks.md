@@ -10,7 +10,7 @@
 
 ## 3. Another app's tables
 
-- [ ] 3.1 Scenario tests "An action renames a site in another app's table" and "A person who may only read sites is refused" (red), then the manifest check and `callerDocuments` allow another app's declared tables; hand over, readers and delete lose the owned-rows check
+- [ ] 3.1 Scenario tests "An action changes a task in another app's table" and "A person who may only read tasks is refused" (red), then the manifest check and `callerDocuments` allow another app's declared tables; hand over, readers and delete lose the owned-rows check
 - [ ] 3.2 Base tables an administrator links may be another app's
 
 ## 4. Upgrades
