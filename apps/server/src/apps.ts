@@ -5,6 +5,8 @@ import { AppError } from './errors'
 import { viewsOf } from './views'
 import { readLegacyPermission, type ColumnLevel } from './app-permission-format'
 import { createTable, tableRelation, quoteRelation } from './table-engine'
+import { adoptionLine, declareAppTable, existingLast, type Adoption } from './table-adoption'
+import { logActivity } from './audit'
 import { asNameList, declaresOwnPages } from './installed-app-ledger'
 import { ensureHomePageForTable } from './home-pages'
 import { getMeta, invalidateMeta, physicalRowKey } from './meta'
@@ -465,6 +467,8 @@ type InstallResult = {
   fixtures: FixtureRef[]
   // Data Sources this install CREATED (adopted ones are not listed).
   sources: string[]
+  // #1524: the Tables it took over from the instance, with their differences.
+  adopted: Adoption[]
 }
 
 // Shared install path: create the app's Tables (each goes through the
@@ -528,11 +532,14 @@ async function materialize(manifest: AppManifest, stored: unknown): Promise<Inst
   const ownsClientRoot = manifest.runtime_package && typeof runtimeManifest?.client === 'string'
   // Reflected Tables are the app's tables for teardown purposes.
   const created: string[] = [...provisioned.tables]
+  const adopted: Adoption[] = []
   const alongside = (manifest.tables ?? []).flatMap((t) => {
     const name = (t as { name?: unknown } | null)?.name
     return typeof name === 'string' ? [name] : []
   })
-  for (const def of manifest.tables ?? []) {
+  // #1524: Tables it takes over come after the ones it creates, so a column it
+  // adds to one may link to a Table new with the app.
+  for (const def of await existingLast(manifest.tables ?? [])) {
     // `system` marks tables created by the migration chain and is rejected on
     // POST /api/table_def — an app manifest gets the same refusal, not a
     // silent bypass.
@@ -542,8 +549,16 @@ async function materialize(manifest: AppManifest, stored: unknown): Promise<Inst
         `App table declares system: true — the system flag belongs to the migration chain, app tables are user-space`,
       )
     // An app's tables may link to each other in any order (#511).
-    const meta = await createTable(def, manifest.name, { alongside })
+    // #1524: a packaged app takes over a plainly named Table that belongs to
+    // no app; a JSON-manifest app still only creates.
+    const [meta, adoption] = manifest.runtime_package
+      ? await declareAppTable(def as Parameters<typeof declareAppTable>[0], manifest.name, { alongside })
+      : [await createTable(def, manifest.name, { alongside }), null]
     created.push(meta.name)
+    if (adoption) {
+      adopted.push(adoption)
+      await logActivity('Administrator', adoptionLine(manifest.name, manifest.runtime_identity?.version ?? '', adoption))
+    }
     // A runtime application with its own client owns normal navigation. Apps
     // without one retain the generated Table home page as their usable UI.
     // #1340: a Table such an app hands to Featherbase's own pages (its `records`) is listed on its module's home too.
@@ -593,6 +608,7 @@ async function materialize(manifest: AppManifest, stored: unknown): Promise<Inst
     perms: access.perms,
     fixtures,
     sources: provisioned.sources,
+    adopted,
   }
 }
 
