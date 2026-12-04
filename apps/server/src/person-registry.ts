@@ -71,6 +71,8 @@ const EXPLICIT: Record<string, Record<string, ColumnSpec>> = {
   // or re-id never moves a password to another person, so it is not rewritten.
   person_credential: { person_id: code, password_hash: code },
   access_request: { person: id, email: code, app: text, app_name: code, declined_by: id, declined_reason: text },
+  // Who was given what from Waiting for access, and by whom.
+  access_approval: { person: id, email: code, app: text, app_name: code, about: text, roles_given: text, access_given: text, refused: text, approved_by: id, approved_at: code },
   access_log: { user: id, operation: code, ref_table: code, reference_name: on('ref_table'), method: code, scope: code, reason: text, snapshot: text },
   access_token: { id: code, label: text, token_hash: code, person: id, service_account: id, agent_connection: code },
   // #1207: an agent's sign-in. The agent's name is what it calls itself.

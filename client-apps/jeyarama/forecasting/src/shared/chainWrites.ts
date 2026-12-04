@@ -205,7 +205,11 @@ export function chainWrites(person: string, role: string, rows: Map<string, Chan
       const writing = items.filter(i => Math.round(i.value) !== Math.round(i.l.fc))
       const made: { l: Line; r: ChangeRow }[] = []
       try {
-        await inTurn(writing, async ({ l, value }) => { made.push({ l, r: await ownChange(l, value, reasons, note, own.get(l.rowId)?.row_id ?? null, batch) }) })
+        const one = async ({ l, value }: { l: Line; value: number }) => { made.push({ l, r: await ownChange(l, value, reasons, note, own.get(l.rowId)?.row_id ?? null, batch) }) }
+        // the last line is saved alone, after every other line has committed, so whatever reads the batch on that
+        // last save (the change notice, #1510) sees all of it
+        await inTurn(writing.slice(0, -1), one)
+        if (writing.length) await one(writing[writing.length - 1])
       } catch (e) {
         await inTurn(made, ({ r }) => save(fresh(r), { change_status: 'withdrawn' }).then(() => undefined)).catch(() => undefined)
         throw e

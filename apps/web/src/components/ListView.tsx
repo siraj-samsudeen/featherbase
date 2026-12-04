@@ -112,7 +112,10 @@ export function ListView({
   onLayoutChange,
   onApplyView,
   recordPanel,
+  noNarrow = false,
 }: {
+  /** Leave out Click To Narrow: a page with its own short list, where it is noise. */
+  noNarrow?: boolean
   table: string
   filters: Filter[]
   /** `replace`: a Click To Narrow tick, which narrows in place rather than adding a step (#1289). */
@@ -451,7 +454,7 @@ export function ListView({
   const described = listFacts.data ?? null
   const factColumns = compact ? [] : described?.facts.columns ?? []
   // #1289 option C: Click To Narrow, on a list whose filters the person changes.
-  const narrowLists = useNarrowLists(table, meta.data, Boolean(onFiltersChange))
+  const narrowLists = useNarrowLists(table, meta.data, Boolean(onFiltersChange) && !noNarrow)
   const narrowPicks = narrowLists && narrowLists.length ? splitPicks(narrowLists, filters) : null
   // One green chip per picked value, as board A draws them; removing one keeps the list's other picks.
   // A saved view or a recent filter is a step of the walk, so it pushes (no `replace`).

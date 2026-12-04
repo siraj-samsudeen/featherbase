@@ -43,6 +43,22 @@ describe('a change to a total (#1509)', () => {
     expect(own.get(A.rowId)?.change_batch).toBe(BATCH)
   })
 
+  it('saves the last line alone, once every other line of the batch has been saved (#1510 words its notice from the batch)', async () => {
+    const started: number[] = [], finished: number[] = []
+    api.saveRow.mockImplementation(async (_t: string, row: Saved) => {
+      const v = Number(row.set_value_before_tax); started.push(v)
+      await new Promise(r => setTimeout(r, v === 1_000 ? 20 : 1))
+      finished.push(v); saves.push(row)
+      return { row_id: `CH-${++n}`, updated_at: 't' }
+    })
+    const ls = [1_000, 2_000, 3_000, 4_000, 5_000, 6_000].map((v, i) => ({ l: line(`x${i}`, v + 1), value: v }))
+    await writesFor().w.proposeTotal(ls, [], 'Down', BATCH)
+    // the slow first line finished before the last one started
+    expect(started.at(-1)).toBe(6_000)
+    expect(finished.indexOf(1_000)).toBeLessThan(started.indexOf(6_000))
+    expect(finished.at(-1)).toBe(6_000)
+  })
+
   it("replaces the viewer's own earlier change on an included line, after every new one is saved", async () => {
     const { w, own } = writesFor(new Map([[A.rowId, mine(A, 'OLD-A', 120_000)]]))
     await w.proposeTotal([{ l: A, value: 95_000 }, { l: B, value: 190_000 }], [], 'Down', BATCH)

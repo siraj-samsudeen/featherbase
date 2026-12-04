@@ -331,21 +331,25 @@ describe('the Waiting for access drawer', () => {
     expect(await sql`select 1 from access_request where row_id = ${id}`).toHaveLength(0)
     const [row] = await sql`select person from dash.report_access where report = 'open'`
     expect(row.person).toBe(office.user)
-    const [log] = await sql`select "user", operation from activity_log where operation like 'access\\_granted%' order by created_at desc limit 1`
-    expect(log).toMatchObject({ user: sysman.user, operation: `access_granted for ${office.user} in dash: roles Dash Reader; Dash reports: Report Company notices` })
+    // One line per thing given, by whoever approved.
+    const log = await sql`select "user", operation from activity_log where operation like 'access\\_granted%' and operation like ${`%${office.user}%`} order by operation`
+    expect(log).toEqual([
+      { user: sysman.user, operation: `access_granted for ${office.user} in dash: Dash reports: Report Company notices` },
+      { user: sysman.user, operation: `access_granted for ${office.user} in dash: roles Dash Reader` },
+    ])
   })
 
-  test('a report given without a Dash role is given, but Dash still does not open (#1172: a Dash role opens it), so the request stays', async ({ admin, createUser }) => {
+  test('a report given on its own brings Dash Reader, the role that opens Dash (#1172: a Dash role opens it), so the request goes', async ({ admin, createUser }) => {
     const { office, sysman } = await setup(admin, createUser)
     await withoutDashRole(office.user!)
     await office.fetch('/api/access_request', { method: 'POST', body: JSON.stringify({ app: 'dash' }) })
     const id = await requestOf(office.user!)
+    const details = await sysman.get<{ apps: { opener?: string | null }[] }>(`/api/access_request/${id}`)
+    expect(details.apps[0].opener).toBe('Dash Reader')
     const answer = await sysman.post<{ given: string[]; open: boolean }>(`/api/access_request/${id}/approve`, { grants: [{ app: 'dash', choice: 'report:sales' }] })
-    expect(answer).toMatchObject({ given: ['Dash reports: Report Sales versus target'], open: false })
-    expect(await sql`select 1 from access_request where row_id = ${id}`).toHaveLength(1)
-    // Shown as given next time, so it is not offered twice.
-    const details = await sysman.get<{ apps: { choices: { id: string; given?: boolean }[] }[] }>(`/api/access_request/${id}`)
-    expect(details.apps[0].choices.find(c => c.id === 'report:sales')?.given).toBe(true)
+    expect(answer).toMatchObject({ given: ['Dash Reader', 'Dash reports: Report Sales versus target'], failed: [], open: true })
+    expect(await gate(office)).toBe(true)
+    expect(await sql`select 1 from access_request where row_id = ${id}`).toHaveLength(0)
   })
 
   test('a choice Dash does not offer is refused, and a Report Access Manager cannot use the drawer', async ({ admin, createUser }) => {
