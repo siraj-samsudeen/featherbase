@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { AppError } from './errors'
 import { resolveTableName } from './meta'
 import { createTable, deleteTable, setIdPattern, updateTable } from './table-engine'
-import { renameColumn, renameCustomTable } from './table-rename'
+import { renameColumn, renameTable } from './table-rename'
 import { deleteBatchTables, getBatch, listBatches } from './import-batches'
 import { archiveTable, unarchiveTable } from './table-archive'
 import { assertSystemManager } from './permissions'
@@ -94,12 +94,12 @@ tableDefRoutes.post('/api/table_def/:name/unarchive', async (c) => {
   return c.json(await unarchiveTable(await resolveTableName(c.req.param('name')), who(c)))
 })
 
-// #871: rename a custom Table, carrying everything that names it.
+// #871, #1523: rename a Table (an app's too), carrying everything that names it.
 tableDefRoutes.post('/api/table_def/:name/rename', async (c) => {
   await assertSystemManager(who(c))
   const body = (await c.req.json()) as { to?: unknown }
   if (typeof body.to !== 'string') throw new AppError('ValidationError', 'Expected { to }')
-  return c.json(await renameCustomTable(await resolveTableName(c.req.param('name')), body.to, who(c)))
+  return c.json(await renameTable(await resolveTableName(c.req.param('name')), body.to, who(c)))
 })
 
 tableDefRoutes.put('/api/table_def/:name', async (c) => {

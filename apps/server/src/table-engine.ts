@@ -9,7 +9,6 @@ import { COLUMN_TYPE_VALUES, ROW_KEY, type TableMeta, getMeta, invalidateMeta } 
 import { accessPolicySchema, policyColumns } from './access-policy'
 import { logAccess } from './audit'
 import { deleteStored } from './storage'
-import { asNameList } from './installed-app-ledger'
 import { COLUMN_NAME_RE, quoteIdent } from './sql-identifier'
 import { PLATFORM_SCHEMA, platformRelation, resolvedRelation, tableName } from './platform-schema'
 import { canRetire, readingPresentationSchema } from 'shared'
@@ -1159,7 +1158,7 @@ export async function createTable(
 
 // DEL-R2..R8 (docs/specs/0003-table-deletion.md): delete a Table outright —
 // definition, columns, physical table, and every live pointer at it.
-export async function deleteTable(name: string, user = 'Administrator', opts: { ownerApp?: string } = {}): Promise<void> {
+export async function deleteTable(name: string, user = 'Administrator'): Promise<void> {
   const meta = await getMeta(name)
   assertNotSystemWritten(meta, 'deleted')
   if (meta.access_policy) throw new AppError('PermissionError', 'A protected Table must retain its access policy for private history')
@@ -1170,22 +1169,6 @@ export async function deleteTable(name: string, user = 'Administrator', opts: { 
   if (views.length)
     throw new AppError('ValidationError',
       `Cannot delete ${meta.name}: the view${views.length === 1 ? '' : 's'} ${views.map((v) => v.name).join(', ')} ${views.length === 1 ? 'is' : 'are'} based on it. Delete ${views.length === 1 ? 'that view' : 'those views'} first.`)
-
-  // #122: an installed app owns its tables as a set — the registry records
-  // them, and uninstalling removes them and the record together. Deleting
-  // one alone would leave the app recorded as installed without it.
-  // The ledger is read as uninstall reads it, so a row stored as a JSON
-  // string counts too. #651: the owning app's own upgrade may drop one; the
-  // upgrade updates the registry in the same transaction.
-  const owner = (await sql<{ name: string; tables: unknown }[]>`select name, tables from installed_app order by name`)
-    .find((app) => asNameList(app.tables).includes(meta.name))
-  if (opts.ownerApp !== undefined && meta.owner_app !== opts.ownerApp)
-    throw new AppError('ValidationError', `${meta.name} belongs to ${meta.owner_app ?? 'the platform'}; only its own app drops it`)
-  if (owner && owner.name !== opts.ownerApp)
-    throw new AppError(
-      'ValidationError',
-      `Cannot delete ${meta.name}: it belongs to the installed app ${owner.name}. Uninstall the app to remove its tables.`,
-    )
 
   // DEL-R3: DOC-006's reverse lookup, one level up. Any OTHER Table whose
   // schema targets this one — a Reference column or a Sub-table's row
@@ -1262,6 +1245,18 @@ export async function deleteTable(name: string, user = 'Administrator', opts: { 
     // #1282 A4 (Codex adversarial round 1): its default view goes with it, never to a new Table of the same name.
     await tx`delete from table_view_default where ref_table = ${meta.name}`
     await tx`delete from table_def where name = ${meta.name}`
+    // #122, #1523: an installed app's ledger forgets the Table, so the app
+    // stays installed without it and uninstalling acts only on what it has.
+    // A ledger stored as a JSON string (asNameList reads both) is rewritten as a list.
+    await tx`update installed_app set tables = coalesce((select jsonb_agg(value order by ordinality)
+        from jsonb_array_elements(case when jsonb_typeof(tables) = 'string' then (tables #>> '{}')::jsonb else tables end) with ordinality
+        where value <> to_jsonb(${meta.name}::text)), '[]'::jsonb)
+      where (case when jsonb_typeof(tables) = 'string' then (tables #>> '{}')::jsonb else tables end) ? ${meta.name}`
+    // Its grants went with it (the pointer sweep): an app's record of them follows.
+    await tx`update installed_app set perms = coalesce((select jsonb_agg(value order by ordinality)
+        from jsonb_array_elements(perms) with ordinality where exists (select 1 from permission where row_id = value #>> '{}')), '[]'::jsonb)
+      where jsonb_typeof(perms) = 'array'
+        and exists (select 1 from jsonb_array_elements_text(perms) v where not exists (select 1 from permission where row_id = v))`
     // DEL-R6/BV1: a bound Table sheds its binding, never its source's
     // storage; a settings Table never had a physical table. RLS policies
     // drop with the table. Series counters are deliberately untouched
