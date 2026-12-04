@@ -1,14 +1,15 @@
 // The day review (#1425; the agreed 26-Nov mockup and Siraj's feedback that day): a section's month day by day against
 // Feather Forecast. Days: 01–31 down the page, The Day and Month to Date side by side, a day more than 10% off with a
 // coloured edge and Explain. One Day: the day and month-to-date tiles, then the subcategories that day (only those
-// more than 10% off, by default). Explain: one or more of five causes, each opening its own tags and the evidence it
-// needs, and a note. Shared: a Store Manager's or RB's page shows a store's or a region's days the same way, with
+// more than 10% off, by default). Explain (#1500 C13): the one list of reasons, as the change form offers them, for the
+// way the day went (fewer sales below the forecast, more above), with those used only in looking back; and a comment. Shared: a Store Manager's or RB's page shows a store's or a region's days the same way, with
 // `levels` above the subcategories (store › section, or section with its floor) to go down one at a time.
 import { Fragment, useState, type ReactNode } from 'react'
-import { Button, ChipButton, ChoiceChip, RecordLink, Segmented, Select, StatusPill, cx } from '@featherbase/shop-floor'
-import { causeOf, causesFor, directionOf, tagOf, TAG_JOIN, type Direction } from '../causes'
+import { Button, ChipButton, RecordLink, Segmented, Select, StatusPill, columnAlignClasses, cx } from '@featherbase/shop-floor'
 import { count, inr } from './model'
-import { OFF_POINTS, dayIsOff, daysOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type SubDays } from './days'
+import { OFF_POINTS, dayIsOff, daysOf, directionOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type Direction, type SubDays } from './days'
+import { REASONS_FAILED, labelOf, offeredFor, useReasons, useReasonsState } from './reasons'
+import { CommentBox, ReasonTiles, proposedReasonFrom } from './ReasonPicker'
 import { Writes } from './LookOnly'
 
 export interface DayMonth { name: string; days: number; year: number; index: number }
@@ -28,7 +29,7 @@ export interface DayLevel {
 export interface DayAt { path: string[]; sub: SubDays | null; members: SubDays[] }
 const idOf = (s: SubDays) => s.id ?? s.name
 /** What Explain saves: for the section's day (subcategory null) or one subcategory's. */
-export interface ExplainDraft { subcategory: string | null; day: number; direction: Direction; causes: string[]; tags: string[]; note: string }
+export interface ExplainDraft { subcategory: string | null; day: number; direction: Direction; reasons: string[]; note: string }
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const d2 = (d: number) => String(d).padStart(2, '0')
@@ -41,48 +42,50 @@ function Off({ x }: { x: number | null }) {
   return <StatusPill tone={Math.abs(x) > OFF_POINTS ? (x < 0 ? 'negative' : 'caution') : 'positive'} className="fr-day-pill">{signed(x)}</StatusPill>
 }
 
-/** An explained day's tags, each marked with its cause's colour; a cause picked with no tag shows by itself. */
+/** An explained day's reasons, as tags. */
 function Tags({ e }: { e: DayExplanation }) {
-  const shown = [...e.tags, ...e.causes.filter(c => !e.tags.some(t => t.startsWith(c + TAG_JOIN)))]
-  return <span className="fr-day-tags">{shown.map(t => (
-    <span key={t} className="fr-day-tag" style={{ boxShadow: `inset 3px 0 0 ${causeOf(t)?.color}` }} title={t}>{t.includes(TAG_JOIN) ? t.split(TAG_JOIN)[1] : t}</span>))}</span>
+  const reasons = useReasons()
+  return <span className="fr-day-tags">{e.reasons.map(code => (
+    <span key={code} className="fr-day-tag" title={labelOf(reasons, code)}>{labelOf(reasons, code)}</span>))}</span>
 }
 
-/** Explain: the five causes for the day's direction (below or above the forecast), each opening its tags and evidence
- *  when picked; nothing disappears when picked. */
+/** Explain: the reasons for the way the day went (fewer sales below the forecast, more above) and those used only in
+ *  looking back, as tiles; and the comment, required until a reason is given. Nothing is ticked for the person. */
 export function ExplainForm({ title, direction, initial, onSave, onCancel }: {
   title: string; direction: Direction; initial?: DayExplanation
-  onSave: (d: Pick<ExplainDraft, 'causes' | 'tags' | 'note'>) => Promise<void> | void; onCancel: () => void
+  onSave: (d: Pick<ExplainDraft, 'reasons' | 'note'>) => Promise<void> | void; onCancel: () => void
 }) {
-  const [causes, setCauses] = useState<string[]>(initial?.causes ?? [])
-  const [tags, setTags] = useState<string[]>(initial?.tags ?? [])
+  const { reasons, failed: reasonsFailed } = useReasonsState()
+  const proposed = (code: string) => reasons?.find(r => r.code === code)?.status === 'proposed'
+  const [ticked, setTicked] = useState<string[]>(() => (initial?.reasons ?? []).filter(c => !proposed(c)))
+  const [picked, setPicked] = useState<string[]>(() => (initial?.reasons ?? []).filter(proposed))
   const [note, setNote] = useState(initial?.note ?? '')
   const [saving, setSaving] = useState(false)
-  const toggleCause = (c: string) => {
-    if (causes.includes(c)) { setCauses(causes.filter(x => x !== c)); setTags(tags.filter(t => !t.startsWith(c + TAG_JOIN))) } else setCauses([...causes, c])
+  const [problem, setProblem] = useState<string | null>(null)
+  const way = direction === 'above' ? 'more' : 'fewer'
+  const offered = offeredFor(reasons ?? [], way, { explaining: true })
+  const given = ticked.length + picked.length > 0
+  const ready = given || Boolean(note.trim())
+  const save = async () => {
+    setSaving(true); setProblem(null)
+    try {
+      // words written with no reason given are the reason the next person is offered (a proposed reason)
+      const written = !given && note.trim() ? [await proposedReasonFrom(note, reasons)] : []
+      await onSave({ reasons: [...ticked, ...picked, ...written], note: note.trim() })
+    } catch (e) { setProblem(`Not saved: ${(e as Error).message}`) } finally { setSaving(false) }
   }
-  const toggleTag = (t: string) => setTags(tags.includes(t) ? tags.filter(x => x !== t) : [...tags, t])
   return (
     <div className="fr-explain" data-testid="explain-form" onClick={e => e.stopPropagation()}>
       <p className="fr-explain-title">{title}</p>
-      <div className="fr-explain-causes">{causesFor(direction).map(c => {
-        const on = causes.includes(c.name)
-        return (
-          <div key={c.name} className="fr-explain-cause" style={{ boxShadow: `inset 3px 0 0 ${c.color}` }}>
-            <ChoiceChip picked={on} onToggle={() => toggleCause(c.name)} className="fr-explain-chip">{c.name}</ChoiceChip>
-            {on && <>
-              <div className="fr-explain-tags">{c.tags.map(t => <ChoiceChip key={t} picked={tags.includes(tagOf(c.name, t))} onToggle={() => toggleTag(tagOf(c.name, t))}>{t}</ChoiceChip>)}</div>
-              <p className="fr-explain-evidence">Evidence: {c.evidence}</p>
-            </>}
-          </div>)
-      })}</div>
-      <textarea className="fr-explain-note" rows={3} aria-label="What happened" placeholder="What happened, and whether it carries into the coming days"
-        value={note} onChange={e => setNote(e.target.value)} />
+      <h5 className="fr-explain-why">Why {way} sales? Tick any that apply</h5>
+      {reasonsFailed && <p className="fr-dim" role="alert">{REASONS_FAILED}</p>}
+      <ReasonTiles offered={offered} picked={ticked} onToggle={c => setTicked(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))} />
+      <CommentBox reasons={reasons} comment={note} onComment={setNote} picked={picked} onPick={setPicked} given={given}
+        placeholder="What happened, and whether it carries into the coming days" />
       <div className="fr-explain-actions">
-        <Button variant="primary" disabled={!causes.length} loading={saving}
-          onClick={async () => { setSaving(true); try { await onSave({ causes, tags, note: note.trim() }) } finally { setSaving(false) } }}>Save</Button>
+        <Button variant="primary" disabled={!ready} loading={saving} onClick={() => void save()}>Save explanation</Button>
         <Button variant="quiet" onClick={onCancel}>Cancel</Button>
-        {!causes.length && <span className="fr-dim fr-explain-hint">Pick at least one cause.</span>}
+        <span className="fr-dim fr-explain-hint" role="status">{problem ?? (ready ? '' : 'Tick a reason, or write a comment.')}</span>
       </div>
     </div>
   )
@@ -95,14 +98,17 @@ function ExplainCell({ e, wants, onEdit }: { e?: DayExplanation; wants: boolean;
   return <span className="fr-dim">—</span>
 }
 
+// #1501: each column's kind aligns its header and cells and stacks its digits
+const TEXT = columnAlignClasses('text'), MONEY = columnAlignClasses('money'), PERCENT = columnAlignClasses('percent')
 const Head = ({ first }: { first: string }) => (
   <thead>
-    <tr><th /><th colSpan={3} className="fr-day-grp">The day</th><th colSpan={3} className="fr-day-grp fr-mtd">Month to date</th><th /></tr>
-    <tr><th>{first}</th><th>Forecast</th><th>Sold</th><th>vs</th><th className="fr-mtd">Forecast</th><th className="fr-mtd">Sold</th><th className="fr-mtd">vs</th><th className="fr-day-why">Explanation</th></tr>
+    <tr><th /><th colSpan={3} className="fr-day-grp text-center">The day</th><th colSpan={3} className="fr-day-grp fr-mtd text-center">Month to date</th><th /></tr>
+    <tr><th className={TEXT}>{first}</th><th className={MONEY}>Forecast</th><th className={MONEY}>Sold</th><th className={PERCENT}>vs</th>
+      <th className={cx('fr-mtd', MONEY)}>Forecast</th><th className={cx('fr-mtd', MONEY)}>Sold</th><th className={cx('fr-mtd', PERCENT)}>vs</th><th className={cx('fr-day-why', TEXT)}>Explanation</th></tr>
   </thead>)
 const Figures = ({ f }: { f: DayFigures }) => <>
-  <td>{inr(f.fc)}</td><td>{f.sold == null ? '—' : inr(f.sold)}</td><td><Off x={f.off} /></td>
-  <td className="fr-mtd">{inr(f.mtdFc)}</td><td className="fr-mtd">{f.mtdSold == null ? '—' : inr(f.mtdSold)}</td><td className="fr-mtd"><Off x={f.mtdOff} /></td>
+  <td className={MONEY}>{inr(f.fc)}</td><td className={MONEY}>{f.sold == null ? '—' : inr(f.sold)}</td><td className={PERCENT}><Off x={f.off} /></td>
+  <td className={cx('fr-mtd', MONEY)}>{inr(f.mtdFc)}</td><td className={cx('fr-mtd', MONEY)}>{f.mtdSold == null ? '—' : inr(f.mtdSold)}</td><td className={cx('fr-mtd', PERCENT)}><Off x={f.mtdOff} /></td>
 </>
 
 export function DayReview({ section, rootKind = 'section', subs, month, explanations, rowIdOf, onSave, monthLink, initialScope = '', onScope,
@@ -159,10 +165,10 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
   const explained = explainedFor ?? ((d: number, at: DayAt) => (at.path.length === levels.length ? explanationFor(explanations, d, at.sub?.name ?? null) : undefined))
   const explainable = (at: DayAt) => (explainedFor ? canExplain(at) : at.path.length === levels.length && canExplain(at))
   const key = (at: DayAt, d: number) => `${at.path.join('›')}|${at.sub ? idOf(at.sub) : ''}|${d}`
-  const save = (at: DayAt, d: number, direction: Direction) => async (x: Pick<ExplainDraft, 'causes' | 'tags' | 'note'>) => {
+  const save = (at: DayAt, d: number, direction: Direction) => async (x: Pick<ExplainDraft, 'reasons' | 'note'>) => {
     await onSave({ subcategory: at.sub?.name ?? null, day: d, direction, ...x }, explained(d, at), at); setEditing(null)
   }
-  // a day above the forecast is explained with its own causes; an edit keeps the direction it was saved with
+  // a day above the forecast is explained with the reasons for more sales; an edit keeps the direction it was saved with
   const editor = (at: DayAt, d: number, off: number, title: string, cols: number) => {
     if (editing !== key(at, d)) return null
     const was = explained(d, at), direction = was?.direction ?? directionOf(off)
@@ -187,9 +193,9 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
         return (
           <Fragment key={f.day}>
             <tr className={cx('fr-day-row', f.sold == null && 'fr-day-future')} data-day={f.day} onClick={() => { setDay(f.day); setMode('one'); setEditing(null) }}>
-              <td className={cx(off && `fr-edge fr-edge-${edgeOf(f.off)}`)}><b className={cx((wd === 'Sat' || wd === 'Sun') && 'fr-weekend')}>{d2(f.day)}</b> <span className="fr-dim">{wd}</span></td>
+              <td className={cx(TEXT, off && `fr-edge fr-edge-${edgeOf(f.off)}`)}><b className={cx((wd === 'Sat' || wd === 'Sun') && 'fr-weekend')}>{d2(f.day)}</b> <span className="fr-dim">{wd}</span></td>
               <Figures f={f} />
-              <td className="fr-day-why">{f.sold != null && why(here, f.day, off)}</td>
+              <td className={cx('fr-day-why', TEXT)}>{f.sold != null && why(here, f.day, off)}</td>
             </tr>
             {editor(here, f.day, f.off ?? 0, `Why was ${scopeName} ${signed(f.off ?? 0)} on ${dayLabel(month, f.day)}?`, 8)}
           </Fragment>)
@@ -240,11 +246,11 @@ export function DayReview({ section, rootKind = 'section', subs, month, explanat
           return (
             <Fragment key={id}>
               <tr data-row={id}>
-                <td className={cx(off && `fr-edge fr-edge-${edgeOf(Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off : lf.mtdOff)}`)}>
+                <td className={cx(TEXT, off && `fr-edge fr-edge-${edgeOf(Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off : lf.mtdOff)}`)}>
                   {leaf ? (rid ? <RecordLink table="forecasting.forecast_line_month" rowId={rid} name={label} onNavigate={() => {}} /> : label) : <Down p={at.path} label={label} />}
                   {sub && <div className="fr-dim fr-day-small">{sub}</div>}</td>
                 <Figures f={lf} />
-                <td className="fr-day-why">{lf.sold != null && why(at, day, off)}</td>
+                <td className={cx('fr-day-why', TEXT)}>{lf.sold != null && why(at, day, off)}</td>
               </tr>
               {editor(at, day, Math.abs(lf.off ?? 0) >= Math.abs(lf.mtdOff ?? 0) ? lf.off ?? 0 : lf.mtdOff ?? 0, `Why was ${label} ${signed(lf.off ?? 0)} on ${dayLabel(month, day)}?`, 8)}
             </Fragment>)

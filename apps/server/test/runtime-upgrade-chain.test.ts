@@ -63,3 +63,30 @@ describe('every permission a Jeyarama app declares is one an upgrade may grant (
     expect(upgradeMayGrant('forecasting', manifest, { table: 'Comment', role: 'Forecasting Member' })).toBe(false)
   })
 })
+
+// #1505: an app's declared rows ride the same checks. From the version production runs, a version that declares
+// rows on its own Table through a step upgrades; one whose rows appear without a step is refused, as an undeclared
+// column is. Forecasting's reason list (#1500) is the first such declaration.
+describe('declared reference rows upgrade from the released version (#1505)', () => {
+  const ref = releaseRef()
+  const released = () => declared(JSON.parse(git('show', `${ref}:client-apps/jeyarama/forecasting/package.json`)),
+    JSON.parse(git('show', `${ref}:client-apps/jeyarama/forecasting/featherbase.json`)))
+  const withRows = (stepped: boolean) => {
+    const prior = here('forecasting')
+    const row = { row_id: 'weather', label: 'Weather', direction: 'both', used_in: 'both', status: 'official' }
+    const manifest = structuredClone(prior.manifest) as unknown as { tables: { name: string; rows?: unknown[] }[]; migrations: unknown[] }
+    manifest.tables.find(t => t.name === 'forecasting.reason')!.rows!.push(row)
+    manifest.migrations.push({ id: 'weather_declared', fromVersion: prior.version, toVersion: '99.0.0',
+      operations: stepped ? [{ kind: 'addRow', table: 'forecasting.reason', row }] : [] })
+    return { ...prior, version: '99.0.0', manifest: parseManifest(manifest) }
+  }
+  it('upgrades when a step adds them', () => {
+    const from = released()
+    expect(() => checkUpgradeDeclarations('forecasting', from, withRows(true), migrationLedger(from.manifest.migrations))).not.toThrow()
+  })
+  it('refuses rows that appear without a step', () => {
+    const from = released()
+    expect(() => checkUpgradeDeclarations('forecasting', from, withRows(false), migrationLedger(from.manifest.migrations)))
+      .toThrow('Unsupported destructive or undeclared schema change')
+  })
+})

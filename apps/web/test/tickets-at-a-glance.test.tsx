@@ -37,18 +37,30 @@ const shownActions = () => within(actions()).getAllByRole('button').filter(b => 
 describe('the ticket page reads at a glance (#1233)', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-  // Resolve ticket 132, Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92,
-  // More ▾ 68, 6px between: all six need 766.
+  // #1492: the status moves are one control at the row's start (the state, New ▾, holding Start and Resolve ticket) and the red
+  // ✕ Cancel ticket (140) stands at its end; neither goes under More. The rest fit in what they leave:
+  // Add note 84, Edit request 116, Correct the wording 172, Record evidence 140, Link work 92, More ▾ 68, 6px between.
+  const STATUS = ['Status:New']
+  const REST = ['Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work']
+  const CANCEL = '✕ Cancel ticket'
   test('#1252: as many actions as fit show as buttons, in order; only the rest go under More, and a resize recounts', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
-    const { resize } = layout(800)
+    const { resize } = layout(1000)
     await open(t, 'Support')
-    resize(800)
-    expect(shownActions()).toEqual(['Resolve ticket', 'Add note', 'Edit request', 'Correct the wording', 'Record evidence', 'Link work'])
+    resize(1000)
+    expect(shownActions()).toEqual([...STATUS, ...REST, CANCEL])
     expect(within(actions()).queryByRole('button', { name: 'More ▾' })).toBeNull()
+    expect(within(actions()).getByRole('button', { name: 'Cancel ticket' })).toHaveClass('danger')
+    const change = within(actions()).getByRole('button', { name: 'Change status from New' })
+    expect(change).toHaveClass('status-new')
+    fireEvent.click(change)
+    const statusMenu = within(actions()).getByRole('menu', { name: 'Change status' })
+    expect(within(statusMenu).getAllByRole('menuitem').map(b => b.querySelector('.move-name')?.textContent)).toEqual(['Start', 'Resolve ticket'])
+    expect(statusMenu).toHaveTextContent('Moves to In progress')
+    fireEvent.click(change)
     resize(500)
-    expect(shownActions()).toEqual(['Resolve ticket', 'Add note', 'Edit request', 'More ▾'])
+    expect(shownActions()).toEqual([...STATUS, 'Add note', 'Edit request', 'More ▾', CANCEL])
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const menu = within(actions()).getByRole('menu', { name: 'More actions' })
     expect(within(menu).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Correct the wording', 'Record evidence', 'Link work'])
@@ -56,8 +68,24 @@ describe('the ticket page reads at a glance (#1233)', () => {
     expect(within(actions()).queryByRole('menu')).toBeNull()
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Evidence' })).toHaveAttribute('aria-selected', 'true'))
     expect(document.getElementById('action-link')).not.toBeNull()
+    resize(800)
+    expect(shownActions()).toEqual([...STATUS, ...REST, CANCEL])
+  })
+
+  test('#1492: a move\'s form opens in the Workflow tab only when it is chosen', async ({ admin, createUser }) => {
+    const t = new Tickets(admin, createUser)
+    await t.complaint()
+    const { resize } = layout(1000)
+    await open(t, 'Support')
     resize(1000)
-    expect(shownActions()).toHaveLength(6)
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
+    expect(document.getElementById('action-resolve')).toBeNull()
+    expect(document.getElementById('action-cancel')).toBeNull()
+    fireEvent.click(within(actions()).getByRole('button', { name: 'Cancel ticket' }))
+    await waitFor(() => expect(document.getElementById('action-cancel')).not.toBeNull())
+    expect(document.getElementById('action-resolve')).toBeNull()
+    fireEvent.click(within(document.getElementById('action-cancel')!).getByRole('button', { name: 'Close' }))
+    expect(document.getElementById('action-cancel')).toBeNull()
   })
 
   test('the next state is the primary button; the others are secondary, and none shows twice', async ({ admin, createUser }) => {
@@ -67,9 +95,10 @@ describe('the ticket page reads at a glance (#1233)', () => {
     await open(t, 'Support')
     resize(300)
     const shown = within(actions()).getAllByRole('button').filter(b => !b.closest('[role=menu]'))
-    expect(shown[0]).toHaveTextContent('Resolve ticket')
-    expect(shown[0]).toHaveClass('primary')
-    expect(shown.slice(1).every(b => b.classList.contains('secondary'))).toBe(true)
+    // #1492: the status control comes first, showing the ticket's state in its colour; every other button is secondary.
+    expect(shown[0]).toHaveTextContent('New')
+    expect(shown[0]).toHaveClass('status-trigger', 'status-new')
+    expect(shown.filter(b => !b.closest('.status-menu')).every(b => b.classList.contains('secondary'))).toBe(true)
     fireEvent.click(within(actions()).getByRole('button', { name: 'More ▾' }))
     const items = within(within(actions()).getByRole('menu')).getAllByRole('menuitem').map(b => b.textContent)
     const all = [...shown.map(b => b.textContent).filter(l => l !== 'More ▾'), ...items]

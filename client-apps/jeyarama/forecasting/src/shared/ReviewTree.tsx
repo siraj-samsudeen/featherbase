@@ -3,8 +3,8 @@
 // its children; a subcategory opens its panel (how Feather Forecast built it, other models with AOP, and the page's
 // own `answer`); a folded "Smaller subcategories" row opens nothing. When the subcategories shown under a node are one
 // store's, they form groups (TL-20) the way the Team Leader's table does, in the Groups view picked.
-import { useMemo, type ReactNode } from 'react'
-import { Chip, RecordLink } from '@featherbase/shop-floor'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Chip, ChipButton, Notice, RecordLink } from '@featherbase/shop-floor'
 import { combine, groupsOf, inr, isFolded, storeStepOf, type Group, type HelpTopic, type Line } from './model'
 import { headingOf, treeOf, type Level, type TreeNode } from './levels'
 import { MeasureTable, SORTERS, type SortKey, type TableRow } from './MeasureTable'
@@ -12,6 +12,28 @@ import { LinePanel } from './LinePanel'
 import { Hover } from './Hover'
 import type { Header } from './review'
 import type { ViewChoices } from './ReviewToolbar'
+import { TotalChangeForm, type TotalChange } from './TotalChangeForm'
+import { TOTAL_LEVELS, parseBatch, type TotalLevel, type TotalPath } from './totals'
+import { Writes } from './LookOnly'
+
+/** #1509: changing a total on this tree: who may, the viewer's batches, and the saves. */
+export interface TreeTotals {
+  /** The levels and labels above the tree's top level (RB's crumb), so a node's path names its whole total. */
+  prefix?: TotalPath
+  /** The page total's own path when it is one total (a Store Manager's one store); none, and it has no button. */
+  pagePath?: TotalPath
+  /** Whether the viewer may change this total (shared/can.ts mayChangeTotal over its lines). */
+  may: (level: TotalLevel, lines: Line[]) => boolean
+  /** The viewer's batches standing on these lines, by batch id. */
+  batches: string[]
+  /** A line's Final now (the Final column). */
+  finalOf: (l: Line) => number
+  /** The real subcategories behind the tree's rows (RB folds the smallest into one row): a total spreads over these. */
+  unfold?: (ls: Line[]) => Line[]
+  onSave: (c: TotalChange) => Promise<void>
+  onWithdraw: (batch: string) => Promise<void>
+}
+const pathKey = (p: TotalPath) => p.map(([l, v]) => `${l}=${v}`).join('/')
 
 export const LINE_TABLE = 'forecasting.forecast_line_month'
 
@@ -30,6 +52,8 @@ export interface ReviewTreeProps {
   hrefFor: (l: Line) => string
   /** What an opened subcategory shows under the other models: the page's change form, a proposal, questions. */
   answer?: (l: Line) => ReactNode
+  /** #1500 D14: each line's agreed number, for the Final and Change columns. */
+  finalOf?: (l: Line) => number
   linePills?: (l: Line) => ReactNode
   nodePills?: (n: TreeNode) => ReactNode
   /** The muted line under a node (a section's Team Leader and progress); the level's own subLabel otherwise. */
@@ -48,6 +72,7 @@ export interface ReviewTreeProps {
   groups?: boolean
   valueOnly?: (item: Line | Group) => boolean
   rowEnd?: (row: TableRow) => ReactNode
+  totals?: TreeTotals
 }
 
 const pillsOf = (x: ReactNode) => (Array.isArray(x) ? (x.length ? x : undefined) : x || undefined)
@@ -63,6 +88,33 @@ export function ReviewTree(p: ReviewTreeProps) {
     for (const s of new Set(lines.map(l => l.store))) m.set(s, storeStepOf(lines.filter(l => l.store === s)))
     return m
   }, [lines])
+
+  // #1509: the total being changed (its path), and why the last batch save or withdraw was refused
+  const [changing, setChanging] = useState<string | null>(null)
+  const [problem, setProblem] = useState<{ at: string; text: string } | null>(null)
+  const t = p.totals
+  /** A total's button(s) next to its name, and its form under it. */
+  const totalParts = (path: TotalPath, shown: Line[]): { after?: ReactNode; extra?: ReactNode } => {
+    const level = path.at(-1)?.[0], ls = t?.unfold ? t.unfold(shown) : shown
+    if (!t || !level || !(TOTAL_LEVELS as readonly string[]).includes(level) || !t.may(level as TotalLevel, ls)) return {}
+    const key = pathKey(path)
+    const mine = t.batches.filter(b => { const at = parseBatch(b); return at && pathKey(at.path) === key })
+    const stop = (f: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); f() }
+    const withdraw = (b: string) => t.onWithdraw(b).then(() => setProblem(null), e => setProblem({ at: key, text: `Not withdrawn: ${(e as Error).message}` }))
+    return {
+      after: <Writes><span className="fr-total-act">
+        <ChipButton aria-expanded={changing === key} onClick={stop(() => { setProblem(null); setChanging(changing === key ? null : key) })}>Change total</ChipButton>
+        {mine.map(b => <ChipButton key={b} onClick={stop(() => void withdraw(b))}>Withdraw the batch</ChipButton>)}
+      </span></Writes>,
+      extra: (changing === key || problem?.at === key) ? <>
+        {problem?.at === key && <Notice tone="caution">{problem.text}</Notice>}
+        {changing === key && <TotalChangeForm path={path} lines={ls} finalOf={t.finalOf} hrefFor={p.hrefFor}
+          onSave={async c => { await t.onSave(c); setChanging(null) }} onCancel={() => setChanging(null)} />}
+      </> : undefined,
+    }
+  }
+  const nodePath = (n: TreeNode): TotalPath => [...(t?.prefix ?? []), ...levels.slice(0, n.depth + 1).map((lv): [string, string] => [lv.name, lv.key(n.lines[0])])]
+  const pageTotal = t?.pagePath ? totalParts(t.pagePath, lines) : {}
 
   const leafRow = (l: Line, depth: number, look: TableRow['look'] = [], tag?: ReactNode): TableRow => isFolded(l)
     ? { key: l.rowId, item: l, depth, opens: false, label: <b>{l.name}</b>, sub: `${l.n} under ${inr(p.smallUnder ?? 0)} each · ${l.category}` }
@@ -111,7 +163,7 @@ export function ReviewTree(p: ReviewTreeProps) {
     for (const n of nodes) {
       const expanded = openNodes.has(n.id)
       rows.push({
-        key: `node:${n.id}`, dataName: n.label, item: n.item, depth: n.depth, expanded,
+        key: `node:${n.id}`, dataName: n.label, item: n.item, depth: n.depth, expanded, ...totalParts(nodePath(n), n.lines),
         onClick: p.onDrill ? () => p.onDrill!(n) : () => p.onToggleNode(n.id),
         label: <b>{n.label}{n.detail && <> <span className="fr-detail">{n.detail}</span></>}</b>,
         sub: (p.nodePills || p.nodeSub || n.subLabel) && <>{p.nodePills?.(n)}{p.nodeSub?.(n) ?? n.subLabel}</>,
@@ -133,6 +185,6 @@ export function ReviewTree(p: ReviewTreeProps) {
   }
   return (
     <MeasureTable header={header} view={view} rows={rows} total={total} totalLabel={p.totalLabel} firstHeading={p.firstHeading ?? headingOf(levels)}
-      open={open} onToggle={p.onOpen} panel={panel} flash={p.flash} vsAop sort={sort} onSort={p.onSort} valueOnly={p.valueOnly} rowEnd={p.rowEnd} />
+      open={open} onToggle={p.onOpen} panel={panel} flash={p.flash} vsAop sort={sort} onSort={p.onSort} valueOnly={p.valueOnly} rowEnd={p.rowEnd} finalOf={p.finalOf} totalAfter={pageTotal.after} totalExtra={pageTotal.extra} />
   )
 }

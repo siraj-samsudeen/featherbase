@@ -322,3 +322,69 @@ describe('Act as: review findings', () => {
     expect(await sql`select count(*)::int as n from ${sql(shelf)}`).toEqual([{ n: 0 }])
   })
 })
+
+// #1496: who is named on rows, for every screen; and the corners of Undo the full suite measures.
+describe('Act as: row_people and Undo, at the edges', () => {
+  test('row_people refuses a malformed request, and names nobody on rows nobody may read or with no one in a column', async ({ admin, createUser }) => {
+    const { meena, ravi } = await actAsWorld(admin, createUser, withGridAndDecider)
+    await save(meena, WORK, { row_id: 'meena-1', title: 'One' })
+    expect((await answer(send(admin, 'POST', '/api/row_people', { table: WORK, rows: 'meena-1', columns: ['created_by'] })))[0]).toBe(417)
+    expect((await answer(send(admin, 'POST', '/api/row_people', { table: WORK, rows: ['meena-1'], columns: [] })))[0]).toBe(417)
+    expect((await answer(admin.fetch('/api/row_people', { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'not json' })))[0]).toBe(417)
+    expect(await pinned(admin).post('/api/row_people', { table: WORK, rows: [], columns: ['created_by'] })).toEqual({})
+    // Ravi reads only his own rows; decided_by is empty on Meena's.
+    expect(await ravi.post('/api/row_people', { table: WORK, rows: ['meena-1'], columns: ['created_by'] })).toEqual({})
+    expect(await pinned(admin).post('/api/row_people', { table: WORK, rows: ['meena-1'], columns: ['created_by', 'decided_by'] }))
+      .toEqual({ 'meena-1': { created_by: expect.objectContaining({ id: meena.user, name: 'Meena Leader' }) } })
+  })
+
+  test('a made row of a Table whose rows cannot be retired is left, and says so', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await start(priya, meena.user)
+    const session = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'made', title: 'Made while acting' })
+    await exit(priya)
+    // As if the session had made a Permission row (a Table rows of which are never retired), as it stands now.
+    const [grant] = await sql`select row_id, updated_at from permission limit 1`
+    await sql`update act_as_change set ref_table = 'Permission', ref_name = ${String(grant!.row_id)},
+      after = jsonb_set(after, '{updated_at}', to_jsonb(${new Date(grant!.updated_at as string).toISOString()}::text)) where session = ${session}`
+    expect(await undo(priya, session)).toMatchObject({ retired: 0, skipped: [{ table: 'Permission', reason: 'Its Table\'s rows cannot be retired, and Undo never deletes.' }] })
+  })
+
+  test('the team feed names the tester of a change made while acting', async ({ admin, createUser }) => {
+    const { priya, meena } = await actAsWorld(admin, createUser)
+    await start(priya, meena.user)
+    await save(priya, WORK, { row_id: 'made', title: 'Made while acting' })
+    await exit(priya)
+    const { items } = await pinned(admin).get<{ items: { kind: string; label: string; who_name: string; acting?: { tester_name: string } }[] }>('/api/activity_feed?scope=team')
+    expect(items.find((i) => i.kind === 'change' && i.label === 'made')).toMatchObject({ who_name: 'Meena Leader', acting: { tester_name: 'Priya Tester' } })
+  })
+})
+
+// #1508: the tester's own sessions, so a change made before an Exit can be found and undone.
+describe('Act as: your sessions', () => {
+  test('today\'s by default, newest first, each with its changes and people; every one with all; never anyone else\'s', async ({ admin, createUser }) => {
+    const { priya, meena, arun } = await actAsWorld(admin, createUser)
+    type Mine = { sessions: { id: string; changes: number; people: string[]; undone_at: string | null }[] }
+    await start(priya, meena.user)
+    const first = await sessionOf(priya)
+    await save(priya, WORK, { row_id: 'one', title: 'One' })
+    await exit(priya)
+    await start(priya, meena.user)
+    const second = await sessionOf(priya)
+    await exit(priya)
+    await start(priya, meena.user)
+    const old = await sessionOf(priya)
+    await exit(priya)
+    await sql`update act_as_session set started_at = now() - interval '3 days' where id = ${old}`
+    // A test runs in one transaction, where now() is one instant: the two of today start a minute apart, as two requests would.
+    await sql`update act_as_session set started_at = now() - interval '2 minutes' where id = ${first}`
+    await sql`update act_as_session set started_at = now() - interval '1 minute' where id = ${second}`
+    expect((await priya.get<Mine>('/api/view_as/sessions')).sessions).toEqual([
+      expect.objectContaining({ id: second, changes: 0, people: [] }),
+      expect.objectContaining({ id: first, changes: 1, people: ['Meena Leader'], undone_at: null })])
+    expect((await priya.get<Mine>('/api/view_as/sessions?all=1')).sessions.map((s) => s.id)).toEqual([second, first, old])
+    // A System Manager sees their own here, not Priya's.
+    expect((await arun.get<Mine>('/api/view_as/sessions?all=1')).sessions).toEqual([])
+  })
+})

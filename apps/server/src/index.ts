@@ -16,7 +16,7 @@ import { PAGE_HEADER, REQUEST_TRAIL_PATH, STARTED_BY_HEADER, STARTED_FROM_HEADER
 import { runInSession } from './session-context'
 import { NOT_WHILE_ACTING, VIEW_AS_ENDED, VIEW_AS_READ_ONLY, viewAsStillHolds, activeViewAs, endViewAs, endViewAsSession, searchViewAs, sweepExpiredViewAs, startViewAs, viewAsRoute, viewAsState } from './view-as'
 import { actingAs, runViewingAs } from './view-as-context'
-import { actSession, actingMarks, undoActSession } from './act-as'
+import { actSession, actingMarks, mySessions, undoActSession } from './act-as'
 import { rowPeople } from './row-people'
 import { actorNames } from './actor-names'
 import { ROW_KEY, getMeta, resolveTableName } from './meta'
@@ -798,6 +798,11 @@ app.post('/api/view_as/start', async (c) => {
   await startViewAs(c.get('user'), body?.person, body?.switch === true)
   return c.json(await viewAsState(c.get('user')))
 })
+// #1508: the signed-in tester's own Act as sessions: today's, or with ?all=1 every one.
+app.get('/api/view_as/sessions', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json(await mySessions(c.get('user'), c.req.query('all') === '1'))
+})
 // #1469: what one Act as session changed, and Undo: for its tester or a System Manager, as themself.
 app.get('/api/view_as/sessions/:id', async (c) => {
   c.header('Cache-Control', 'no-store')
@@ -1364,9 +1369,12 @@ app.get('/api/instance-settings/managed/:table/:name', async (c) => {
   const table = await resolveTableName(c.req.param('table'))
   const name = c.req.param('name')
   await getDoc(table, name, who(c))
-  const { managedFieldsOf } = await import('./managed-settings')
+  const { managedFieldsOf, declaredFieldsOf, declaredFieldHint } = await import('./managed-settings')
   const { MANAGED_FIELD_HINT } = await import('shared')
-  return c.json({ fields: await managedFieldsOf(table, name), hint: MANAGED_FIELD_HINT })
+  // #1505: a row an app declares is locked by the app, not the settings file.
+  const declared = await declaredFieldsOf(table, name)
+  const title = declared && ((await import('./runtime-packages')).packageTitle(declared.app) ?? declared.app)
+  return c.json({ fields: await managedFieldsOf(table, name), hint: declared?.fields.length ? declaredFieldHint(title!) : MANAGED_FIELD_HINT })
 })
 
 // Instance health (#465 D8): every check with its state, why it matters, how

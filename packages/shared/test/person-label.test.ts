@@ -1,7 +1,7 @@
 // #1345: the words beside a person's name, the one place they are put together,
 // so every surface reads alike. Made-up people.
 import { describe, expect, test } from 'vitest'
-import { needsEmail, personMeta, personMetaShort, personMetaText } from '../src/person-label'
+import { ACTING_WORD, PERSON_STAMPS, actingTitle, needsEmail, personMeta, personMetaShort, personMetaText } from '../src/person-label'
 
 describe('personMeta', () => {
   test('code · role · place, each where known; with none of them, the email', () => {
@@ -50,5 +50,16 @@ describe('needsEmail', () => {
     const c = { title: 'Ravi', person: { code: 'TN-3' } }
     const d = { title: 'Ravi' }
     expect([...needsEmail([a, b, c, d])]).toEqual([a, b])
+  })
+})
+
+// #1496: the Act as mark's words, the same on every screen.
+describe('the Act as mark', () => {
+  test('reads "(acting)" after the tester, and says on hover whose change it counts as', () => {
+    expect(ACTING_WORD).toBe('(acting)')
+    expect(actingTitle('Ravi Tester', 'Asha R')).toBe('Ravi Tester made this change while acting as Asha R. It counts as theirs.')
+  })
+  test('names the person stamps every Table has', () => {
+    expect(PERSON_STAMPS).toEqual(['created_by', 'updated_by', 'retired_by'])
   })
 })

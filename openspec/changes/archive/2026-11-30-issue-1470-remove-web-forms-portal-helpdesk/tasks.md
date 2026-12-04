@@ -18,4 +18,4 @@
 
 - [x] 4.1 Words and documents: the glossary's Portal entry, the deploy guide, the README
 - [ ] 4.2 The owner checks both Tables are empty on production before the deploy
-- [ ] 4.3 Archive
+- [x] 4.3 Archive

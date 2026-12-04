@@ -17,6 +17,7 @@ const COVERAGE: Record<string, string> = {
   '/featherbase/account': 'account layout',
   '/featherbase/account/sign-in-methods': 'own account page',
   '/featherbase/account/connected-apps': 'own account page, from the account menu and sidebar (#1207)',
+  '/featherbase/account/act-as-sessions': 'a tester\'s own Act as sessions, from the Act as bar\'s changes pop-up (#1508)',
   '/featherbase/account/access/$person': 'a person\'s own access page, from the account menu or their Person row (#628)',
   '/featherbase/print/$table/$name': 'requires an existing row',
   '/featherbase/admin': 'Admin layout and existing home command',

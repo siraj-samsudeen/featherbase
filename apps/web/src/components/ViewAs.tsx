@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, api, getSessionUser } from '../lib/api'
 import { setViewedPerson, viewedPerson } from '../lib/viewing-as'
-import { ActSessionChanges, ExitActAs, actSessionQuery, countOf, namesOf } from './ActAs'
+import { ActSessionChanges, ExitActAs, actSessionQuery, countOf, namesOf, EarlierActSessions } from './ActAs'
 import { Card, EmptyState, Eye, History, Search, Clock, UserRoundSearch, RecordLink, buttonClasses, cardClasses, iconButtonClasses, inputClasses, raisedClasses, TOP_LAYER_COVER, useTopLayer, useTopLayerCover } from '@featherbase/shop-floor'
 
 export interface ViewAsPerson {
@@ -277,8 +277,10 @@ export function ViewAsBanner() {
         </div>
       )}
       {panel === 'changes' && viewing.session && (
-        <div className={raisedClasses('absolute right-2 top-full z-40 mt-1 w-[min(34rem,calc(100vw-1rem))] p-3 text-ink')} data-testid="acting-changes-panel">
+        <div className={raisedClasses('absolute right-2 top-full z-40 mt-1 flex max-h-[75vh] w-[min(34rem,calc(100vw-1rem))] flex-col gap-3 overflow-auto p-3 text-ink')} data-testid="acting-changes-panel">
           <ActSessionChanges session={viewing.session} />
+          {/* #1508: a change made before an Exit is in an earlier session */}
+          <EarlierActSessions current={viewing.session} />
         </div>
       )}
       {/* In the banner's own tree, so on an app's page it keeps the bar's styles; it lifts itself over the page. */}

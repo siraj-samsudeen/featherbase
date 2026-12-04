@@ -11,7 +11,7 @@ import { paintTheme } from '@featherbase/shop-floor/theme'
 import fixture from '../../fixtures/team-leader-december.json'
 import { stockAsOf, type StockBandRow } from '../shared/bands'
 import { day, inr, linesFrom, monthOfRun, pc, shares, storeStepOf, times, type CopiedRows, type Line } from '../shared/model'
-import type { Answer, Header, Question, ReviewActions, ReviewState } from '../shared/review'
+import type { Answer, Decision, Header, Question, ReviewActions, ReviewState } from '../shared/review'
 import { TeamLeaderReview } from './TeamLeaderReview'
 import { changeGoes, roleFor, type LineAt, type Person } from '../shared/can'
 import '../style.css'
@@ -56,6 +56,14 @@ function Story() {
     if (!q) return s
     const l = lines.find(x => x.name === q.line)!
     return { ...s, questions: s.questions.map((x): Question => x === q ? { ...x, answer: { text: reply(l), by: 'Forecast Creator · Head Office' }, seen: false } : x) }
+  })
+  // #1511: the Team Leader's change on a line (`proposed`, or the one already sent), and the Store Manager's decision
+  // on it (Selvi, made up; none: it waits)
+  ;(window as unknown as { __decide: (name: string, proposed: number | null, d?: Decision) => void }).__decide = (name, proposed, d) => setState(s => {
+    const a: Answer | undefined = proposed != null ? { status: 'change_proposed', value: proposed, reasons: [], note: 'test' } : s.answers[name]
+    if (a?.status !== 'change_proposed') return s
+    if (!d) return { ...s, answers: { ...s.answers, [name]: a } }
+    return { ...s, answers: { ...s.answers, [name]: { ...a, decision: { by: 'Selvi', ...d } } } }
   })
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '240px minmax(0,1fr)', minHeight: '100vh' }}>

@@ -7,7 +7,6 @@ import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { appPermissionSchema, registerApp, forgetRuntimePackages, listInstalledApps, suspendRuntimeApp, loadInstalledApps, provisionGrants, syncAppJobs, type AppManifest } from './apps'
 import { applyJobPlan, bindAppJobs, jobsDeclaration, planJobChanges, validateAppJobs } from './app-jobs'
-import { tableDefSchema } from './table-engine'
 import { PLATFORM_ROLES, getRoles, hasPermission } from './permissions'
 import { tableAccessPolicy } from './mandatory-access'
 import { AppError, errorMessage } from './errors'
@@ -27,7 +26,9 @@ import { glossaryDeclaration, syncAppGlossary, validateGlossary } from './glossa
 import { sql, withTransaction, usingTransaction } from './db'
 import { logActivity } from './audit'
 import { getMeta, invalidateMeta } from './meta'
-import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, type Loss, type Operation } from './runtime-migrations'
+import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
+import { syncDeclaredRows } from './app-reference-rows'
+import { afterCommitOf, discardingEffects } from './action-transaction'
 
 // Public v1 hook contract is structural: packages never import core classes.
 interface PackageHookContext {
@@ -141,6 +142,10 @@ const accessDeclaration = z.object({
     title: z.string().min(1).max(60),
     read: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
     action: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+    /** One of the app's own roles that opens it. Anything given from this
+     *  section brings it along when the person can't open the app yet, so a
+     *  report given is a report they can reach. */
+    opener: z.string().min(1).optional(),
   }).strict().optional(),
 }).strict()
 
@@ -194,7 +199,8 @@ const manifestSchema = z.object({
       filters: z.array(z.tuple([z.string().min(1), z.literal('='), z.union([z.string(), z.number(), z.boolean()])])).max(4).optional(),
     }).strict()).min(1).max(6),
   }).strict()).max(4).optional(),
-  tables: z.array(tableDefSchema).min(1),
+  // #1505: each Table may carry `rows`, the fixed rows the app's code relies on.
+  tables: z.array(declaredTableSchema).min(1),
   roles: z.array(z.string().min(1)).optional(),
   permissions: z.array(appPermissionSchema).default([]),
   server: z.string().optional(),
@@ -602,6 +608,8 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
     throw new Error(`The app's gate is its read ${manifest.access.gate}, which is not one of the app's reads`)
   const strangers = (manifest.access?.approvers ?? []).filter(role => !(manifest.roles ?? []).includes(role))
   if (strangers.length) throw new Error(`The app's access approvers must be its own roles: ${strangers.join(', ')}`)
+  const opener = manifest.access?.grant?.opener
+  if (opener && !(manifest.roles ?? []).includes(opener)) throw new Error(`The app's access opener must be one of its own roles: ${opener}`)
   const sidebarStrangers = (manifest.sidebar?.sections ?? []).flatMap(section => section.items.flatMap(item => item.roles ?? []))
     .filter(role => !(manifest.roles ?? []).includes(role))
   if (sidebarStrangers.length) throw new Error(`A sidebar row may be for the app's own roles only: ${[...new Set(sidebarStrangers)].join(', ')}`)
@@ -688,7 +696,8 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
       authorizer: declaration.authorization.kind === 'product' ? authorizers.get(declaration.authorization.name) : undefined,
       ...(declaration.policy.kind === 'person_scope' ? { scopeProvider: findScopeProvider } : {}) }]))
   const setup = () => loadAppSetup(manifest.name, manifest)
-  const app: AppManifest = { name: manifest.name, tables: manifest.tables,
+  // #1505: the engine creates the Tables; their declared rows are written after (app-reference-rows.ts).
+  const app: AppManifest = { name: manifest.name, tables: manifest.tables.map(({ rows: _rows, seeded_columns: _seeded, ...table }) => table),
     roles: manifest.roles, permissions: manifest.permissions, doc_events, runtime_package: true,
     scheduler_events: bindAppJobs({ app: manifest.name, jobs: manifest.jobs ?? [], handlers: jobHandlers, setup, datasets: manifest.datasets ?? [], baseTables: manifest.baseTables }),
     runtime_identity: { version: pkg.version, digest, ledger: migrationLedger(manifest.migrations) },
@@ -962,6 +971,10 @@ async function upgradePlan(name: string, version: string, preview = true) {
       removed: (prior.manifest.orgChartRoles ?? []).filter(role => !(target.manifest.orgChartRoles ?? []).includes(role)),
     },
     permissions: [...withdrawn.map((p) => ({ withdraw: p })), ...granted.map((p) => ({ grant: p }))], jobs, indexes: [], destructive,
+    // #1505: the declared rows the steps add, change or retire.
+    rows: operations.flatMap((op): { add?: string; change?: string; columns?: string[]; retire?: string }[] => op.kind === 'addRow' ? [{ add: `${op.table} ${op.row.row_id}` }]
+      : op.kind === 'alterRow' ? [{ change: `${op.table} ${op.row_id}`, columns: Object.keys(op.to) }]
+      : op.kind === 'retireRow' ? [{ retire: `${op.table} ${op.row.row_id}` }] : []),
     dataEffects: destructive ? 'Destructive: the steps under losses remove data; every other row is unchanged' : 'Existing rows unchanged; added columns are NULL unless backfilled',
     codeOnly: operations.length === 0 }
   // What this instance would lose: the steps run in a rolled-back
@@ -970,7 +983,8 @@ async function upgradePlan(name: string, version: string, preview = true) {
   // now. Kept outside the plan's identity: rows written between preview and
   // apply must not make the review stale. Applying runs the steps for real
   // in its own transaction, so it does not count them first.
-  const losses = preview ? await countLosses(name, pending, { ownsClient: typeof target.manifest.client === 'string' }) : []
+  const losses = preview ? await countLosses(name, pending, { ownsClient: typeof target.manifest.client === 'string',
+    rows: { version: target.version, target: target.manifest.tables, prior: prior.manifest.tables } }) : []
   return { row, target, prior, pending, ledger, withdrawn, granted, newRoles, jobs,
     plan: { ...plan, planId: checksum(plan), losses: losses.map(describeLoss) } }
 }
@@ -1014,7 +1028,8 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
     try {
       // Provisioning: the app's Tables answer the engine while it rebuilds
       // them, enabled or not. Everything below is one transaction.
-      await withTransaction(() => provisionApp(name, async () => {
+      // #1505: what its saves set off (email rules, webhooks, after-commit hooks) waits for the commit.
+      await afterCommitOf(() => withTransaction(() => provisionApp(name, async () => {
         // Only the grants this app owns: an adopted, pre-existing grant stays.
         // Withdrawn first, under the names the Tables have before any rename.
         for (const p of prepared.withdrawn) {
@@ -1067,8 +1082,11 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
           previous_artifact = ${sql.json({ version: prepared.prior.version, digest: prepared.prior.digest })},
           upgrade_plan = ${planId} where name = ${name}`
         await syncAppGlossary(name, prepared.target.manifest.glossary, actor)
+        // #1505: its declared rows, in step with this version's declaration.
+        await syncDeclaredRows(name, version, prepared.target.manifest.tables,
+          { prior: prepared.prior.manifest.tables, operations: prepared.pending.flatMap(m => m.operations), actor })
         await applyJobPlan(name, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
-      }))
+      })))
     } catch (error) {
       invalidateMeta()
       if (error instanceof AppError) throw error
@@ -1108,7 +1126,8 @@ export async function shippedUpgrades(installed: Record<string, unknown>[], path
     return [{ name: String(row.name), from: String(row.package_version), to: newest.version,
       ownsClient: typeof newest.manifest.client === 'string',
       featherbase: Object.keys(newest.manifest.records ?? {}),
-      migrations: newest.manifest.migrations.slice((row.migration_ledger as unknown[]).length) }]
+      migrations: newest.manifest.migrations.slice((row.migration_ledger as unknown[]).length),
+      rows: { version: newest.version, target: newest.manifest.tables, prior: (row.manifest as { tables?: DeclaredTable[] } | null)?.tables } }]
   })
 }
 
@@ -1120,7 +1139,7 @@ const removesData = (loss: Loss) => (loss.rows ?? 0) + (loss.childRows ?? 0) + (
 export async function upgradeLossWarning(upgrade: Awaited<ReturnType<typeof shippedUpgrades>>[number]): Promise<string | null> {
   let losses: Loss[]
   try {
-    losses = (await countLosses(upgrade.name, upgrade.migrations, { ownsClient: upgrade.ownsClient, featherbase: upgrade.featherbase })).filter(removesData)
+    losses = (await countLosses(upgrade.name, upgrade.migrations, { ownsClient: upgrade.ownsClient, featherbase: upgrade.featherbase, rows: upgrade.rows })).filter(removesData)
   } catch (error) {
     return `WARNING: upgrading app ${upgrade.name} from ${upgrade.from} to ${upgrade.to} would fail here: ${(error as Error).message}`
   }
@@ -1133,14 +1152,18 @@ export async function upgradeLossWarning(upgrade: Awaited<ReturnType<typeof ship
  *  caller's rolled-back transaction, one savepoint per app, and say what each
  *  removed, or why it would fail. Counts only, never values. */
 export async function rehearseAppUpgrades(paths: string[]): Promise<string[]> {
-  const installed = await sql`select name, package_version, migration_ledger from installed_app
+  const installed = await sql`select name, package_version, migration_ledger, manifest from installed_app
     where runtime_package and package_version is not null order by name`
   const lines: string[] = []
   for (const upgrade of await shippedUpgrades(installed, paths)) {
     const label = `app ${upgrade.name} ${upgrade.from} to ${upgrade.to}`
     try {
-      const losses = (await sql.begin(() => provisionApp(upgrade.name, () =>
-        applyMigrations(upgrade.migrations, upgrade.name, 'Administrator', { ownsClient: upgrade.ownsClient, featherbase: upgrade.featherbase })))).filter(removesData)
+      const losses = (await sql.begin(() => discardingEffects(() => provisionApp(upgrade.name, async () => {
+        const removed = await applyMigrations(upgrade.migrations, upgrade.name, 'Administrator', { ownsClient: upgrade.ownsClient, featherbase: upgrade.featherbase })
+        await syncDeclaredRows(upgrade.name, upgrade.rows.version, upgrade.rows.target,
+          { prior: upgrade.rows.prior, operations: upgrade.migrations.flatMap(m => m.operations) })
+        return removed
+      })))).filter(removesData)
       lines.push(`${label}: rehearsed; ${losses.length ? `it removes ${losses.map(describeLoss).join('; ')}` : 'it removes no data'}`)
     } catch (error) {
       lines.push(`${label}: the upgrade would fail: ${errorMessage(error)}`)
@@ -1332,7 +1355,7 @@ export function accessApprovers(name: string): { roles: readonly string[]; page?
 }
 
 /** #1173: the apps loaded here that say how their own access is given. */
-export function accessGrantApps(): { app: string; title: string; read: string; action: string }[] {
+export function accessGrantApps(): { app: string; title: string; read: string; action: string; opener?: string }[] {
   return [...packages.values()].flatMap((pkg) => {
     const grant = pkg.manifest.access?.grant
     return grant ? [{ app: pkg.name, ...grant }] : []

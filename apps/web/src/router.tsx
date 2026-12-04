@@ -47,6 +47,7 @@ import { AccessExplanation } from './pages/AccessExplanation'
 import { AccountLayout, PersonFrame } from './pages/AccountLayout'
 import { AgentConnectPage } from './pages/AgentConnect'
 import { ConnectedApps } from './pages/ConnectedApps'
+import { ActAsSessions } from './pages/ActAsSessions'
 import { FindPerson } from './pages/FindPerson'
 import { WaitingForAccess } from './pages/WaitingForAccess'
 import { LeaversWhoCanSignIn } from './pages/LeaversWhoCanSignIn'
@@ -751,6 +752,13 @@ const signInMethodsRoute = createRoute({
   component: SignInMethods,
 })
 
+// #1508: the signed-in tester's own Act as sessions, each with its changes and Undo.
+const actAsSessionsRoute = createRoute({
+  getParentRoute: () => accountRoute,
+  path: 'act-as-sessions',
+  component: ActAsSessions,
+})
+
 // mcp-oauth-connect (#1207): the agents the signed-in person connected.
 const connectedAppsRoute = createRoute({
   getParentRoute: () => accountRoute,
@@ -786,7 +794,7 @@ const waitingForAccessRoute = createRoute({
   path: 'waiting-for-access',
   validateSearch: (search: Record<string, unknown>) => ({
     filters: searchString(search.filters),
-    view: search.view === 'declined' ? ('declined' as const) : undefined,
+    view: search.view === 'declined' ? ('declined' as const) : search.view === 'approved' ? ('approved' as const) : undefined,
   }),
   component: WaitingForAccessPage,
 })
@@ -834,7 +842,7 @@ function WaitingForAccessPage() {
           navigate({ search: { filters: next.length ? JSON.stringify(next) : undefined, view }, replace: true })
         }
         view={view ?? 'waiting'}
-        onViewChange={(next) => navigate({ search: { filters, view: next === 'declined' ? next : undefined }, replace: true })}
+        onViewChange={(next) => navigate({ search: { filters, view: next === 'waiting' ? undefined : next }, replace: true })}
       />
     </ManageOnly>
   )
@@ -1199,7 +1207,7 @@ export const routeTree = rootRoute.addChildren([
   resetPasswordRoute,
   setPasswordRoute,
   oauthCallbackRoute,
-  accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, accessExplanationRoute]),
+  accountRoute.addChildren([signInMethodsRoute, connectedAppsRoute, actAsSessionsRoute, accessExplanationRoute]),
   printRoute,
   adminRoute.addChildren([adminIndexRoute, newTableRoute, importRoute, importBatchesRoute, columnsRoute, mergeRoute, exploreRoute, reportRoute, kanbanRoute, calendarRoute, ganttRoute, checklistRoute, scriptReportRoute, permissionsRoute, namingRoute, actionPreviewRoute, dashboardRoute, pageRoute, homePageRoute, allTablesRoute, sourceBrowserRoute, copySetupRoute, jobsRoute, accessTokensRoute, findPersonRoute, waitingForAccessRoute, leaversRoute, linkMotherDuckRoute, instanceHealthRoute, appsRoute, glossaryRoute, setupRoute, setupPersonRoute, setupPeopleRoute, tableRoute, docRoute, newRowRoute]),
 ])

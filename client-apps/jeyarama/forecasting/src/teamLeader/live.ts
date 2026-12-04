@@ -10,7 +10,7 @@ import { ITEM_FIELDS, MIX_FIELDS, STOCK_FIELDS, daysLeft, stockAsOf, type BandMi
 import type { OrgChart } from '../orgChart'
 import { waitsForApproval } from '../shared/can'
 import { carryAnswers } from '../shared/carry'
-import type { Answer, Header, Proposal, Question, ReviewActions, ReviewState } from '../shared/review'
+import type { Answer, Decision, Header, Proposal, Question, ReviewActions, ReviewState } from '../shared/review'
 
 export interface Viewer { name: string; role: string; place: string }
 /** A section of one store in one Run. storeCode is the store's plant code, as the copies key it; header.store its
@@ -23,7 +23,8 @@ const LINE_FIELDS = ['run_id', 'store_code', 'store_short_code', 'subcategory_co
 
 interface ReviewRow { row_id: string; run_id: string; subcategory_name: string; answer: Answer['status']; forecast_change: string | null; forecast_month: string | null; engine_value_before_tax: number | string | null; updated_at: string }
 interface ChangeRow { row_id: string; set_value_before_tax: string | number | null; changed_value_before_tax: string | number | null; explanation: string; reasons?: { reason_code: string }[]; change_status: string
-  proposed_by_role?: string | null; decided_by?: string | null }
+  proposed_by_role?: string | null; decided_by?: string | null; decision_note?: string | null; replaces_change?: string | null
+}
 interface QuestionRow { row_id: string; subcategory_name: string; question_text: string; created_at: string; answered_by_role: string | null; answer_seen_at: string | null; about?: string | null }
 interface CommentRow { ref_name: string; content: string; created_at: string }
 
@@ -206,11 +207,22 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
     .catch(() => [] as CommentRow[]) : []
   // who answered each question, as the platform names them (#1498)
   const answerers = asked.length ? await rowPeople('forecasting.forecast_question', asked.map(q => q.row_id), ['answered_by']).catch(() => ({} as Awaited<ReturnType<typeof rowPeople>>)) : {}
+  // #1511: who decided each of the viewer's changes, and the Store Manager's own number in place of one they replaced;
+  // a viewer who may not read them still sees their answers, with the decision and no more
+  const decided = changes.filter(c => DECIDED[c.change_status] && c.decided_by)
+  const replaced = decided.filter(c => c.change_status === 'replaced').map(c => c.row_id)
+  const noPeople = {} as Awaited<ReturnType<typeof rowPeople>>
+  const [replacements, deciders] = await Promise.all([
+    replaced.length ? listReview<ChangeRow>('forecasting.forecast_change', ['changed_value_before_tax', 'change_status', 'replaces_change'],
+      [['replaces_change', 'in', replaced], ['change_status', '=', 'approved']]).catch(() => [] as ChangeRow[]) : [],
+    decided.length ? rowPeople('forecasting.forecast_change', decided.map(c => c.row_id), ['decided_by']).catch(() => noPeople) : noPeople,
+  ])
   const answers: Record<string, Answer> = {}
   for (const r of reviews) {
     const c = changes.find(x => x.row_id === r.forecast_change)
     answers[r.subcategory_name] = r.answer === 'accepted' || !c ? { status: 'accepted', value: null, reasons: [], note: '' }
-      : { status: 'change_proposed', value: Number(c.changed_value_before_tax), reasons: (c.reasons ?? []).map(x => x.reason_code), note: c.explanation }
+      : { status: 'change_proposed', value: Number(c.changed_value_before_tax), reasons: (c.reasons ?? []).map(x => x.reason_code), note: c.explanation,
+        ...(c.decided_by && DECIDED[c.change_status] ? { decision: decisionOf(c, deciders[c.row_id]?.decided_by?.name, replacements.find(x => x.replaces_change === c.row_id)) } : {}) }
   }
   const questions: Question[] = asked.map(q => {
     const last = comments.filter(c => c.ref_name === q.row_id).at(-1)
@@ -220,6 +232,13 @@ export async function loadState(run: RunRow, storeCode: string, person: string, 
   })
   return { answers, questions, moved }
 }
+/** A sent change's status once the Store Manager decided it, as the screen names the decision (#1511). */
+const DECIDED: Record<string, Decision['state']> = { approved: 'approved', replaced: 'replaced', rejected: 'sent_back' }
+const decisionOf = (c: ChangeRow, by: string | undefined, replacement: ChangeRow | undefined): Decision => ({
+  state: DECIDED[c.change_status], ...(by ? { by } : {}),
+  ...(c.change_status === 'replaced' && replacement ? { value: Number(replacement.changed_value_before_tax) } : {}),
+  ...(c.change_status === 'rejected' ? { note: c.decision_note ?? '' } : {}),
+})
 /** A Comment's words without its markup. */
 const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? html
 

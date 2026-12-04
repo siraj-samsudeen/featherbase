@@ -16,7 +16,7 @@ import { getMeta } from './meta'
 import { isBound } from './sources/dispatch'
 import { displayName, principalNames } from './people-directory'
 import { ROSTER_LINK_ACTOR } from './roster-link-actor'
-import { INSTANCE_SETTINGS_ACTOR } from './managed-settings'
+import { DECLARATION_ACTOR_PREFIX, INSTANCE_SETTINGS_ACTOR } from './managed-settings'
 
 /** System steps, as a reader says them. Not people, not service accounts. */
 export const ACTOR_LABELS: Readonly<Record<string, string>> = {
@@ -38,6 +38,11 @@ export async function actorNames(ids: Iterable<unknown>): Promise<Map<string, st
   const out = new Map<string, string>()
   if (!wanted.length) return out
   for (const id of wanted) if (ACTOR_LABELS[id]) out.set(id, ACTOR_LABELS[id])
+  // #1505: an app writing the rows it declares reads as that app.
+  for (const id of wanted) if (id.startsWith(DECLARATION_ACTOR_PREFIX)) {
+    const app = id.slice(DECLARATION_ACTOR_PREFIX.length)
+    out.set(id, `${(await import('./runtime-packages')).packageTitle(app) ?? app} app`)
+  }
   const rows = await sql`
     select row_id, full_name, username, null::text as label, null::text as display_name, 'person' as kind
     from person where row_id = any(${wanted})
@@ -58,7 +63,7 @@ export async function appActorNames(app: string, ids: unknown): Promise<Record<s
     ? [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(0, 500) : []
   const out: Record<string, string | null> = Object.fromEntries(wanted.map((id) => [id, null]))
   if (!wanted.length) return out
-  const acted = new Set(wanted.filter((id) => ACTOR_LABELS[id]))
+  const acted = new Set(wanted.filter((id) => ACTOR_LABELS[id] || id.startsWith(DECLARATION_ACTOR_PREFIX)))
   const tables = await sql`
     select physical_schema, physical_relation from table_def
     where owner_app = ${app} and physical_schema is not null and physical_relation is not null`

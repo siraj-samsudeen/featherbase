@@ -5,7 +5,7 @@
 .cg-table { width: 100%; }
 .cg-table > * > tr > td, .cg-table > * > tr > th { vertical-align: top; white-space: normal; }
 .cg-table > tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
-.cg-table > * > tr > .cg-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cg-table > * > tr > .cg-num { white-space: nowrap; }
 .cg-table > tbody > tr > .cg-why { min-width: 120px; }
 .cg-table > tbody > tr > td:first-child { min-width: 120px; }
 .cg-table > * > tr > td, .cg-table > * > tr > th { padding-left: 10px; padding-right: 10px; }
@@ -24,3 +24,7 @@
 .cg-forme-line { font-size: 13.5px; margin-bottom: 6px; }
 .cg-forme-line > a { font-weight: 600; }
 .cg-none { padding: 24px; text-align: center; font-size: 13.5px; }
+
+/* #1509: a change to a total is one entry; its lines sit indented under it when opened */
+.cg-batch .fr-link { font-weight: 600; text-align: left; }
+.cg-batchline > td:first-child { padding-left: 32px; }
