@@ -1,7 +1,9 @@
 // #1173's drawer, on the platform alone: an app that says what it can give one person and gives it.
-// A gift row "odd" or "boom" for the person makes the options read answer badly or fail; a "peer" row makes its person a peer.
+// A gift row "odd" or "boom" for the person makes the options read answer badly or fail; a "peer" row makes its person a peer;
+// a "many" row offers them nine more gifts, enough for the drawer to search them.
 export const platformVersion = '2026-10'
 const GIFTS = [['a', 'Apples'], ['b', 'Books'], ['fail', 'Refused one']]
+const MORE = Array.from({ length: 9 }, (_, i) => [`more${i + 1}`, `More ${i + 1}`])
 export const reads = {
   async gift_options({ payload, documents }) {
     const person = payload?.person
@@ -13,7 +15,7 @@ export const reads = {
     return {
       about: [{ label: 'Job', value: 'Tester' }],
       peers: [...peers, person],
-      choices: GIFTS.map(([id, label]) => ({ id: `gift:${id}`, label, group: 'Gift', given: held.includes(id), payload: { gift: id } })),
+      choices: [...GIFTS, ...(held.includes('many') ? MORE : [])].map(([id, label]) => ({ id: `gift:${id}`, label, group: 'Gift', given: held.includes(id), payload: { gift: id } })),
     }
   },
 }

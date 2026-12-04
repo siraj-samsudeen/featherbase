@@ -32,6 +32,7 @@ const REFUSED = { status: 403, type: 'PermissionError', message: expect.stringMa
 // The decision per platform table, as the migration sets it. Every table here
 // is written by the server alone; the ones left out are edited by people.
 const SYSTEM_WRITTEN = [
+  'Access Approval',
   'Access Log',
   'Access Request',
   'Activity Log',

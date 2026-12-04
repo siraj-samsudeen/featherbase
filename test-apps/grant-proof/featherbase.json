@@ -13,7 +13,8 @@
     "grant": {
       "title": "Gifts",
       "read": "gift_options",
-      "action": "give_gift"
+      "action": "give_gift",
+      "opener": "Gift Reader"
     }
   },
   "reads": {
