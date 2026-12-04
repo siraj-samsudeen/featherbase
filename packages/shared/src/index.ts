@@ -63,5 +63,11 @@ export { RECORD_FACTS_LIMITS, RECORD_FACT_TONES, actionDoneSchema, actionPreview
 export { WORKED_OUT_LIMITS, workedOutRowSchema, workedOutSchema, type WorkedOut, type WorkedOutAnswer, type WorkedOutRow } from './worked-out'
 export { ADDRESS_MAX, UNAVAILABLE_PATH, askedAddress, unavailableHref } from './unavailable-address'
 export { ACTING_WORD, PERSON_STAMPS, actingTitle, needsEmail, personMeta, personMetaShort, personMetaText, type NamedPerson, type PersonLabel, type PersonMetaPart, type RowPeople, type RowPerson } from './person-label'
+export {
+  PAGE_ACTIONS, PAGE_EXAMPLE, PAGE_FILTER_OPERATORS, PAGE_FUNCTIONS, PAGE_NAME, PAGE_PARTS, PAGE_ROW_CAP, PAGE_ROW_COLUMNS, PAGE_SPEC_VERSION, PAGE_STATUSES,
+  checkPage, pageCatalog, pageHref,
+  type CallRef, type ChildList, type PageActionName, type PageCheck, type PageColumnUse, type PageDefinition, type PageFunctionName, type PagePart, type PagePartName,
+  type PageSampleSource, type PageSource, type PageStateValue, type PageStatus, type PageTableBand, type PageTableColumn, type PageTableSource, type PathRef,
+} from './page-definition'
 export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_GLOBAL, SIDEBAR_ROWS_EVENT, isSidebarAddress, mergeSidebarSections, namesDefaultPiece, sidebarAddressUnder, sidebarSectionsUnder, type SidebarChildItem, type SidebarDeclaration, type SidebarIcon, type SidebarItem, type SidebarRows, type SidebarSection } from './app-sidebar'
 export { STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER, STARTED_BY, REQUEST_TRAIL_PATH, type StartedBy, type TrailClick } from './request-trail'
