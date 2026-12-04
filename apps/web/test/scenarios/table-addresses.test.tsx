@@ -237,8 +237,7 @@ describe('table-addresses', () => {
   scenario('Shared destinations retain the selected work', async ({ admin, createUser }, step) => {
     const user = userEvent.setup()
     await step('the user manages a Table named Route Probe with a row called Stock review', () => routeProbe(admin, createUser))
-    // #1470: matches the scenario with and without the portal, until the change is archived.
-    await step(/^the user follows filtered, new-row, print(, portal)? and map destinations for Route Probe$/, async () => {
+    await step('the user follows filtered, new-row, print and map destinations for Route Probe', async () => {
       await visit(ROOT + '?filters=' + enc(JSON.stringify(FILTERS)), admin)
       await onScreen().within(byTestId('list-rows'), (el) => el.assertText('Stock review'))
       expect(search('filters')).toEqual(FILTERS)
