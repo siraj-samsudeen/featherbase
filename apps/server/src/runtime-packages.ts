@@ -25,6 +25,7 @@ import { appCopyTables, forgetAppCopies, registerAppCopies, syncAppCopies, valid
 import { glossaryDeclaration, syncAppGlossary, validateGlossary } from './glossary'
 import { sql, withTransaction, usingTransaction } from './db'
 import { logActivity } from './audit'
+import { appDeclaring, registerAppTables } from './app-own-tables'
 import { adoptionLine, type Adoption } from './table-adoption'
 import { getMeta, invalidateMeta } from './meta'
 import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
@@ -350,6 +351,7 @@ async function verifyArtifact(pkg: RuntimePackage | undefined): Promise<RuntimeP
 
 function selectPackage(pkg: RuntimePackage) {
   registerApp(pkg.app)
+  registerAppTables(pkg.name, pkg.manifest.tables.map((t) => t.name))
   packages.set(pkg.name, pkg)
   registerAppDatasets(pkg.name, pkg.manifest.datasets)
   registerAppCopies(pkg.name, pkg.manifest.datasets)
@@ -441,7 +443,8 @@ export function isAppLoaded(app: string): boolean {
 /** #1454: how an active app's Table is narrowed by places (scope filter → column), or null. A read-only copy maps
  *  its dataset's filters (an unscoped one is read whole); one of the app's own Tables its `scopedTables` entry. */
 export function tablePlaceScope(table: string): Readonly<Record<string, string>> | null {
-  const app = table.includes('.') ? packages.get(table.slice(0, table.indexOf('.'))) : undefined
+  // #1524: a plainly named Table is found by the app that declares it.
+  const app = packages.get(table.includes('.') ? table.slice(0, table.indexOf('.')) : appDeclaring(table) ?? '')
   if (!app) return null
   const name = table.slice(table.indexOf('.') + 1)
   const copy = app.manifest.datasets?.find((d) => d.name === name && d.store !== 'json')
@@ -872,8 +875,10 @@ function installedRecord(row: Record<string, unknown>) {
 /** #1169: a grant an upgrade may make on its own: to a role the version declares (never All, Guest or a platform role)
  *  on one of the app's own Tables, never a platform Table (such as Comment) or another app's. Any other grant is made
  *  by hand on each instance; an upgrade declaring one is refused. */
-export const upgradeMayGrant = (name: string, manifest: { roles?: string[] }, permission: { role: string; table: string }) =>
-  (manifest.roles ?? []).includes(permission.role) && !PLATFORM_ROLES.includes(permission.role) && permission.table.startsWith(`${name}.`)
+export const upgradeMayGrant = (name: string, manifest: { roles?: string[]; tables?: readonly { name: string }[] }, permission: { role: string; table: string }) =>
+  (manifest.roles ?? []).includes(permission.role) && !PLATFORM_ROLES.includes(permission.role)
+    // #1524: one the app declares, prefixed or plain.
+    && (permission.table.startsWith(`${name}.`) || (manifest.tables ?? []).some((t) => t.name === permission.table))
 
 /** An app's featherbase.json, parsed as an instance reads it (no files checked, no platform version required). */
 export const parseManifest = (value: unknown) => manifestSchema.parse(value)
