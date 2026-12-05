@@ -5,7 +5,7 @@
 // instance's value and is listed (catalog, activity log, instance health).
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { afterAll, describe, expect } from 'vitest'
+import { afterAll, describe, expect, vi } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
 import { test } from './pg-test'
 import { discoverPackages, upgradeMayGrant } from '../src/runtime-packages'
@@ -16,6 +16,8 @@ import { loadInstalledApps } from '../src/apps'
 import { createTable } from '../src/table-engine'
 import { sql } from '../src/db'
 import { grantRole } from './fixtures'
+import { replayForward } from '../src/runtime-migrations'
+import { captureIO } from './command-io'
 
 const dirs: string[] = []
 
@@ -90,7 +92,7 @@ describe('an app takes over an existing Table that belongs to no app', () => {
         { column: 'site_name', property: 'label', instance: 'Site Name', app: 'Name' },
       ],
     }])
-    const log = await sql`select operation from activity_log where operation like 'app_table_adopted%' order by created_at`
+    const log = await sql`select operation from activity_log where operation like 'app_table_adopted places@%' order by created_at`
     expect(log.map((l) => l.operation)).toEqual([
       'app_table_adopted places@0.1.0: Site; added opened_on; kept the instance\'s region; 2 differences',
     ])
@@ -177,8 +179,71 @@ describe('an app takes over an existing Table that belongs to no app', () => {
     await admin.post('/api/upgrade_app', { name: 'places', version: '0.2.0', planId: plan.planId })
     expect((await sql`select owner_app from table_def where name = 'Site'`)[0].owner_app).toBe('places')
     expect(await sql`select count(*)::int as n from featherbase.site`).toEqual([{ n: 3 }])
-    expect((await sql`select operation from activity_log where operation like 'app_table_adopted%'`).map((l) => l.operation))
+    expect((await sql`select operation from activity_log where operation like 'app_table_adopted places@%'`).map((l) => l.operation))
       .toEqual(['app_table_adopted places@0.2.0: Site; added opened_on; kept the instance\'s region; 2 differences'])
+  })
+})
+
+describe('what counts as a difference, and what is refused', () => {
+  test('an empty value however spelled, or the same choices spaced differently, is no difference; a value the instance lacks is', async ({ admin }) => {
+    await createTable({ name: 'Site', module: 'Places', id_pattern: 'prompt', columns: [
+      { column_name: 'site_name', label: 'Name', column_type: 'Data' },
+      { column_name: 'kind', label: 'Kind', column_type: 'Choice', choices: 'Store\nWarehouse' },
+    ] })
+    const site = { ...declaredSite, description: 'Where we trade', scope_on: [], search_columns: ['site_name'], columns: [
+      { column_name: 'site_name', label: 'Name', column_type: 'Data', reqd: false },
+      { column_name: 'kind', label: 'Kind', column_type: 'Choice', choices: ' Store \n\nWarehouse' },
+    ] }
+    const result = await install(admin, await appPackage('places', '0.1.0', [site]), 'places')
+    expect(result.adopted).toEqual([{ table: 'Site', addedColumns: [], instanceColumns: [], differences: [
+      { property: 'description', instance: null, app: 'Where we trade' },
+      { property: 'search_columns', instance: null, app: ['site_name'] },
+    ] }])
+    const health = await admin.get<{ checks: { key: string; message: string }[] }>('/api/instance-health')
+    expect(health.checks.find((c) => c.key === 'app-tables-match:places')!.message)
+      .toBe('Site: description is (none) here, Where we trade in the app; search_columns is (none) here, ["site_name"] in the app.')
+  })
+
+  test('a Table of another kind is refused, and the catalog says so before the install', async ({ admin }) => {
+    await createTable({ name: 'Site', kind: 'settings', columns: [{ column_name: 'site_name', label: 'Name', column_type: 'Data' }] })
+    await discoverPackages([await appPackage('places', '0.1.0', [declaredSite])])
+    const why = 'App places declares Site, but Site is a Settings Table here, and the app declares a Table'
+    const { catalog } = await admin.get<{ catalog: { name: string; adoption?: unknown }[] }>('/api/apps')
+    expect(catalog.find((c) => c.name === 'places')!.adoption).toEqual([{ table: 'Site', refused: why }])
+    await expect(admin.post('/api/install_app', { name: 'places' })).rejects.toMatchObject({ message: expect.stringContaining(why) })
+  })
+
+  test('an upgrade adding a column the taken-over Table already has leaves the instance\'s column as it is', async ({ admin }) => {
+    await handMadeSite(admin)
+    const v1 = await appPackage('places', '0.1.0', [declaredSite])
+    await install(admin, v1, 'places')
+    const region = { column_name: 'region', label: 'Area', column_type: 'Data' }
+    const v2 = await appPackage('places', '0.2.0', [{ ...declaredSite, columns: [...declaredSite.columns, region] }],
+      { migrations: [{ id: 'add_region', fromVersion: '0.1.0', toVersion: '0.2.0', operations: [{ kind: 'addColumn', table: 'Site', column: region }] }] })
+    await discoverPackages([v1, v2])
+    await loadInstalledApps()
+    const plan = await admin.post<{ planId: string }>('/api/preview_app_upgrade', { name: 'places', version: '0.2.0' })
+    await admin.post('/api/upgrade_app', { name: 'places', version: '0.2.0', planId: plan.planId })
+    expect(await sql`select label from column_def where parent = 'Site' and column_name = 'region'`).toEqual([{ label: 'Region' }])
+    expect(await sql`select region from featherbase.site where row_id = 'S2'`).toEqual([{ region: 'South' }])
+  })
+
+  test('a rename keeps a Table\'s prefix, or its plain name', () => {
+    const zone = { name: 'places.zone', label: 'Zone', columns: [{ column_name: 'zone_name', label: 'Zone', column_type: 'Data' as const }] }
+    expect(() => replayForward('places', [zone], [{ kind: 'renameTable', from: 'places.zone', to: 'Zone' }]))
+      .toThrow('renameTable places.zone: a Table keeps its prefix, or its plain name')
+  })
+
+  test('cli install-app says what it took over', async ({ admin }) => {
+    await handMadeSite(admin)
+    const directory = await appPackage('places', '0.1.0', [declaredSite])
+    vi.stubEnv('FEATHERBASE_APP_PATHS', JSON.stringify([directory]))
+    try {
+      const out = captureIO()
+      const { main } = await import('../src/cli')
+      expect(await main(['install-app', 'places'], out.io)).toBe(0)
+      expect(out.stdout()).toContain('places took over Site: added opened_on; kept the instance\'s region; module is Organisation here, Places in the app; site_name label is Site Name here, Name in the app.')
+    } finally { vi.unstubAllEnvs() }
   })
 })
 
