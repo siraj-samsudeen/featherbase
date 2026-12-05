@@ -229,7 +229,8 @@ async function documentUpgrade(declaration: { owner_table: string; tables: strin
 }
 
 for (const widened of ['a new Table', 'a different owner registry'] as const) {
-  test(`a kept document job cannot gain ${widened} during an upgrade`, async ({ admin }) => {
+  // #1523: the gain is listed in the preview, not refused.
+  test(`a kept document job gaining ${widened} is listed in the upgrade preview`, async ({ admin }) => {
     const allowed = widened === 'a new Table' ? ['ownerjobs.note'] : ['ownerjobs.note', 'ownerjobs.other']
     const source = await documentUpgrade({ owner_table: 'ownerjobs.note', tables: allowed }, {
       owner_table: widened === 'a new Table' ? 'ownerjobs.note' : 'ownerjobs.other', tables: ['ownerjobs.note', 'ownerjobs.other'],
@@ -240,10 +241,8 @@ for (const widened of ['a new Table', 'a different owner registry'] as const) {
       expect(await discoverPackages([source.prior, source.next])).toEqual([])
       const { loadInstalledApps } = await import('../src/apps')
       await loadInstalledApps()
-      await expect(admin.post('/api/preview_app_upgrade', { name: 'ownerjobs', version: '2.0.0' })).rejects.toMatchObject({
-        status: 417, message: expect.stringContaining(widened === 'a new Table' ? 'the Table ownerjobs.other' : 'a different document owner Table'),
-      })
-      expect(await sql`select package_version from installed_app where name='ownerjobs'`).toEqual([{ package_version: '1.0.0' }])
+      const plan = await admin.post<{ jobs: { change?: { gains?: string[] } }[] }>('/api/preview_app_upgrade', { name: 'ownerjobs', version: '2.0.0' })
+      expect(plan.jobs.flatMap(j => j.change?.gains ?? [])).toContain(widened === 'a new Table' ? 'the Table ownerjobs.other' : 'a different document owner Table')
     } finally { await rm(source.prior, { recursive: true, force: true }); await rm(source.next, { recursive: true, force: true }) }
   })
 }

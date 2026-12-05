@@ -11,7 +11,6 @@ import { loadInstalledApps } from '../src/apps'
 import { sql } from '../src/db'
 import { app } from '../src/index'
 import { registerController, unregisterController, type TableController } from '../src/controllers'
-import { callerDocuments } from '../src/runtime-actions'
 import { expectRefused, expectStatus, makeTable } from './fixtures'
 
 const directory = resolve('../..', 'test-apps/action-proof')
@@ -337,22 +336,17 @@ export const reads = {
     },
   })
 
-  extensionTest('a declared shared Table with delete permission still cannot be deleted by an app action', async ({ admin, artifactDirectory }) => {
+  // #1523: an action deletes a row of a declared Table it does not own, as the person acting, under the same delete guard.
+  extensionTest('a declared shared Table with delete permission is deleted by an app action as the person acting', async ({ admin, artifactDirectory }) => {
     expect(await discoverPackages([artifactDirectory])).toEqual([])
     await admin.post('/api/install_app', { name: 'actionproof' })
     const row = await admin.post<{ row_id: string; updated_at: string }>('/api/save_row', {
-      table: 'Shared Action Note', row: { title: 'Keep this shared row' },
+      table: 'Shared Action Note', row: { title: 'A shared row to delete' },
     })
-    await expect(admin.post(action + 'delete_shared', {
+    await admin.post(action + 'delete_shared', {
       idempotencyKey: 'shared-delete', payload: { source: row.row_id, updatedAt: row.updated_at },
-    })).rejects.toMatchObject({
-      status: 417, type: 'ValidationError', message: '417 ValidationError: Actions may delete only their owned rows', fields: undefined,
     })
-    expect(await admin.get(`/api/table/Shared%20Action%20Note/${row.row_id}`)).toMatchObject({
-      title: 'Keep this shared row', updated_at: row.updated_at,
-    })
-    expect(await sql`select row_id from version where ref_table = 'Shared Action Note'`).toEqual([])
-    expect(await sql`select * from runtime_action_result`).toEqual([])
+    await expectStatus(await admin.fetch(`/api/table/Shared%20Action%20Note/${row.row_id}`), 404)
   })
 
   extensionTest('a failing unawaited operation preserves its validation error and rolls back earlier writes and history', async ({ admin, artifactDirectory }) => {
@@ -382,17 +376,5 @@ export const reads = {
       status: 417, type: 'ValidationError', message: '417 ValidationError: Expected { payload }', fields: undefined,
     })
     expect(await sql`select * from runtime_action_result`).toEqual([])
-  })
-})
-
-describe('an action\'s document access', () => {
-  pgTest('never reaches a Table another app owns, even when named', async ({ admin }) => {
-    expect(await discoverPackages([resolve('../..', 'test-apps/other')])).toEqual([])
-    await admin.post('/api/install_app', { name: 'other' })
-    const access = callerDocuments('borrower', ['other.task'], 'Administrator')
-    const refused = { message: 'Actions cannot access another application’s owned Tables' }
-    await expect(access.documents.get('other.task', 'any')).rejects.toMatchObject(refused)
-    // The refusal also fails the action as a whole, whatever the handler did with it.
-    await expect(access.close()).rejects.toMatchObject(refused)
   })
 })

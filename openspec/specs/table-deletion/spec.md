@@ -138,20 +138,15 @@ item, or its own address. A name that was never used SHALL still get a plain
 - **THEN** the page says who deleted it and when, rather than showing an
   error or an empty list
 
-### Requirement: An installed app's table is removed by uninstalling the app
+### Requirement: An installed app's table can be deleted on its own
 
-A table that belongs to an installed app SHALL NOT be deleted on its own. The
-refusal names the app and says to uninstall it, which removes the app's
-tables and its installation together, so the app can be installed again
-afterwards.
+A table an installed app added SHALL be deletable like any other table. The app stays installed without it, and uninstalling the app later removes the tables it still has.
 
-#### Scenario: Deleting one of an app's tables is refused
+#### Scenario: The app stays installed without the deleted table
 
-- **WHEN** the user deletes a table that an installed app added
-- **THEN** the deletion is refused, naming the app and saying to uninstall
-  it, and the table and the app are unchanged
-
-#### Scenario: Uninstall, then install again
-
-- **WHEN** the user uninstalls that app and installs it again
-- **THEN** its tables are back and the app is installed
+```gherkin
+Given an installed app that added the tables Region and Site
+When the user deletes Region
+Then Region is gone and the app is still installed
+And uninstalling the app removes Site
+```

@@ -760,9 +760,10 @@ Then no warehouse destination is shown
 ### Requirement: Rename a custom Table and keep what it holds
 
 A System Manager SHALL be able to rename a Table made in the builder or by an
-import. Its rows and everything that names the Table SHALL move to the new
-name together, and a later re-import SHALL keep the edits people made before
-the rename. Platform, app and data-source Tables keep their names.
+import, or one an app installed. Its rows and everything that names the Table
+SHALL move to the new name together, and a later re-import SHALL keep the
+edits people made before the rename. Platform and data-source Tables keep
+their names.
 
 #### Scenario: A corrected plant keeps its correction and history
 

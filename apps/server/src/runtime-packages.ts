@@ -25,6 +25,7 @@ import { appCopyTables, forgetAppCopies, registerAppCopies, syncAppCopies, valid
 import { glossaryDeclaration, syncAppGlossary, validateGlossary } from './glossary'
 import { sql, withTransaction, usingTransaction } from './db'
 import { logActivity } from './audit'
+import { appTableDifferences } from './app-differences'
 import { getMeta, invalidateMeta } from './meta'
 import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
 import { syncDeclaredRows } from './app-reference-rows'
@@ -639,9 +640,11 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
   for (const declaration of [manifest.actions, manifest.reads]) {
     if (!declaration) continue
     if (!manifest.server) throw new Error('Declared operations require a server module')
+    // #1523: another app's Table (app.name) is reached as the person acting, under their own permissions;
+    // a platform Table needs a permission the app declares as well.
     for (const table of declaration.tables) {
-      if (!names.has(table) && (!manifest.permissions.some(permission => permission.table === table) || table.includes('.')))
-        throw new Error('Shared action Tables require declared permissions; other apps are not allowed')
+      if (!names.has(table) && !table.includes('.') && !manifest.permissions.some(permission => permission.table === table))
+        throw new Error('Platform action Tables require declared permissions')
     }
   }
   if (manifest.server) {
@@ -866,12 +869,6 @@ function installedRecord(row: Record<string, unknown>) {
     manifest: declared, app: { runtime_manifest: declared as unknown } }
 }
 
-/** #1169: a grant an upgrade may make on its own: to a role the version declares (never All, Guest or a platform role)
- *  on one of the app's own Tables, never a platform Table (such as Comment) or another app's. Any other grant is made
- *  by hand on each instance; an upgrade declaring one is refused. */
-export const upgradeMayGrant = (name: string, manifest: { roles?: string[] }, permission: { role: string; table: string }) =>
-  (manifest.roles ?? []).includes(permission.role) && !PLATFORM_ROLES.includes(permission.role) && permission.table.startsWith(`${name}.`)
-
 /** An app's featherbase.json, parsed as an instance reads it (no files checked, no platform version required). */
 export const parseManifest = (value: unknown) => manifestSchema.parse(value)
 
@@ -880,7 +877,7 @@ export interface DeclaredVersion { version: string; manifest: z.infer<typeof man
 
 /** #1465: what an upgrade checks on the two declarations alone, with no database: the version moves forward, the
  *  installed migration ledger is the start of the target's, the pending steps replay the installed Tables into the
- *  target's, no dataset is widened, and every grant is one an upgrade may apply. Refuses as the upgrade would; CI runs
+ *  target's, no dataset is widened, and the package is the same one. Refuses as the upgrade would; CI runs
  *  it from each Jeyarama app's released version to the branch's (runtime-upgrade-chain.test.ts). */
 export function checkUpgradeDeclarations(name: string, prior: DeclaredVersion, target: DeclaredVersion, installedLedger: { id: string; checksum: string }[]) {
   if (compareVersions(target.version, prior.version) <= 0) refuse('Target must be newer than installed version; downgrades are unsupported')
@@ -896,9 +893,8 @@ export function checkUpgradeDeclarations(name: string, prior: DeclaredVersion, t
   const operations = pending.flatMap(m => m.operations)
   if (!sameDeclaration(replayForward(name, prior.manifest.tables, operations), target.manifest.tables))
     refuse('Unsupported destructive or undeclared schema change')
-  // #437: an upgrade may withdraw grants (narrowing access is always safe to
-  // apply); since #1169 it may also add or widen them for its own roles (see
-  // ownRole below). #651: a renamed Table's grants follow it,
+  // #437: an upgrade may withdraw grants; since #1523 it adds or widens any
+  // (see below). #651: a renamed Table's grants follow it,
   // a dropped Table's grants end with it (a Table later given its name does
   // not inherit them), and a Table the upgrade adds arrives with exactly the
   // grants this version declares for it, listed in the preview.
@@ -909,30 +905,30 @@ export function checkUpgradeDeclarations(name: string, prior: DeclaredVersion, t
   const { added, follow } = tableFates(prior.manifest.tables.map(t => t.name), operations)
   const priorGrants = prior.manifest.permissions.map(p => ({ prior: p, now: follow(p.table) === undefined ? null : { ...p, table: follow(p.table)! } }))
   const held = new Set(priorGrants.flatMap(g => g.now ? [canonical(g.now)] : []))
-  // Replacing an All grant with the identical app-member grant narrows its
-  // audience. No flag, tier, or row-scope expansion is admitted here.
-  const narrowsAudience = (permission: typeof target.manifest.permissions[number]) => {
-    if (!target.manifest.roles?.includes(permission.role) || ['All', 'Guest'].includes(permission.role)) return false
-    const { role: _role, ...scope } = permission
-    return priorGrants.some(({ now }) => {
-      if (!now || now.role !== 'All') return false
-      const { role: _priorRole, ...priorScope } = now
-      return canonical(scope) === canonical(priorScope)
-    })
-  }
-  // #1169 (owner, 14-Nov-2026): an upgrade applies the access its version
-  // declares, new or wider, so a fix reaches production without the owner
-  // present. Only to a role the version itself declares (never All or Guest,
-  // never a platform role, never another app's or the instance's own), and
-  // only on the app's own Tables, never a platform or another app's Table. Each
-  // grant is in the preview, and the activity log names it once applied.
-  const ownRole = (permission: typeof target.manifest.permissions[number]) => upgradeMayGrant(name, target.manifest, permission)
-  if (!target.manifest.permissions.every((p) => added.has(p.table) || held.has(canonical(p)) || narrowsAudience(p) || ownRole(p)) || prior.packageName !== target.packageName)
-    refuse('Permission or package identity changes are unsupported')
-  return { ledger, pending, operations, added, priorGrants, held, narrowsAudience, ownRole }
+  // #1523 (owner, 04-Dec-2026): an upgrade applies every rule its version adds, for any role on any
+  // Table (everyone, signed-out visitors and platform roles included). Each is in the preview, the
+  // deploy's log and the activity log; nothing is refused for being wide.
+  if (prior.packageName !== target.packageName) refuse('Package identity changes are unsupported')
+  return { ledger, pending, operations, added, priorGrants, held }
 }
 
+/** #1523: the upgrade's plan, with how this instance's Tables of the app differ from what its installed version
+ *  declares (changed by hand). They are listed outside the plan's identity, as losses are, and a refused preview
+ *  names them too, since a step meeting a renamed or deleted Table is the usual reason. */
 async function upgradePlan(name: string, version: string, preview = true) {
+  const [installed] = await sql`select manifest from installed_app where name = ${name} and runtime_package`
+  const differences = installed ? await appTableDifferences(name, (installed.manifest as { tables?: { name: string; columns: { column_name: string }[] }[] } | null)?.tables ?? []) : []
+  try {
+    const planned = await planUpgrade(name, version, preview)
+    return { ...planned, plan: { ...planned.plan, differences } }
+  } catch (error) {
+    if (differences.length && error instanceof AppError)
+      throw new AppError(error.type, `${error.message}. This instance differs from what ${name} declares: ${differences.join('; ')}`, error.fields)
+    throw error
+  }
+}
+
+async function planUpgrade(name: string, version: string, preview: boolean) {
   const [row] = await sql`select * from installed_app where name = ${name} and runtime_package`
   if (!row) refuse('Upgrade requires an installed runtime application')
   const target = await verifyArtifact(artifacts.get(`${name}@${version}`))
@@ -941,7 +937,7 @@ async function upgradePlan(name: string, version: string, preview = true) {
   if (row.activation_pending) throw new AppError('ConflictError', 'Activate the committed upgrade before previewing another version')
   const declared = (pkg: { version: string; manifest: z.infer<typeof manifestSchema>; app: { runtime_manifest?: unknown } }): DeclaredVersion =>
     ({ version: pkg.version, manifest: pkg.manifest, packageName: (pkg.app.runtime_manifest as { packageName: string }).packageName })
-  const { ledger, pending, operations, added, priorGrants, held, narrowsAudience, ownRole } =
+  const { ledger, pending, operations, added, priorGrants, held } =
     checkUpgradeDeclarations(name, declared(prior), declared(target), row.migration_ledger as { id: string; checksum: string }[])
   // #1192: a role this version declares and the installed one did not is
   // created by the upgrade, with its declared grants (#1169: writes too, on
@@ -956,7 +952,7 @@ async function upgradePlan(name: string, version: string, preview = true) {
     refuse(`The role ${taken.map(row => String(row.row_id)).join(', ')} already exists on this instance; this version declares it as new. Rename or remove that role, then upgrade`)
   const kept = new Set(target.manifest.permissions.map(canonical))
   const withdrawn = priorGrants.filter(g => !g.now || !kept.has(canonical(g.now))).map(g => g.prior)
-  const granted = target.manifest.permissions.filter(p => added.has(p.table) || (!held.has(canonical(p)) && (narrowsAudience(p) || ownRole(p))))
+  const granted = target.manifest.permissions.filter(p => added.has(p.table) || !held.has(canonical(p)))
   const destructive = operations.some(op => 'destructive' in op && op.destructive === true)
   // #700: what the upgrade does to the app's scheduled jobs.
   const jobs = planJobChanges(name, prior.manifest.jobs ?? [], target.manifest.jobs ?? [])
@@ -1085,7 +1081,7 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
         // #1505: its declared rows, in step with this version's declaration.
         await syncDeclaredRows(name, version, prepared.target.manifest.tables,
           { prior: prepared.prior.manifest.tables, operations: prepared.pending.flatMap(m => m.operations), actor })
-        await applyJobPlan(name, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
+        await applyJobPlan(name, version, prepared.jobs, prepared.prior.manifest.jobs ?? [], actor)
       })))
     } catch (error) {
       invalidateMeta()

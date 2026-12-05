@@ -774,13 +774,8 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
       const found = await owned(op.table.name, owner, what)
       const loss = { ...base, table: op.table.name, rows: await count(`select count(*)::int as n from ${found.relation}`),
         childRows: await childRows(op.table.name, owner, found) }
-      await deleteTable(op.table.name, actor, { ownerApp: owner })
-      // The grants and links that went with it leave the registry too.
-      await sql`update installed_app set tables = coalesce((select jsonb_agg(value order by ordinality)
-          from jsonb_array_elements(tables) with ordinality where value <> to_jsonb(${op.table.name}::text)), '[]'::jsonb),
-        perms = coalesce((select jsonb_agg(value order by ordinality) from jsonb_array_elements(perms) with ordinality
-          where exists (select 1 from permission where row_id = value #>> '{}')), '[]'::jsonb)
-        where name = ${owner}`
+      // deleteTable takes the Table and its grants out of the app's record too.
+      await deleteTable(op.table.name, actor)
       return loss
     }
     case 'addColumn': {
@@ -868,7 +863,7 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
     }
     case 'renameTable':
       await owned(op.from, owner, `renameTable ${op.from}`)
-      await renameTable(op.from, op.to, owner, actor)
+      await renameTable(op.from, op.to, actor)
       return null
     case 'relabelTable': {
       await owned(op.table, owner, `relabelTable ${op.table}`)

@@ -5,6 +5,10 @@ import userEvent from '@testing-library/user-event'
 import { test, expect, renderApp } from './pg-test'
 import { holdResponses } from './held-requests'
 import { openListMenu } from './list-menus'
+import { resolve } from 'node:path'
+import { tableSlug } from 'shared'
+import { discoverPackages } from 'server/src/runtime-packages'
+import { sql } from 'server/src/db'
 
 type Admin = Parameters<typeof renderApp>[1]
 const OLD = 'Twr SAP Plant'
@@ -84,6 +88,23 @@ test('a platform Table offers no Rename', async ({ admin }) => {
   await screen.findByTestId('list-view', undefined, { timeout: 10_000 })
   expect(screen.queryByTestId('rename-table')).not.toBeInTheDocument()
 })
+
+// #1523: an app's Table offers Rename too; it stays the app's, under the app's prefix.
+test("an app's Table is renamed from its list and stays the app's", async ({ admin, createUser }) => {
+  const user = userEvent.setup()
+  await discoverPackages([resolve('../..', 'example-apps/tasker')])
+  await admin.post('/api/install_app', { name: 'tasker' })
+  const manager = await createUser({ roles: ['System Manager', 'Tasker Member'] })
+  const app = await renderApp(`/featherbase/admin/table/${tableSlug('tasker.task')}`, manager)
+  await openListMenu('Table administration', screen, { timeout: 10_000 })
+  await user.click(await screen.findByTestId('rename-table', undefined, { timeout: 10_000 }))
+  const input = within(await screen.findByTestId('rename-table-dialog')).getByTestId('rename-table-input')
+  await user.clear(input)
+  await user.type(input, 'chore')
+  await user.click(screen.getByTestId('rename-table-confirm'))
+  await waitFor(() => expect(pathOf(app)).toBe(`/featherbase/admin/table/${tableSlug('tasker.chore')}`), { timeout: 10_000 })
+  expect(await sql`select owner_app from table_def where name = 'tasker.chore'`).toEqual([{ owner_app: 'tasker' }])
+}, 40_000)
 
 async function openRename(admin: Admin) {
   await seed(admin)

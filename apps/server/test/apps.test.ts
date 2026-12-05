@@ -1,6 +1,7 @@
 import { describe, expect } from 'vitest'
 import { resolve } from 'node:path'
 import { test } from './pg-test'
+import { scenarioFor } from './scenario'
 import {
   registerApp,
   installApp,
@@ -22,8 +23,18 @@ import { expectApiError, expectRefused, expectStatus } from './fixtures'
 // Tables down. PLAT-002: an app's hook on a Table it does NOT own fires
 // alongside that Table's core controller.
 
+const scenario = scenarioFor(test, 'table-deletion')
+
 const APP1 = 'test-note-app'
 const APP1_DT = 'App Test Note'
+
+const PLACES = 'test-places-app'
+const REGION = 'App Test Region'
+const SITE = 'App Test Site'
+const placesApp: AppManifest = {
+  name: PLACES,
+  tables: [REGION, SITE].map(name => ({ name, module: 'Test', id_pattern: 'prompt', columns: [{ column_name: 'title', column_type: 'Data' }] })),
+}
 
 const APP2 = 'test-hook-app'
 const CORE_DT = 'Plat Core Task'
@@ -120,30 +131,25 @@ describe('PLAT-001: app install/uninstall', () => {
     }
   })
 
-  // #122: deleting an app's Table directly left the app recorded as
-  // installed with none of its tables, so installing it again was refused.
-  // A Table an installed app owns is refused, naming the app; uninstalling
-  // removes the app's tables and its record together.
-  test('a Table an installed app owns cannot be deleted on its own; uninstall is the way', async ({ admin }: { admin: TestClient }) => {
-    registerApps()
+  // #122, #1523: an installed app's Table is deleted like any other. The
+  // app's ledger forgets it in the same step, so the app stays installed
+  // and uninstalling it later removes the Tables it still has.
+  scenario('The app stays installed without the deleted table', async ({ admin }: { admin: TestClient }, step) => {
+    registerApp(placesApp)
     try {
-      await installApp(APP1)
-      await expect(admin.delete(`/api/table_def/${encodeURIComponent(APP1_DT)}`)).rejects.toMatchObject({
-        status: 417,
-        message: expect.stringContaining(`Cannot delete ${APP1_DT}: it belongs to the installed app ${APP1}. Uninstall the app to remove its tables.`),
+      await step('an installed app that added the tables Region and Site', () => installApp(PLACES))
+      await step('the user deletes Region', () => admin.delete(`/api/table_def/${encodeURIComponent(REGION)}`))
+      await step('Region is gone and the app is still installed', async () => {
+        expect(await sql`select name from table_def where name in ${sql([REGION, SITE])}`).toEqual([{ name: SITE }])
+        expect(await isInstalled(PLACES)).toBe(true)
+        expect(await sql`select tables from installed_app where name = ${PLACES}`).toEqual([{ tables: [SITE] }])
       })
-      const [dt] = await sql`select 1 from table_def where name = ${APP1_DT}`
-      expect(dt).toBeDefined()
-      expect(await isInstalled(APP1)).toBe(true)
-
-      // A ledger row stored as a JSON string is read the same way.
-      await sql`update installed_app set tables = to_jsonb(tables::text) where name = ${APP1}`
-      await expectRefused(admin.delete(`/api/table_def/${encodeURIComponent(APP1_DT)}`), 417)
-
-      await uninstallApp(APP1)
-      expect((await installApp(APP1)).tables).toEqual([APP1_DT])
+      await step('uninstalling the app removes Site', async () => {
+        await uninstallApp(PLACES)
+        expect(await sql`select name from table_def where name in ${sql([REGION, SITE])}`).toEqual([])
+      })
     } finally {
-      await unwire(APP1, APP1_DT)
+      await uninstallApp(PLACES).catch(() => {})
     }
   })
 })
