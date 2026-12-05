@@ -69,19 +69,30 @@ async function compare(declared: Declared): Promise<Adoption> {
   }
 }
 
-/** Whether `app` may take over the existing Table `name`; refused, naming why,
- *  when the Table is not the instance's to give. Null when there is none. */
-async function claimable(name: string, app: string, kind: string): Promise<boolean> {
+const KINDS: Record<string, string> = { table: 'Table', sub_table: 'Sub-table', settings: 'Settings Table' }
+
+/** Whether `app` may take over the existing Table `name`: 'absent' when the
+ *  instance has none, null when it may, else why not (the Table is not the
+ *  instance's to give). */
+async function refusal(name: string, app: string, kind: string): Promise<string | null | 'absent'> {
   const [table] = await sql`select * from table_def where name = ${name}`
-  if (!table) return false
+  if (!table) return 'absent'
   const owner = table.owner_app ?? (await sql`select name from installed_app where tables ? ${name} and name <> ${app}`)[0]?.name
-  const refuse = (why: string) => { throw new AppError('ConflictError', `App ${app} declares ${name}, but ${why}`, { [name]: why }) }
-  if (owner && owner !== app) refuse(`${name} belongs to the app ${String(owner)}`)
-  if (table.system || table.system_written) refuse(`${name} is one of Featherbase's own Tables`)
-  if (table.kind === 'view') refuse(`${name} is a view of ${String(table.view_of)}, not a Table of its own`)
-  if (table.data_source) refuse(`${name} is read from the outside source ${String(table.data_source)}`)
-  if (table.archived_at) refuse(`${name} is archived; restore it first`)
-  if (table.kind !== kind) refuse(`${name} is a ${String(table.kind).replace('_', '-')} Table here, and the app declares a ${kind.replace('_', '-')} Table`)
+  const why = owner && owner !== app ? `belongs to the app ${String(owner)}`
+    : table.system || table.system_written ? 'is one of Featherbase\'s own Tables'
+    : table.kind === 'view' ? `is a view of ${String(table.view_of)}, not a Table of its own`
+    : table.data_source ? `is read from the outside source ${String(table.data_source)}`
+    : table.archived_at ? 'is archived; restore it first'
+    : table.kind !== kind ? `is a ${KINDS[String(table.kind)] ?? String(table.kind)} here, and the app declares a ${KINDS[kind] ?? kind}`
+    : null
+  return why && `App ${app} declares ${name}, but ${name} ${why}`
+}
+
+/** True when `app` takes over `name`, false when there is none to take; refused, naming why. */
+async function claimable(name: string, app: string, kind: string): Promise<boolean> {
+  const why = await refusal(name, app, kind)
+  if (why === 'absent') return false
+  if (why) throw new AppError('ConflictError', why, { [name]: why })
   return true
 }
 
@@ -97,12 +108,9 @@ export async function existingLast<T>(tables: readonly T[]): Promise<T[]> {
 export async function adoptionPreview(app: string, tables: readonly Declared[]): Promise<(Adoption | { table: string; refused: string })[]> {
   const preview = []
   for (const declared of tables.filter((t) => isPlainName(t.name))) {
-    try {
-      if (await claimable(declared.name, app, String(declared.kind ?? 'table'))) preview.push(await compare(declared))
-    } catch (error) {
-      if (!(error instanceof AppError)) throw error
-      preview.push({ table: declared.name, refused: error.message })
-    }
+    const why = await refusal(declared.name, app, String(declared.kind ?? 'table'))
+    if (why === null) preview.push(await compare(declared))
+    else if (why !== 'absent') preview.push({ table: declared.name, refused: why })
   }
   return preview
 }
@@ -128,12 +136,12 @@ export async function declareAppTable(def: Declared, app: string, opts: { alongs
 }
 
 /** The app's plainly named Tables as they differ from its declaration now:
- *  instance health. Tables gone or held by another app are not compared. */
+ *  instance health. Only the ones it holds are compared. */
 export async function appTableDrift(app: string, tables: readonly Declared[]): Promise<Adoption[]> {
+  const plain = tables.filter((t) => isPlainName(t.name))
+  const held = new Set(plain.length ? (await sql`select name from table_def where owner_app = ${app} and name in ${sql(plain.map((t) => t.name))}`).map((r) => String(r.name)) : [])
   const drift = []
-  for (const declared of tables.filter((t) => isPlainName(t.name))) {
-    const [table] = await sql`select owner_app from table_def where name = ${declared.name}`
-    if (table?.owner_app !== app) continue
+  for (const declared of plain.filter((t) => held.has(t.name))) {
     const found = await compare(declared)
     if (found.addedColumns.length || found.instanceColumns.length || found.differences.length) drift.push(found)
   }
