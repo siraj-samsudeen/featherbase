@@ -56,6 +56,13 @@ describe('an upgrade grants what its version declares', () => {
     const target = { ...prior, version: '99.0.0', manifest: parseManifest(manifest) }
     expect(() => checkUpgradeDeclarations('forecasting', prior, target, migrationLedger(prior.manifest.migrations))).not.toThrow()
   })
+
+  it('still refuses a version from another package', () => {
+    const prior = here('forecasting')
+    const manifest = { ...prior.manifest, migrations: [...prior.manifest.migrations, { id: 'same_code', fromVersion: prior.version, toVersion: '99.0.0', operations: [] }] }
+    const target = { ...prior, packageName: '@someone-else/forecasting', version: '99.0.0', manifest: parseManifest(manifest) }
+    expect(() => checkUpgradeDeclarations('forecasting', prior, target, migrationLedger(prior.manifest.migrations))).toThrow('Package identity changes are unsupported')
+  })
 })
 
 // #1505: an app's declared rows ride the same checks. From the version production runs, a version that declares

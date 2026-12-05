@@ -200,8 +200,6 @@ export async function renameTable(from: string, input: string, user = 'Administr
   if (meta.system || meta.data_source || meta.kind === 'settings')
     throw new AppError('ValidationError', `${meta.name} is not a custom Table; it cannot be renamed here`)
   if (owner) {
-    if (!meta.physical_schema || !meta.physical_relation)
-      throw new AppError('ValidationError', `Table ${from} has no app storage mapping`)
     if (!to.startsWith(`${owner}.`) || !tableDefSchema.shape.name.safeParse(to).success)
       throw new AppError('ValidationError', `${to} is not a name for one of ${owner}'s Tables`)
     return moveTable(meta, to, to.split('.')[1], user)
