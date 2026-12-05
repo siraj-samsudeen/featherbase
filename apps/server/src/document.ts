@@ -349,7 +349,7 @@ async function validateLinks(
     const [row] = await tx`
       select ${mandatory ? tx`*` : tx`1`} from ${tx(await tableRelation(target))}
       where ${tx(physicalRowKey(target))} = ${String(value)}
-      ${target.includes('.') ? tx`for key share` : tx``}`
+      ${targetMeta.owner_app ? tx`for key share` : tx``}`
     if (mandatory) {
       if (!row) throw new AppError('PermissionError', 'This work is not available to you')
       await assertMandatoryAccess(user, await getMeta(target), row)
@@ -400,12 +400,13 @@ async function lockCoreDocumentTargets(tx: typeof sql, meta: TableMeta, row: Row
     const name = String(target?.[nameField] ?? '')
     // File may attach to a Table rather than one document, or be unattached.
     if (meta.name === 'File' && !name) continue
-    const appTable = table.includes('.')
+    // #1524: an app's Table by its owner, prefixed or plainly named.
+    const [def] = await tx`select kind, data_source, owner_app from table_def where name = ${table}`
+    const appTable = Boolean(def?.owner_app)
     // #321: a plain stored row is locked too, so this write and the row's
     // deletion serialise: either the delete waits and then sees this activity
     // and refuses, or this write waits and then finds the row gone. A
     // connected row lives on its source and a settings table has no rows.
-    const [def] = await tx`select kind, data_source from table_def where name = ${table}`
     // #1021: comments, versions, files and shares stay with the base row.
     if (def?.kind === 'view') assertNotView(await getMeta(table), 'attached')
     if (!appTable && (!def || def.data_source || def.kind === 'settings')) continue
