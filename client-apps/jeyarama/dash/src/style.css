@@ -53,9 +53,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--color-focus); o
 .fd-button:hover { background: var(--color-subtle); }
 .fd-link { margin-top: 12px; padding: 0; border: 0; background: none; color: var(--color-action); font: inherit; cursor: pointer; text-decoration: underline; }
 
+/* #5130 (data-warehouse): on a phone the report is the whole screen. The page is the window's height
+   under the bar and the frame takes all of it that the header leaves (it stopped at 70vh, a dark gap
+   below); no card border or rounding eats the 375 px. src/phone-layout.test.ts. */
 @media (max-width: 640px) {
   .fd-shell { display: block; }
-  .fd-page { padding: 8px; }
+  .fd-page { padding: 4px; min-height: calc(100dvh - var(--featherbase-bar-height, 48px)); }
+  .fd-head-row { gap: 8px; margin-bottom: 4px; }
+  .fd-report-issue { min-height: 32px; padding: 0 10px; font-size: 13px; }
+  .fd-frame { min-height: 0; border: 0; border-radius: 0; }
 }
 
 /* The app shows commands to copy: `--` must read as two hyphens in any font. */
