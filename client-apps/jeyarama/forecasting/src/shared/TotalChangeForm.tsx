@@ -27,7 +27,7 @@ export function totalFrom(text: string, fc: number): number | null {
   return v == null || v < 0 ? null : v
 }
 
-export function TotalChangeForm({ path, lines, finalOf, hrefFor, aop = true, onSave, onCancel }: {
+export function TotalChangeForm({ path, lines, finalOf, hrefFor, aop = true, wordFor = (level: string) => level, onSave, onCancel }: {
   /** The total being changed, as levels and labels down to it. */
   path: TotalPath
   /** Its subcategories. */
@@ -36,6 +36,8 @@ export function TotalChangeForm({ path, lines, finalOf, hrefFor, aop = true, onS
   finalOf: (l: Line) => number
   hrefFor: (l: Line) => string
   aop?: boolean
+  /** How a level reads on this page (My Section says LOB and Main Category); its own name by default. */
+  wordFor?: (level: string) => string
   onSave: (c: TotalChange) => Promise<void>
   onCancel: () => void
 }) {
@@ -70,7 +72,7 @@ export function TotalChangeForm({ path, lines, finalOf, hrefFor, aop = true, onS
   const status = total == null ? (text.trim() ? 'That is not a number this box takes.' : 'Set the new total.')
     : result?.problem ?? (!way || !moved.length ? 'That leaves every line as it is: nothing to change.' : ready ? 'Ready to save.' : 'Tick a reason, or write a comment.')
   const stores = new Set(lines.map(l => l.store)).size > 1
-  const level = path.at(-1)?.[0] ?? 'Total'
+  const level = wordFor(path.at(-1)?.[0] ?? 'Total')
 
   const setNumber = (next: string) => {
     const t = totalFrom(next, fc), r = t == null ? null : spread(spreadLines, t)
@@ -98,7 +100,7 @@ export function TotalChangeForm({ path, lines, finalOf, hrefFor, aop = true, onS
   return (
     <div className="fr-form fr-change fr-total" onClick={e => e.stopPropagation()} data-testid="total-form">
       <div className="fr-change-head">
-        <b>Change the total · {totalWords(path)}</b>
+        <b>Change the total · {totalWords(path.map(([lv, label]): [string, string] => [wordFor(lv), label]))}</b>
         <span className="fr-dim">Feather Forecast {inr(fc)} · Final now {inr(now)} · {lines.length} subcategories</span>
       </div>
 

@@ -32,4 +32,11 @@ describe('the Change total form (#1509)', () => {
     expect(html).toContain('kept')
     expect(html).toContain('Set the new total.')
   })
+  it("reads a level in the page's own words (My Section: LOB, Main Category)", () => {
+    const html = text(renderToStaticMarkup(<TotalChangeForm path={[['Store', 'LKS'], ['Section', 'Sarees'], ['Subdivision', 'Womenswear']]} lines={lines}
+      finalOf={l => l.fc} hrefFor={() => '#'} wordFor={lv => (lv === 'Subdivision' ? 'Main Category' : lv)} onSave={async () => {}} onCancel={() => {}} />))
+    expect(html).toContain('Change the total · Store LKS · Section Sarees · Main Category Womenswear')
+    expect(html).toContain('Main Category total')
+    expect(html).not.toContain('Subdivision')
+  })
 })

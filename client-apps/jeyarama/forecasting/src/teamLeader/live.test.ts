@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({ listCopy: vi.fn(), listReview: vi.fn(), listWhere: vi.fn(), readOp: vi.fn(), getRow: vi.fn(), saveRow: vi.fn(), rowPeople: vi.fn() }))
 vi.mock('../api', () => api)
 import { liveActions, loadState, loadStore, orgsFor } from './live'
-import { categoriesOf } from './CategoryTotals'
+import { SECTION_LEVELS, levelWord, sectionTotalPath } from './TeamLeaderReview'
+import { treeOf } from '../shared/levels'
+import { batchIdOf, parseBatch } from '../shared/totals'
 import { agreedNumber, type Answer } from '../shared/review'
 
 const run = (id: string) => ({ run_id: id, purpose: 'official', origin_date: '2026-11-27', horizon_from: '2026-12-01', horizon_to: '2026-12-31' })
@@ -181,8 +183,20 @@ describe("liveActions: a category's total", () => {
     expect(saves.filter(s => s.table === 'forecasting.forecast_line_review')).toEqual([])
   })
 
-  it("lists a section's categories, largest Feather Forecast first", () => {
-    const cats = categoriesOf([L('Cotton', 600_000), L('Jean', 900_000, 'Bottoms'), L('Silk', 400_000)] as never)
-    expect(cats.map(c => [c.name, c.fc, c.lines.length])).toEqual([['Kurti', 1_000_000, 2], ['Bottoms', 900_000, 1]])
+  it('drills LOB › Main Category › Category › Subcategory, each node adding up its subcategories', () => {
+    const M = (name: string, fc: number, division: string, subdivision: string, category: string) => ({ rowId: name, name, fc, division, subdivision, category, bases: [], n91: 1, y91: 1 }) as never
+    const tree = treeOf([M('Jeans', 500, 'Fashion', 'Menswear', 'Men Trouser'), M('Chinos', 300, 'Fashion', 'Menswear', 'Men Trouser'), M('Lungi', 200, 'Fashion', 'Menswear', 'Men Ethnic')], SECTION_LEVELS)
+    expect(tree.map(n => [levelWord(n.level), n.label, n.item.fc])).toEqual([['LOB', 'Fashion', 1000]])
+    const mc = tree[0].children[0]
+    expect([levelWord(mc.level), mc.label, mc.item.fc]).toEqual(['Main Category', 'Menswear', 1000])
+    expect(mc.children.map(n => [n.level, n.label, n.item.fc, n.lines.length])).toEqual([['Category', 'Men Trouser', 800, 2], ['Category', 'Men Ethnic', 200, 1]])
+  })
+
+  it("names a node's total by its store, section and own level, dropping the section when the batch would be too long", () => {
+    const path = sectionTotalPath('TML', 'Mens Bottom & Ethnic', 'Subdivision', 'Menswear')
+    expect(path).toEqual([['Store', 'TML'], ['Section', 'Mens Bottom & Ethnic'], ['Subdivision', 'Menswear']])
+    expect(parseBatch(batchIdOf(path, 'ab12cd'))).toEqual({ path, level: 'Subdivision' })
+    const long = sectionTotalPath('TML', 'S'.repeat(80), 'Category', 'C'.repeat(40))
+    expect(long).toEqual([['Store', 'TML'], ['Category', 'C'.repeat(40)]])
   })
 })
