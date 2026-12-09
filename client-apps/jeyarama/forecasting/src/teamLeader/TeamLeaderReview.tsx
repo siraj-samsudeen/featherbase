@@ -18,6 +18,7 @@ import { HelpTab } from '../shared/Help'
 import { ShortOfStock } from '../shared/PriceBands'
 import '../shared/forecasting.css'
 import { Writes } from '../shared/LookOnly'
+import { CategoryTotals } from './CategoryTotals'
 
 const groupKey = (g: Group) => `group:${g.index}`
 
@@ -135,6 +136,9 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
       <ReviewToolbar value={view} onChange={setView} />
       <ShortOfStock lines={lines} header={header} onOpen={(name, b) => { jumpTo(name); setBand(b) }} />
       <PartsLegend />
+      {/* RB, 09-Dec-2026: a category's total, as well as each subcategory, when the viewer may change it */}
+      {actions?.proposeTotal && <CategoryTotals store={header.store} section={header.section} lines={lines} finalOf={finalOf} hrefFor={hrefFor} aop={view.aop}
+        final={final} onSave={actions.proposeTotal} />}
       <MeasureTable header={header} view={view} rows={rows} total={section} open={open} onToggle={setOpen} panel={panel} flash={flash} finalOf={finalOf} />
     </div>
   )

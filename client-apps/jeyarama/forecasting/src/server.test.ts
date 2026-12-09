@@ -229,8 +229,13 @@ describe('a change on the managers\' pages (#1442)', () => {
       await expect(call('forecasting.forecast_change', 'u_priya', line('T~ab12cd~Store=North'))).rejects.toThrow(/does not change a Store total/)
       await expect(call('forecasting.forecast_change', 'u_lena', line('T~ab12cd~Region=R', { subcategory_name: 'Kids Shirt' }))).resolves.toMatchObject({ proposed_by_role: 'Chief Executive' })
     })
-    it('is refused to anyone else, though they may change the line on its own', async () => {
+    it("is sent for approval when a Team Leader changes a category's total in their own section", async () => {
+      await expect(call('forecasting.forecast_change', 'u_tara', line('T~ab12cd~Store=North/Section=Kids/Category=Kids%20Bottom')))
+        .resolves.toMatchObject({ change_status: 'sent', proposed_by_role: 'Team Leader', change_batch: 'T~ab12cd~Store=North/Section=Kids/Category=Kids%20Bottom' })
+    })
+    it('is refused to a Team Leader at any other level, though they may change the line on its own', async () => {
       await expect(call('forecasting.forecast_change', 'u_tara', line('T~ab12cd~Section=Kids'))).rejects.toThrow(/A Team Leader does not change a Section total/)
+      await expect(call('forecasting.forecast_change', 'u_tara', line('T~ab12cd~Store=North'))).rejects.toThrow(/A Team Leader does not change a Store total/)
       await expect(call('forecasting.forecast_change', 'u_tara', ask)).resolves.toMatchObject({ change_status: 'sent' })
     })
     it('names a total the batch can be read as; a batch that is not one is refused', async () => {
