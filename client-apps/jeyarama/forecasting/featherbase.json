@@ -2523,9 +2523,15 @@
       "operations": []
     },
     {
-      "id": "my_section_drill_totals",
+      "id": "my_section_category_total",
       "fromVersion": "0.20.5",
       "toVersion": "0.20.6",
+      "operations": []
+    },
+    {
+      "id": "my_section_drill_totals",
+      "fromVersion": "0.20.6",
+      "toVersion": "0.20.7",
       "operations": []
     }
   ],
