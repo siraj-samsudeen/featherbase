@@ -8,7 +8,7 @@ import { SectionSwitcher } from './SectionSwitcher'
 import { storeStepOf } from '../shared/model'
 import { TeamLeaderReview } from './TeamLeaderReview'
 import { useMe } from '../shared/useMe'
-import { changeGoes, roleFor, type LineAt } from '../shared/can'
+import { changeGoes, mayChangeTotal, roleFor, type LineAt } from '../shared/can'
 import { sectionActor } from '../shared/seat'
 
 /** Where the section's lines sit, as the rule reads it: this store, this Section row. */
@@ -61,11 +61,14 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   const byRow = new Map(section.lines.map(l => [l.rowId, l.name]))
   // one rule for the buttons, the server's own (shared/can.ts): a section's lines are all in that section
   const at = section.org.sections.find(s => s.name === section.header.section)
-  const goes = changeGoes(sectionActor(me, section.header.store, at), sectionLine(section), 'section')
+  const actor = sectionActor(me, section.header.store, at)
+  const goes = changeGoes(actor, sectionLine(section), 'section')
+  // a category's total too, where the rule lets the viewer change one here (the section's own people, RB 09-Dec-2026)
+  const totals = goes != null && mayChangeTotal(actor, 'Category', [sectionLine(section)])
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>
       <TeamLeaderReview header={section.header} lines={section.lines} storeStep={storeStepOf(section.lines)} state={section.state}
-        actions={goes ? liveActions(section, me?.id ?? '', () => void refresh()) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
+        actions={goes ? liveActions(section, me?.id ?? '', () => void refresh(), { totals }) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
         switcher={store && sectionHref && storeHref ? <SectionSwitcher store={store.store} current={section.header.section} sections={store.sections}
           href={s => sectionHref(store.store, s)} storeHref={storeHref(store.store)} /> : undefined}
         openLine={line && section.lines.some(l => l.name === line) ? line : null} openBand={band}

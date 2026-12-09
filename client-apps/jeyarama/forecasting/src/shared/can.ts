@@ -88,11 +88,13 @@ export const decidesSomewhere = (person: Person | null | undefined): boolean => 
 
 // ---- #1509: changing a total (a store, floor, section or category), spread to its subcategories ------------------
 /** The levels each role changes a total at (agreed 02-Dec-2026): a Store Manager their store and its floors and
- *  sections; a category head their category; RB anything; anyone else none. */
+ *  sections; a category head their category; RB anything. The store's team (RB, 09-Dec-2026) a category's total on
+ *  My Section: only where every line under it is in their own sections (rolesOn), and like each of their line
+ *  changes it waits for the Store Manager. */
 export function totalLevelsOf(role: Role): readonly TotalLevel[] {
   if (role === 'Chief Executive') return TOTAL_LEVELS
   if (role === 'Store Manager') return ['Store', 'Floor', 'Section']
-  if (isHead(role)) return ['Category']
+  if (isHead(role) || (STORE_TEAM_ROLES as readonly string[]).includes(role)) return ['Category']
   return []
 }
 /** The role in which the person changes a total at this level on one of its lines, or null. The server checks each
