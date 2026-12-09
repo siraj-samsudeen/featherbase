@@ -3,7 +3,7 @@
 // what it shows besides the Run (answers, questions) and what it asks to be done come in as `state` and
 // `actions`, so the same screen runs on a story's memory or on the app's tables.
 import { useMemo, useState, type ReactNode } from 'react'
-import { Chip, PageHeader, RecordLink, StatusPill } from '@featherbase/shop-floor'
+import { Chip, ChipButton, Notice, PageHeader, RecordLink, StatusPill } from '@featherbase/shop-floor'
 import { PlaceTitle } from '../shared/records'
 import { byGapToLastYear, combine, groupsOf, inr, matches, type Group, type HelpTopic, type Line } from '../shared/model'
 import { SubcategorySearch } from '../shared/SubcategorySearch'
@@ -18,11 +18,25 @@ import { HelpTab } from '../shared/Help'
 import { ShortOfStock } from '../shared/PriceBands'
 import '../shared/forecasting.css'
 import { Writes } from '../shared/LookOnly'
-import { CategoryTotals } from './CategoryTotals'
+import { TotalChangeForm } from '../shared/TotalChangeForm'
+import { MERCHANDISE, headingOf, pathTo, treeOf, type TreeNode } from '../shared/levels'
+import { batchIdOf, type TotalLevel, type TotalPath } from '../shared/totals'
 
-const groupKey = (g: Group) => `group:${g.index}`
+const groupKey = (g: Group) => `group:${g.category}:${g.index}`
+/** RB, 09-Dec-2026: My Section drills LOB › Main Category › Category › Subcategory (the business tree's Division ›
+ *  Subdivision › Category, levels.ts MERCHANDISE), and the section's own people change a total at each of them. */
+export const SECTION_LEVELS = MERCHANDISE
+const WORDS: Record<string, string> = { Division: 'LOB', Subdivision: 'Main Category' }
+/** How a level reads on My Section: LOB and Main Category, the business's own words. */
+export const levelWord = (level: string) => WORDS[level] ?? level
+/** The batch path of a node's total on one section's page: the store, the section and the node's own level (names
+ *  are unique at their level); without the section when the batch id would be too long to save. */
+export function sectionTotalPath(store: string, section: string, level: string, label: string): TotalPath {
+  const full: TotalPath = [['Store', store], ['Section', section], [level, label]]
+  try { batchIdOf(full, 'x'.repeat(16)); return full } catch { return [['Store', store], [level, label]] }
+}
 
-export function TeamLeaderReview({ header, lines, storeStep, state, actions, final = false, hrefFor, openLine: initialLine, openBand, onOpenLine, switcher }: {
+export function TeamLeaderReview({ header, lines, storeStep, state, actions, final = false, hrefFor, openLine: initialLine, openBand, onOpenLine, switcher, totalLevels = [] }: {
   header: Header
   lines: Line[]
   /** The store's usual December rise, for a group's sentences (a subcategory has its own). */
@@ -42,6 +56,8 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
   onOpenLine?: (line: string | null) => void
   /** A way to another section, in the header (the app's SectionSwitcher); none in the story. */
   switcher?: ReactNode
+  /** The levels whose totals the viewer changes here (shared/can.ts mayChangeTotal); none, no Change total. */
+  totalLevels?: readonly TotalLevel[]
 }) {
   const [view, setView] = useState<ViewChoices>(DEFAULT_VIEW)
   const [tab, setTab] = useState('review')
@@ -51,17 +67,23 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
   const [help, setHelp] = useState<{ at: HelpTopic | null; from: string | null }>({ at: null, from: null })
   const [flash, setFlash] = useState<{ key: string; n: number } | null>(initialLine ? { key: initialLine, n: 0 } : null)
 
-  const groups = useMemo(() => groupsOf(lines), [lines])
   const section = useMemo(() => combine(lines, -1, 'Section'), [lines])
-  const groupOf = (name: string) => groups.find(g => g.members.some(m => m.name === name))
   const isLine = (key: string | null) => Boolean(key && lines.some(l => l.name === key))
+  // the tree's open nodes: on arrival, the way down to the subcategory opened
+  const pathOf = (name: string) => { const l = lines.find(x => x.name === name); return l ? pathTo(l, SECTION_LEVELS) : [] }
+  const [openNodes, setOpenNodes] = useState<Set<string>>(() => new Set(initialLine ? pathOf(initialLine) : []))
+  const toggleNode = (id: string) => setOpenNodes(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const setOpen = (key: string | null) => {
     setOpenState(key)
     setBand(null)
     onOpenLine?.(isLine(key) ? key : null)
     if (key && isLine(key)) void actions?.seen(key)
   }
-  const jumpTo = (name: string) => { setTab('review'); setHelp({ at: null, from: null }); setOpen(name); setFlash(f => ({ key: name, n: (f?.n ?? 0) + 1 })) }
+  const jumpTo = (name: string) => {
+    setTab('review'); setHelp({ at: null, from: null })
+    setOpenNodes(s => new Set([...s, ...pathOf(name)]))
+    setOpen(name); setFlash(f => ({ key: name, n: (f?.n ?? 0) + 1 }))
+  }
 
   const pills = (name: string) => {
     const a = state.answers[name], qs = state.questions.filter(q => q.line === name), out: ReactNode[] = []
@@ -79,10 +101,10 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
   // #1500 D14, #1511: the line's agreed number on this page: the viewer's own change (or the Store Manager's number in
   // its place), else Feather Forecast
   const finalOf = (l: Line) => agreedNumber(l.fc, state.answers[l.name])
-  const lineRow = (l: Line, look: TableRow['look'] = []): TableRow => {
-    const g = view.groups === 'off' ? groupOf(l.name) : undefined
+  const lineRow = (l: Line, depth: number, groups: Group[], look: TableRow['look'] = []): TableRow => {
+    const g = view.groups === 'off' ? groups.find(x => x.members.some(m => m.name === l.name)) : undefined
     return {
-      key: l.name, item: l, look,
+      key: l.name, item: l, look, depth,
       label: <>
         {g && <Hover text={`In group ${g.index + 1}: ${g.members.map(m => m.name).join(', ')}`}><Chip hue="violet" compact>G{g.index + 1}</Chip></Hover>}
         <RecordLink table="forecasting.forecast_line_month" rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />
@@ -90,8 +112,8 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
       after: pills(l.name),
     }
   }
-  const groupRow = (g: Group, look: TableRow['look']): TableRow => ({
-    key: groupKey(g), dataName: g.name, item: g, look,
+  const groupRow = (g: Group, depth: number, look: TableRow['look']): TableRow => ({
+    key: groupKey(g), dataName: g.name, item: g, look, depth,
     label: <><Chip hue="violet" compact>Group {g.index + 1}</Chip><b>{g.name}</b></>,
     note: look?.includes('head') ? 'Moved in opposite directions' : undefined,
   })
@@ -100,20 +122,62 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
   const searching = query.trim() !== ''
   const hit = (l: Line) => matches(l, query)
   const shown = (g: Group) => g.members.some(hit)
-  const rows: TableRow[] = []
-  const loose = lines.filter(l => (view.groups === 'off' || !groupOf(l.name)) && hit(l))
-  if (view.groups === 'band') {
-    for (const g of groups.filter(shown)) { rows.push(groupRow(g, ['band', 'head'])); g.members.forEach(m => rows.push(lineRow(m, ['band', 'member']))) }
-    byGapToLastYear(loose).forEach(l => rows.push(lineRow(l)))
-  } else if (view.groups === 'one') {
-    for (const it of byGapToLastYear<Line | Group>([...groups.filter(shown), ...loose])) {
-      if (!('members' in it)) { rows.push(lineRow(it)); continue }
-      rows.push(groupRow(it, ['band']))
-      // the group stays open while one of its subcategories is open, and opens to show the ones a search matches
-      if (open === groupKey(it) || it.members.some(m => m.name === open) || searching)
-        it.members.filter(m => !searching || hit(m) || open === groupKey(it)).forEach(m => rows.push(lineRow(m, ['band', 'member'])))
+  /** One category's subcategories under its node, in the Groups view picked (groups form within a category). */
+  const leaves = (ls: Line[], depth: number): TableRow[] => {
+    const out: TableRow[] = []
+    const groups = groupsOf(ls)
+    const groupOf = (name: string) => groups.find(g => g.members.some(m => m.name === name))
+    const loose = ls.filter(l => (view.groups === 'off' || !groupOf(l.name)) && hit(l))
+    if (view.groups === 'band') {
+      for (const g of groups.filter(shown)) { out.push(groupRow(g, depth, ['band', 'head'])); g.members.forEach(m => out.push(lineRow(m, depth, groups, ['band', 'member']))) }
+      byGapToLastYear(loose).forEach(l => out.push(lineRow(l, depth, groups)))
+    } else if (view.groups === 'one') {
+      for (const it of byGapToLastYear<Line | Group>([...groups.filter(shown), ...loose])) {
+        if (!('members' in it)) { out.push(lineRow(it, depth, groups)); continue }
+        out.push(groupRow(it, depth, ['band']))
+        // the group stays open while one of its subcategories is open, and opens to show the ones a search matches
+        if (open === groupKey(it) || it.members.some(m => m.name === open) || searching)
+          it.members.filter(m => !searching || hit(m) || open === groupKey(it)).forEach(m => out.push(lineRow(m, depth, groups, ['band', 'member'])))
+      }
+    } else byGapToLastYear(loose).forEach(l => out.push(lineRow(l, depth, groups)))
+    return out
+  }
+
+  // RB, 09-Dec-2026: LOB › Main Category › Category › Subcategory, each node with its own Change total
+  const [changing, setChanging] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ at: string; text: string } | null>(null)
+  const tree = useMemo(() => treeOf(lines, SECTION_LEVELS), [lines])
+  const nodeParts = (n: TreeNode): Pick<TableRow, 'after' | 'extra'> => {
+    const level = n.level as TotalLevel
+    const done = saved?.at === n.id ? <Notice tone="positive">{saved.text}</Notice> : undefined
+    if (!actions?.proposeTotal || !totalLevels.includes(level)) return { extra: done }
+    const path = sectionTotalPath(header.store, header.section, level, n.label)
+    const propose = actions.proposeTotal
+    return {
+      after: <Writes><span className="fr-total-act"><ChipButton aria-expanded={changing === n.id}
+        onClick={e => { e.stopPropagation(); setSaved(null); setChanging(changing === n.id ? null : n.id) }}>Change total</ChipButton></span></Writes>,
+      extra: changing === n.id ? <Writes><TotalChangeForm path={path} lines={n.lines} finalOf={finalOf} hrefFor={hrefFor} aop={view.aop} wordFor={levelWord}
+        onSave={async c => {
+          await propose(c)
+          setChanging(null)
+          setSaved({ at: n.id, text: `${levelWord(level)} ${n.label}: the change to ${c.items.length} ${c.items.length === 1 ? 'subcategory' : 'subcategories'} ${final ? 'is saved' : 'is sent to the Store Manager'}.` })
+        }} onCancel={() => setChanging(null)} /></Writes> : done,
     }
-  } else byGapToLastYear(loose).forEach(l => rows.push(lineRow(l)))
+  }
+  const rows: TableRow[] = []
+  const walk = (nodes: TreeNode[]) => {
+    for (const n of nodes) {
+      if (searching && !n.lines.some(hit)) continue
+      // a search opens every node it finds a subcategory under
+      const expanded = searching || openNodes.has(n.id)
+      rows.push({ key: `node:${n.id}`, dataName: n.label, item: n.item, depth: n.depth, expanded, onClick: () => toggleNode(n.id),
+        label: <b>{n.label}</b>, sub: <span className="fr-dim">{levelWord(n.level)}</span>, ...nodeParts(n) })
+      if (!expanded) continue
+      if (n.children.length) walk(n.children)
+      else rows.push(...leaves(n.lines, n.depth + 1))
+    }
+  }
+  walk(tree)
 
   const panel = (row: TableRow, width: number | undefined) => {
     const l = row.item
@@ -136,10 +200,7 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
       <ReviewToolbar value={view} onChange={setView} />
       <ShortOfStock lines={lines} header={header} onOpen={(name, b) => { jumpTo(name); setBand(b) }} />
       <PartsLegend />
-      {/* RB, 09-Dec-2026: a category's total, as well as each subcategory, when the viewer may change it */}
-      {actions?.proposeTotal && <CategoryTotals store={header.store} section={header.section} lines={lines} finalOf={finalOf} hrefFor={hrefFor} aop={view.aop}
-        final={final} onSave={actions.proposeTotal} />}
-      <MeasureTable header={header} view={view} rows={rows} total={section} open={open} onToggle={setOpen} panel={panel} flash={flash} finalOf={finalOf} />
+      <MeasureTable header={header} view={view} rows={rows} total={section} firstHeading={headingOf(SECTION_LEVELS).replace('Division', 'LOB').replace('Subdivision', 'Main Category')} open={open} onToggle={setOpen} panel={panel} flash={flash} finalOf={finalOf} />
     </div>
   )
 
