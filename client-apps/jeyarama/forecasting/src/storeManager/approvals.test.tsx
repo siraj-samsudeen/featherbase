@@ -12,7 +12,7 @@ import { StoreManagerReview } from './StoreManagerReview'
 
 // the kit's icons (lucide, through its icons.ts) load the repo's other copy of React, whose hooks the markup render
 // here cannot run: each icon draws nothing
-vi.mock('../../../../../packages/shop-floor/src/icons', async original =>
+vi.mock('@featherbase/shop-floor/icons', async original =>
   Object.fromEntries(Object.keys(await original<object>()).map(name => [name, () => null])))
 
 afterEach(() => { vi.unstubAllGlobals() })

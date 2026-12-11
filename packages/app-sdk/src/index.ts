@@ -11,6 +11,10 @@ export { appHref, rowHref, tableHref } from 'shared'
 // The shape of an action's preview, as the platform checks it.
 export { actionPreviewSchema, type ActionPreview } from 'shared'
 
+// The platform's rule for which rows a person's places reach, as it runs on every
+// read: an app's tests check their scope provider against it.
+export { rowWithinPlaces, type ScopePlace } from 'shared'
+
 // The server module's contract: what the platform hands a read, an action, a
 // job and a scope provider. The contract is structural, so these are optional:
 // an app that declares its own narrower types still loads.
