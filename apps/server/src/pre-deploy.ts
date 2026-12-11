@@ -13,7 +13,7 @@ import { processIO, type CommandIO } from './command-io'
 import { main as release } from './release'
 import { seedPreview } from './preview-seed'
 import { readVariable } from './env'
-import { deployInstance, instanceFolder, settingsSection } from './deploy-instance'
+import { deployInstance, instanceFolder, settingsSection, showWhatNeedsAnOwner } from './deploy-instance'
 
 /** The release, then the preview seed; resolves to the process's exit code,
  *  1 when either stopped. The caller owns the database connection. */
@@ -32,6 +32,7 @@ export async function main(argv: string[] = [], io: CommandIO = processIO): Prom
   const code = await release(argv, io, { instanceDeploy: Boolean(instance) })
   if (code !== 0) return code
   if (instance) {
+    await showWhatNeedsAnOwner(instance, io)
     try {
       await deployInstance(instance, io)
     } catch (err) {
