@@ -1,0 +1,38 @@
+{
+  "manifestVersion": 1,
+  "platformVersion": "2026-10",
+  "name": "shelf",
+  "title": "Shelf",
+  "entryTable": "shelf.item",
+  "roles": ["Shelf Clerk"],
+  "tables": [
+    {
+      "name": "shelf.item", "label": "Item", "id_pattern": "prompt", "title_column": "title",
+      "columns": [
+        { "column_name": "title", "label": "Title", "column_type": "Data" },
+        { "column_name": "sku", "label": "SKU", "column_type": "Data" },
+        { "column_name": "bin", "label": "Bin", "column_type": "Reference", "reference_table": "stock.bin" },
+        { "column_name": "site", "label": "Site", "column_type": "Reference", "reference_table": "Site" },
+        { "column_name": "counted_by", "label": "Counted by", "column_type": "Reference", "reference_table": "Person" }
+      ]
+    }
+  ],
+  "permissions": [
+    { "table": "shelf.item", "role": "Shelf Clerk", "operations": { "read": "*", "update": "*" } },
+    { "table": "shelf.item", "role": "Night Auditor", "operations": { "read": "*" } },
+    { "table": "stock.bin", "role": "Shelf Clerk", "operations": { "read": "*" } }
+  ],
+  "glossary": {
+    "version": 1,
+    "terms": [{ "term": "Bin", "definition": "Where an item is kept.", "describes": [{ "table": "stock.bin" }] }]
+  },
+  "migrations": [
+    {
+      "id": "add_site", "fromVersion": "0.1.0", "toVersion": "0.2.0",
+      "operations": [
+        { "kind": "addColumn", "table": "shelf.item", "position": 4,
+          "column": { "column_name": "site", "label": "Site", "column_type": "Reference", "reference_table": "Site" } }
+      ]
+    }
+  ]
+}

@@ -108,6 +108,27 @@ const instanceSettingsFileSchema = z
 
 export type InstanceSettingsFile = z.infer<typeof instanceSettingsFileSchema>
 
+/** #1537: what can be said of a settings file from the file alone, with the
+ *  schema and the scope an apply uses: its problems, each in the apply's own
+ *  words, and the environments it names. What only an instance can answer (a
+ *  field's type, a row that is not there) is left to the apply. */
+export function checkSettingsFile(input: unknown): { problems: string[]; environments: string[]; file?: InstanceSettingsFile } {
+  const parsed = instanceSettingsFileSchema.safeParse(input)
+  if (!parsed.success)
+    return { problems: [`The settings file is malformed: ${parsed.error.issues.map((issue) => `${issue.path.join('.') || 'file'} ${issue.message}`).join('; ')}`], environments: [] }
+  const problems: string[] = []
+  const environments = Object.entries(parsed.data.environments ?? {})
+  for (const [section, block] of [['', parsed.data.settings] as const, ...environments.map(([name, e]) => [`${name}: `, e.settings ?? {}] as const)]) {
+    for (const [table, value] of Object.entries(block)) {
+      const entry = SCOPE.find((s) => s.table === table)
+      if (!entry) problems.push(`${section}${table} is not managed by the settings file (it manages: ${SCOPE.map((s) => s.table).join(', ')})`)
+      else if ((entry.shape === 'settings') === Array.isArray(value))
+        problems.push(`${section}${entry.shape === 'settings' ? `${table} takes one object of fields` : `${table} takes a list of rows, each with a row_id`}`)
+    }
+  }
+  return { problems, environments: environments.map(([name]) => name), file: parsed.data }
+}
+
 /** POST /api/instance-settings/apply. The file is checked by the apply itself,
  *  so its problems are reported in the apply's own terms. */
 export const applyRequestSchema = z

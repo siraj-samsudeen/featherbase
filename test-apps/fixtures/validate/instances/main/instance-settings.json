@@ -1,0 +1,11 @@
+{
+  "settings": {
+    "System Settings": { "app_name": "Made-up Shop" },
+    "Sign In Method": [{ "row_id": "password", "kind": "password", "label": "Password", "enabled": true }],
+    "Metadata Override": [{ "row_id": "item-label", "table_name": "shelf.item", "property": "label", "value": "Thing" }]
+  },
+  "environments": {
+    "local": {},
+    "prod": { "settings": { "System Settings": { "app_name": "Shop" } } }
+  }
+}
