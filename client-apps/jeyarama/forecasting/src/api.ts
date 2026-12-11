@@ -4,7 +4,6 @@
 import type { RowPersonLabel } from '@featherbase/shop-floor'
 import { appClient, type RowFilter, type RowPeople as PeopleOn } from '@featherbase/shop-floor/app-client'
 import { version } from '../package.json'
-import { NO_PLACES } from './scoped'
 
 export { ApiError } from '@featherbase/shop-floor/app-client'
 
@@ -36,6 +35,3 @@ export const saveRow = (table: string, row: Record<string, unknown>) => forecast
 export const retireRow = (table: string, rowId: string, reason: string) => forecasting.table(table).retire(rowId, reason)
 /** Who is named on rows of a Table (#1498), with the Act as mark. */
 export const rowPeople = (table: string, rows: string[], columns: string[]): Promise<RowPeople> => forecasting.table(table).people<RowPerson>(rows, columns)
-
-/** Whether a read was refused because the person may not read Forecasting's data at all. */
-export const refusedAccess = (e: unknown) => (e as { status?: number } | null)?.status === 403 || (e instanceof Error && e.message.includes(NO_PLACES))

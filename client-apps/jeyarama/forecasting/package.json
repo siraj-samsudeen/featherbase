@@ -1,6 +1,6 @@
 {
   "name": "@jeyarama/forecasting",
-  "version": "0.20.11",
+  "version": "0.20.12",
   "private": true,
   "type": "module",
   "featherbase": "featherbase.json",

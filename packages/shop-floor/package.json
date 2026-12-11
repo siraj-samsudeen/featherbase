@@ -8,6 +8,7 @@
     "./styles.css": "./src/styles.css",
     "./theme": "./src/theme.ts",
     "./app-client": "./src/app-client.ts",
+    "./app-start": "./src/AppStart.tsx",
     "./format": "./src/format.ts",
     "./hierarchy": "./hierarchy/index.ts",
     "./sidebar": "./src/sidebar.ts"
