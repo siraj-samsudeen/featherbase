@@ -36,12 +36,14 @@ test('a relative import that leaves the app fails, whatever it reaches', () => {
   ])
 })
 
-test('the forms an import scan misses are read: test mocks, file URLs and stylesheet directives', () => {
+test('the forms an import scan misses are read: test mocks, file URLs, paths from the file\'s own folder, stylesheet directives', () => {
   assert.deepEqual(references('a.test.ts', [
     "vi.mock('../../../packages/shop-floor/node_modules/lucide-react', () => ({}))",
     "vi.doMock('./own')",
     "const SHARED = new URL('../../../packages/shared/src/person-scope.ts', import.meta.url).href",
-  ].join('\n')).map((r) => r.specifier), ['../../../packages/shop-floor/node_modules/lucide-react', './own', '../../../packages/shared/src/person-scope.ts'])
+    "const checkout = resolve(import.meta.dirname, '../../../..')",
+    "const here = path.join(__dirname, '..', 'fixtures')",
+  ].join('\n')).map((r) => r.specifier), ['../../../packages/shop-floor/node_modules/lucide-react', './own', '../../../packages/shared/src/person-scope.ts', '../../../..', '..'])
   assert.deepEqual(found('example-apps/tasker/src/style.css', [
     "@import '@featherbase/shop-floor/styles.css' source(none);",
     "@source './';",

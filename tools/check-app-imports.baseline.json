@@ -1,8 +1,8 @@
 {
   "//": [
     "References that still leave an app by a relative path, per file (pnpm check:app-imports, #1538).",
-    "A count may only go down. Dash's platform-test/, frontend-test/ and vitest configs, and Tasker's",
-    "integration config, run inside apps/server and import its internals; the rest reach a sibling folder",
+    "A count may only go down. Dash's platform-test/, frontend-test/, vitest configs and manifest test, and",
+    "Tasker's integration config, run inside apps/server or call its loader; the rest reach a sibling folder",
     "of the same client (its instance settings, Dash's scope provider)."
   ],
   "files": {
@@ -26,6 +26,7 @@
     "client-apps/jeyarama/dash/platform-test/team-report-upgrade.test.ts": 3,
     "client-apps/jeyarama/dash/platform-test/view-as.test.ts": 4,
     "client-apps/jeyarama/dash/src/instance-settings.test.ts": 1,
+    "client-apps/jeyarama/dash/src/manifest.test.ts": 1,
     "client-apps/jeyarama/dash/vitest.backend.config.ts": 3,
     "client-apps/jeyarama/dash/vitest.frontend.config.ts": 2,
     "client-apps/jeyarama/forecasting/src/scoped.test.ts": 1,

@@ -9,13 +9,14 @@
  * An app is a folder under example-apps/, client-apps/ or test-apps/ holding a
  * package.json. In each of its tracked files this reads
  *   - source: every module specifier check-platform-imports reads, plus
- *     `vi.mock('…')` and its kin, and `new URL('…', import.meta.url)`;
+ *     `vi.mock('…')` and its kin, `new URL('…', import.meta.url)` and
+ *     `resolve(import.meta.dirname, '…')`;
  *   - stylesheets: `@import`, `@source`, `@reference`, `@config`, `@plugin`;
  *   - package.json: `file:` dependencies, which may name only a packed
  *     package's folder, and paths in scripts.
  * A reference fails when it is relative and resolves outside the app.
  *
- * It cannot see a path built at run time (`resolve(checkout, 'apps/server/…')`).
+ * It cannot see a path built from a variable (`resolve(checkout, 'apps/server/…')`).
  *
  * The references that still leave an app are its platform tests, which run
  * inside apps/server. tools/check-app-imports.baseline.json counts them per
@@ -56,6 +57,8 @@ const EXTRA_LOADERS = [
   /\bvi\.(?:mock|doMock|unmock|doUnmock|importActual|importMock)\s*(?:<[^>]*>)?\(\s*(['"`])([^'"`\n]+)\1/g,
   // new URL('…', import.meta.url)
   /\bnew\s+URL\(\s*(['"`])([^'"`\n]+)\1\s*,\s*import\.meta\.url/g,
+  // resolve(import.meta.dirname, '…'), join(__dirname, '…'): a path from the file's own folder
+  /\b(?:resolve|join)\(\s*(?:import\.meta\.dirname|__dirname)\s*,\s*(['"`])([^'"`\n]+)\1/g,
 ]
 const STYLE_LOADERS = [/@(?:import|source(?:\s+not)?|reference|config|plugin)\s+(?:url\(\s*)?(['"])([^'"\n]+)\1/g]
 
