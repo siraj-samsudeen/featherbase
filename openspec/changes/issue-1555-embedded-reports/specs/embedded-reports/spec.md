@@ -89,3 +89,67 @@ Given a report built in an engine that never answers
 When the report is opened for Asha with branch "B2"
 Then after the time allowed the report does not open, and the reason says the engine gave no answer
 ```
+
+### Requirement: A report reaches only whoever it was given to
+A report SHALL reach a person only when it was given to them: to the person, to a role they hold, or to a group the app says they are in (a job or a team, say). Being given adds up, and no grant means no report.
+
+#### Scenario: Given to Asha herself
+
+```gherkin
+Given the report "Sales by branch" is given to Asha
+When Asha's reports are worked out
+Then "Sales by branch" reaches her, because it was given to her
+```
+
+#### Scenario: Given to a group the app says Asha is in
+
+```gherkin
+Given the report "Sales by branch" is given to the team "Night shift"
+And the app says Asha is in the team "Night shift"
+When Asha's reports are worked out
+Then "Sales by branch" reaches her, because of the team "Night shift"
+```
+
+#### Scenario: Given to a group Asha is not in
+
+```gherkin
+Given the report "Sales by branch" is given to the team "Night shift"
+And the app says Asha is in no team
+When Asha's reports are worked out
+Then no report reaches her
+```
+
+### Requirement: A bundle gives every report in it
+Reports SHALL be given together as a bundle: whoever is given the bundle is given each report in it, and is told which bundle.
+
+#### Scenario: Asha's role is given a bundle
+
+```gherkin
+Given the bundle "Month end" holds the reports "Sales by branch" and "Stock cover"
+And the bundle "Month end" is given to the role "Analyst", which Asha holds
+When Asha's reports are worked out
+Then "Sales by branch" and "Stock cover" reach her, because of the role "Analyst" through the bundle "Month end"
+```
+
+### Requirement: A grant that is not clear gives nothing
+A grant that names more than one receiver, or both a report and a bundle, SHALL give nothing, so a wrong entry can never show a report to someone it was not meant for.
+
+#### Scenario: A grant naming Asha and a role
+
+```gherkin
+Given a grant of "Sales by branch" that names both Asha and the role "Analyst"
+When Asha's reports are worked out
+Then no report reaches her
+```
+
+### Requirement: A group can be given every report
+The app SHALL be able to say a group sees every report there is, now and later, without a grant for each.
+
+#### Scenario: Asha is in a group that sees every report
+
+```gherkin
+Given the reports are "Sales by branch" and "Stock cover", and nothing was given to anyone
+And the app says the team "Directors" sees every report, and Asha is in it
+When Asha's reports are worked out
+Then "Sales by branch" and "Stock cover" reach her, because the team "Directors" sees every report
+```
