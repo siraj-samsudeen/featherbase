@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, test } from 'vitest'
 import { formatReport, validate } from '../src/validate'
+import { main } from '../src/validate-cli'
+import { runMain } from './command-io'
 
 const fixture = join(dirname(fileURLToPath(import.meta.url)), '../../../test-apps/fixtures/validate')
 const made: string[] = []
@@ -30,8 +32,8 @@ function repo(change: (edit: (file: string, fn: (json: Json) => void) => void) =
 }
 const git = (root: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, stdio: 'pipe' })
-function committed() {
-  const made = repo()
+function committed(change?: Parameters<typeof repo>[0]) {
+  const made = repo(change)
   git(made.root, 'init', '-q', '-b', 'main')
   git(made.root, 'add', '-A')
   git(made.root, 'commit', '-q', '-m', 'start')
@@ -108,6 +110,44 @@ describe('instances', () => {
     const { root } = repo((edit) => edit('instances/main/instance-settings.json', (s) => { s.settings['Made Up Table'] = [] }))
     const report = await validate({ paths: [root] })
     expect(messages(report.errors)).toContain('Made Up Table')
+  })
+
+  test('a managed table given the wrong shape is an error naming its environment', async () => {
+    const { root } = repo((edit) => edit('instances/main/instance-settings.json', (s) => { s.environments.prod.settings['Sign In Method'] = {} }))
+    const report = await validate({ paths: [root] })
+    expect(messages(report.errors)).toContain('prod: Sign In Method takes a list of rows, each with a row_id')
+  })
+
+  test('an instance file or a settings file that is not JSON is an error naming the file', async () => {
+    const { root } = repo()
+    writeFileSync(join(root, 'instances/main/instance.json'), '{ "apps": [')
+    writeFileSync(join(root, 'instances/main/instance-settings.json'), 'not json')
+    const report = await validate({ paths: [root] })
+    expect(report.errors.map((e) => e.message.split(':')[0])).toEqual(['instance.json', 'instance-settings.json'])
+  })
+
+  test('a path that is not there is an error', async () => {
+    const { root } = repo()
+    const report = await validate({ paths: [join(root, 'nowhere')], cwd: root })
+    expect(report.errors).toEqual([{ where: 'nowhere', message: 'No such folder' }])
+  })
+
+  test('an instance that lists no apps is an error; one with no settings file is listed', async () => {
+    const { root } = repo((edit) => edit('instances/main/instance.json', (i) => { i.apps = [] }))
+    rmSync(join(root, 'instances/main/instance-settings.json'))
+    const report = await validate({ paths: [root] })
+    expect(messages(report.errors)).toBe('instance.json lists no apps')
+    expect(messages(report.listed)).toContain('has no instance-settings.json: its settings are made on the instance')
+  })
+
+  test('a link to a Table no app declares, in an override or a sign-in roster, is listed', async () => {
+    const { root } = repo((edit) => edit('instances/main/instance-settings.json', (s) => {
+      s.settings['Metadata Override'][0].table_name = 'Person'
+      s.settings['Sign In Method'][0].settings = { roster: { table: 'Employee' } }
+    }))
+    const report = await validate({ paths: [root] })
+    expect(report.errors).toEqual([])
+    expect(messages(report.listed)).toContain('instance-settings.json links Employee, Person: declared by none of its apps')
   })
 
   test('a settings file that names no environments is listed, not refused', async () => {
@@ -256,6 +296,63 @@ describe('what needs an owner, since a commit', () => {
     ])
   })
 
+  test('a new step that drops a Table, or alters a column destructively, is listed', async () => {
+    const note = { name: 'shelf.note', label: 'Note', id_pattern: 'prompt', columns: [{ column_name: 'body', label: 'Body', column_type: 'Data' }] }
+    const { root, edit } = committed((change) => change(SHELF, (m) => { m.tables.push(note); m.tables[0].columns[1] = { ...m.tables[0].columns[1], column_type: 'Choice', choices: 'A\nB\nC' } }))
+    edit('apps/shelf/package.json', (p) => { p.version = '0.3.0' })
+    edit(SHELF, (m) => {
+      m.tables.pop()
+      m.tables[0].columns[1].choices = 'A\nB'
+      m.migrations.push({ id: 'tidy', fromVersion: '0.2.0', toVersion: '0.3.0', operations: [
+        { kind: 'dropTable', table: note, destructive: true },
+        { kind: 'alterColumn', table: 'shelf.item', column: 'sku', destructive: true, from: { choices: 'A\nB\nC' }, to: { choices: 'A\nB' } },
+      ] })
+    })
+    const report = await validate({ paths: [root], since: 'HEAD' })
+    expect(report.errors).toEqual([])
+    expect(report.needsOwner!.map((item) => item.message)).toEqual([
+      expect.stringContaining('drops the Table shelf.note and its rows'),
+      expect.stringContaining('alters shelf.item.sku destructively'),
+    ])
+  })
+
+  test('a commit with no ancestor in common is compared as it stands', async () => {
+    const { root, edit } = committed()
+    git(root, 'checkout', '-q', '--orphan', 'apart')
+    edit(SHELF, (m) => { m.permissions.pop() })
+    git(root, 'add', '-A')
+    git(root, 'commit', '-q', '-m', 'apart')
+    git(root, 'checkout', '-q', 'main')
+    const report = await validate({ paths: [root], since: 'apart' })
+    expect(messages(report.needsOwner!)).toContain('stock.bin')
+  })
+
+  test('an earlier manifest the platform no longer reads is still compared', async () => {
+    const { root, edit } = committed((change) => change(SHELF, (m) => { m.roles = 'Shelf Clerk' }))
+    edit(SHELF, (m) => { m.roles = ['Shelf Clerk'] })
+    const report = await validate({ paths: [root], since: 'HEAD' })
+    expect(report.errors).toEqual([])
+    expect(report.needsOwner).toEqual([expect.objectContaining({ kind: 'access', app: 'shelf', message: expect.stringContaining('roles') })])
+  })
+
+  test('a folder that is in no repository cannot say what changed: an error, once', async () => {
+    const { root } = repo()
+    const report = await validate({ paths: [root], since: 'HEAD' })
+    expect(report.errors).toEqual([expect.objectContaining({ message: expect.stringContaining('--since HEAD: not a commit of this repository') })])
+  })
+
+  test('a new step that changes who may reach a Table is listed', async () => {
+    const { root, edit } = committed()
+    edit('apps/shelf/package.json', (p) => { p.version = '0.3.0' })
+    edit(SHELF, (m) => {
+      m.migrations.push({ id: 'item_decides_scope', fromVersion: '0.2.0', toVersion: '0.3.0', operations: [{ kind: 'markDecidesScope', table: 'shelf.item' }] })
+      m.tables[0].decides_scope = true
+    })
+    const report = await validate({ paths: [root], since: 'HEAD' })
+    expect(report.errors).toEqual([])
+    expect(report.needsOwner).toEqual([expect.objectContaining({ kind: 'access', app: 'shelf', message: expect.stringContaining('changes who may reach shelf.item (markDecidesScope)') })])
+  })
+
   test('other declarations of who may see or do what are listed by their key', async () => {
     const { root, edit } = committed()
     edit(SHELF, (m) => { m.roles.push('Shelf Lead') })
@@ -327,10 +424,49 @@ describe('the report people read', () => {
     expect(text).toContain('20 changes need an owner.')
   })
 
+  test('an app or an instance that was read and still has errors is marked, with each error under it', async () => {
+    const { root } = repo((edit) => {
+      edit(SHELF, (m) => { m.tables[0].columns[2].reference_table = 'stock.shelf' })
+      edit('instances/main/instance-settings.json', (s) => { s.settings['Made Up Table'] = [] })
+    })
+    const text = formatReport(await validate({ paths: [root] }))
+    expect(text).toMatch(/✗ apps\/shelf\n +.*stock\.shelf/)
+    expect(text).toMatch(/✗ instances\/main\n +.*Made Up Table/)
+    expect(text).toMatch(/✓ stock 0\.1\.0/)
+  })
+
   test('errors are shown under the folder they are in, and the result counts them', async () => {
     const { root } = repo((edit) => edit('apps/shelf/package.json', (p) => { p.version = '0.3.0' }))
     const text = formatReport(await validate({ paths: [root] }))
     expect(text).toMatch(/✗ apps\/shelf\n +Migration history does not reach the package version/)
     expect(text).toContain('Not valid: 1 error.')
+  })
+})
+
+describe('the command', () => {
+  test('it prints the report and exits 0 when everything is valid, 1 when something is wrong', async () => {
+    const valid = await runMain(main, [fixture, `--cwd=${dirname(fixture)}`])
+    expect(valid).toMatchObject({ code: 0, stderr: '' })
+    expect(valid.stdout).toMatch(/✓ shelf 0\.2\.0 +validate\/apps\/shelf/)
+    expect(valid.stdout).toMatch(/Valid: 2 apps, 1 instance\. \(\d+(\.\d+)?s\)\n$/)
+
+    const { root } = repo((edit) => edit('apps/shelf/package.json', (p) => { p.version = '9.9.9' }))
+    const broken = await runMain(main, [root])
+    expect(broken.code).toBe(1)
+    expect(broken.stdout).toContain('✗')
+  })
+
+  test('--json prints the report as JSON with the seconds it took, and --since takes a commit either way', async () => {
+    const { root } = committed()
+    for (const since of [['--since', 'HEAD'], ['--since=HEAD']]) {
+      const { code, stdout } = await runMain(main, [root, '--json', ...since])
+      expect(code).toBe(0)
+      expect(JSON.parse(stdout)).toMatchObject({ ok: true, needsOwner: [], seconds: expect.any(Number) })
+    }
+  })
+
+  test('an option it does not know, or --since with no commit, exits 2 and says why', async () => {
+    expect(await runMain(main, ['--frobnicate'])).toEqual({ code: 2, stdout: '', stderr: 'Featherbase: Unknown option --frobnicate. Run featherbase validate --help\n' })
+    expect(await runMain(main, ['--since'])).toEqual({ code: 2, stdout: '', stderr: 'Featherbase: --since takes a commit, like --since origin/main\n' })
   })
 })

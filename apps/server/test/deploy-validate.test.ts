@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach, describe, expect, vi } from 'vitest'
+import { sql } from '../src/db'
 import { showWhatNeedsAnOwner } from '../src/deploy-instance'
 import { test } from './pg-test'
 
@@ -41,6 +42,20 @@ describe('what a deploy shows before it changes the instance', () => {
       'validate: this deploy changes one thing that needs an owner (shown, not refused):',
       '  - instance-apps/shelf: grant added: Shelf Clerk on stock.bin (read)',
     ].join('\n'))
+  })
+
+  test('with nothing passed in, the installed apps are read from the instance', async () => {
+    vi.stubEnv('FEATHERBASE_APP_PATHS', JSON.stringify([join(image, 'instance-apps/shelf'), join(image, 'instance-apps/stock')]))
+    for (const app of ['shelf', 'stock']) {
+      const manifest = JSON.parse(readFileSync(join(image, `instance-apps/${app}/featherbase.json`), 'utf8'))
+      await sql`insert into installed_app (name, manifest, enabled, runtime_package) values (${app}, ${sql.json(manifest)}, true, true)`
+    }
+    expect(await shown()).toBe('validate: nothing in this deploy needs an owner')
+  })
+
+  test('an error in the instance is shown too, and the deploy goes on', async () => {
+    vi.stubEnv('FEATHERBASE_APP_PATHS', JSON.stringify([join(image, 'instance-apps/shelf'), join(image, 'instance-apps/stock'), join(image, 'instance-apps/gone')]))
+    expect(await shown({ installed: new Map() })).toContain('validate: instance-apps/gone: No such folder')
   })
 
   test('what it cannot check never stops the deploy', async () => {
