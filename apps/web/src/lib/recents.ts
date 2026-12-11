@@ -509,14 +509,15 @@ export function uniqueByDisplay<T extends RecentEntry>(entries: T[]): T[] {
 /** The names more than one of these entries shows (a row's own name aside):
  *  such an entry says what sets it apart, its filters or its view. */
 export function sharedNames(entries: Parameters<typeof displayEntry>[0][]): Set<string> {
-  // Only where the detail tells them apart: two rows of one name and one detail stay as they are.
-  const details = new Map<string, Set<string>>()
+  const seen = new Set<string>()
+  const twice = new Set<string>()
   for (const e of entries) {
     const shown = displayEntry(e)
     if (shown.row) continue
-    details.set(shown.label, (details.get(shown.label) ?? new Set()).add(shown.sub ?? ''))
+    if (seen.has(shown.label)) twice.add(shown.label)
+    seen.add(shown.label)
   }
-  return new Set([...details].filter(([, subs]) => subs.size > 1).map(([label]) => label))
+  return twice
 }
 
 /** Compact relative age for recents rows: "now", "5m", "3h", "2d". */
