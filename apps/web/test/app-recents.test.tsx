@@ -49,7 +49,7 @@ function openAppPage(as: TestClient, { at = '/barproof/', row = '/barproof/', le
   const sidebar = document.createElement('featherbase-sidebar')
   setSidebarRows({ sections: [{ id: 'notes', items: [{ label: 'Notes', address: row, icon: 'list' }] }] })
   document.body.append(sidebar)
-  return { sidebar, inside: within(sidebar.shadowRoot as unknown as HTMLElement) }
+  return { sidebar, inside: within(sidebar.shadowRoot as unknown as HTMLElement), bar: within(host.shadowRoot as unknown as HTMLElement) }
 }
 
 /** A record link as RecordLink draws one on an app's page, going to `href`. */
@@ -159,4 +159,77 @@ test("an app's page opens from the Admin's sidebar with a full page load", async
   const recents = await screen.findByTestId('sidebar-recents', {}, WAIT)
   fireEvent.click(await within(recents).findByRole('link', { name: /Notes/ }, WAIT))
   expect(assign).toHaveBeenCalledWith('/barproof/')
+})
+
+test('Only places the person may open', async ({ admin, createUser }) => {
+  await installBarProof(admin)
+  const reader = await createUser({ roles: ['Bar Reader'] })
+  const now = Date.now()
+  await reader.post('/api/events', {
+    events: [
+      // An Admin address, kept from a time they could use the Admin, and a page of an app they cannot open.
+      openedAt('list:barproof.note?', 'list', 'barproof.note', '/featherbase/admin/table/barproof.note', now - 30_000),
+      openedAt('page:/goneapp/#jobs', 'page', 'Gone Jobs', '/goneapp/#jobs', now - 20_000, 'Gone app'),
+    ],
+  })
+  const { inside, bar } = openAppPage(reader)
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  await within(recents).findByRole('link', { name: /Notes/ }, WAIT)
+  expect(within(recents).getAllByTestId('sidebar-recent').map((entry) => entry.getAttribute('href'))).toEqual(['/barproof/'])
+  // The command bar offers the same.
+  fireEvent.click(inside.getByTestId('command-field'))
+  await waitFor(() => expect(bar.getAllByTestId('awesomebar-recent').map((entry) => entry.textContent)).toEqual([expect.stringContaining('Notes')]), WAIT)
+})
+
+test("an app's place is not offered once the person cannot open the app", async ({ admin }) => {
+  await installBarProof(admin)
+  await admin.post('/api/events', { events: [openedAt('page:/goneapp/#jobs', 'page', 'Gone Jobs', '/goneapp/#jobs', Date.now() - 20_000, 'Gone app')] })
+  const { inside } = openAppPage(admin)
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  await within(recents).findByRole('link', { name: /Notes/ }, WAIT)
+  expect(within(recents).queryByRole('link', { name: /Gone Jobs/ })).not.toBeInTheDocument()
+})
+
+test('a page several open rows name is one place, under their words together', async ({ admin }) => {
+  await installBarProof(admin)
+  window.history.replaceState(null, '', '/barproof/#view=all&type=backfill')
+  const leave = vi.fn()
+  const { inside } = openAppPage(admin, { at: '/barproof/#view=all&type=backfill', leave })
+  // As Tickets does: the view's row is at the page's own address; the chosen type's row would clear the type.
+  act(() => setSidebarRows({
+    current: ['#view=all&type=backfill', '#view=all'],
+    sections: [
+      { id: 'views', items: [{ label: 'All tickets', address: '#view=all&type=backfill', icon: 'list' }] },
+      { id: 'types', items: [{ label: 'Backfill', address: '#view=all', icon: 'tag' }, { label: 'Access request', address: '#view=all&type=access', icon: 'tag' }] },
+    ],
+  }))
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  const entry = await within(recents).findByRole('link', { name: /All Tickets · Backfill/ }, WAIT)
+  expect(entry).toHaveAttribute('href', '/barproof/#view=all&type=backfill')
+})
+
+test("a page keeps one entry when the app rewrites its row's address", async ({ admin }) => {
+  await installBarProof(admin)
+  const { inside } = openAppPage(admin, { at: '/barproof/?report=sales', row: '/barproof/?report=sales' })
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  await within(recents).findByRole('link', { name: /Notes/ }, WAIT)
+  // As Dash does when a picker moves: the same row, at a new address.
+  window.history.replaceState(null, '', '/barproof/?store=9&report=sales')
+  act(() => setSidebarRows({ current: '/barproof/?store=9&report=sales', sections: [{ id: 'notes', items: [{ label: 'Notes', address: '/barproof/?store=9&report=sales', icon: 'list' }] }] }))
+  await new Promise((done) => setTimeout(done, 300))
+  expect(within(recents).getAllByRole('link', { name: /Notes/ })).toHaveLength(1)
+})
+
+test("a record the server titles for no one is listed under the name its link showed", async ({ admin, createUser }) => {
+  await installBarProof(admin)
+  const reader = await createUser({ roles: ['Bar Reader'] })
+  const { inside } = openAppPage(reader)
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  // RecordLink's shape: the name in its first element. The reader cannot read Person rows.
+  const link = recordLinkOnPage('Person', 'Administrator', '/barproof/?person=Administrator')
+  link.innerHTML = '<span>Asha Leader</span> <span>· E1001</span>'
+  fireEvent.click(link)
+  const entry = await within(recents).findByRole('link', { name: /Asha Leader/ }, WAIT)
+  expect(entry).toHaveAttribute('href', '/barproof/?person=Administrator')
+  expect(entry.querySelector('[data-record-link]')).toHaveAttribute('data-row', 'Administrator')
 })

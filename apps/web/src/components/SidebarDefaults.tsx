@@ -297,7 +297,7 @@ function SidebarRecentRow({
       <span className="min-w-0 flex-1 truncate">
         {differs(entry, shared)
           ? <span data-testid="recent-differs"><RecentSub entry={entry} /></span>
-          : shown.row ? <RecentRecord table={shown.row.table} rowId={shown.row.rowId} /> : <EntryLabel entry={entry} />}
+          : shown.row ? <RecentRecord table={shown.row.table} rowId={shown.row.rowId} name={shown.row.name} /> : <EntryLabel entry={entry} />}
       </span>
       {frequent && <span aria-hidden className={`text-xs ${GROUP_TONE.amber}`}>★</span>}
       <span className="shrink-0 text-xs tabular-nums text-ink-subtle">{meta}</span>
@@ -308,6 +308,6 @@ function SidebarRecentRow({
 
 /** A remembered record, inside its row's link (AGENTS.md § UI rules: every record shown is a RecordLink).
  *  The sidebar offers only rows the server still titles for this reader (#898), so the title is there. */
-function RecentRecord({ table, rowId }: { table: string; rowId: string }) {
-  return <RecordLink inLink table={table} rowId={rowId} name={useRowTitle(table, rowId)} />
+function RecentRecord({ table, rowId, name }: { table: string; rowId: string; name?: string }) {
+  return <RecordLink inLink table={table} rowId={rowId} name={useRowTitle(table, rowId) ?? name} />
 }

@@ -91,14 +91,12 @@ function warnUnknownSections(app: string, declared: readonly SidebarSection[], g
   }
 }
 
-/** The row open now, the deepest one: a nested row before the row it is under. */
-export function openRow(sections: readonly ShownSection[]): { label: string; address: string } | undefined {
-  for (const { items } of sections) {
-    for (const item of items) {
-      const child = item.children?.find((row) => row.current)
-      if (child ?? item.current) return child ?? item
-    }
-  }
+/** The rows open now, as drawn: a nested row stands for the row it is under. */
+export function openRows(sections: readonly ShownSection[]): { label: string; address: string }[] {
+  return sections.flatMap(({ items }) => items.flatMap((item) => {
+    const nested = item.children?.filter((row) => row.current) ?? []
+    return nested.length ? nested : item.current ? [item] : []
+  }))
 }
 
 export function AppSidebarSections({ app, title = app }: { app: string; title?: string }) {
@@ -113,6 +111,6 @@ export function AppSidebarSections({ app, title = app }: { app: string; title?: 
   const here = usePageHref()
   // #1549: the page open now is a recent place. Read from the rows the app gave on this page (never the ones
   // remembered from the last), once its declared rows are known.
-  useAppVisits({ name: app, title }, catalog.data ? openRow(shownAppSections(declared, given, here)) : undefined)
+  useAppVisits({ name: app, title }, catalog.data ? openRows(shownAppSections(declared, given, here)) : [])
   return <SidebarSections sections={shownAppSections(declared, rows, here)} links="page" />
 }

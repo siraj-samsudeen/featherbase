@@ -455,8 +455,9 @@ interface EntryDisplay {
   kind: RecentKind
   label: string
   sub?: string
-  /** Set for a row: whose title to show in place of its id. */
-  row?: { table: string; rowId: string }
+  /** Set for a row: whose title to show in place of its id. `name`: the words its link showed when it was
+   *  opened inside an app (#1549), for a reader the server gives no title. */
+  row?: { table: string; rowId: string; name?: string }
 }
 
 /**
@@ -479,8 +480,11 @@ export function displayEntry(entry: {
     const title = adminPathTitle(entry.path)
     if (title) return { kind: 'page', label: title }
   }
-  if (kind === 'row' && entry.sub && entry.key === `row:${entry.sub}/${entry.label}`)
-    return { kind, label: entry.label, sub: entry.sub, row: { table: entry.sub, rowId: entry.label } }
+  // A row's identity is its key (row:<Table>/<id>); its label is the id, or the name its link showed (#1549).
+  if (kind === 'row' && entry.sub && entry.key.startsWith(`row:${entry.sub}/`)) {
+    const rowId = entry.key.slice(`row:${entry.sub}/`.length)
+    if (rowId) return { kind, label: entry.label, sub: entry.sub, row: { table: entry.sub, rowId, ...(entry.label !== rowId && { name: entry.label }) } }
+  }
   return { kind, label: entry.label, sub: entry.sub }
 }
 
@@ -505,15 +509,14 @@ export function uniqueByDisplay<T extends RecentEntry>(entries: T[]): T[] {
 /** The names more than one of these entries shows (a row's own name aside):
  *  such an entry says what sets it apart, its filters or its view. */
 export function sharedNames(entries: Parameters<typeof displayEntry>[0][]): Set<string> {
-  const seen = new Set<string>()
-  const twice = new Set<string>()
+  // Only where the detail tells them apart: two rows of one name and one detail stay as they are.
+  const details = new Map<string, Set<string>>()
   for (const e of entries) {
     const shown = displayEntry(e)
     if (shown.row) continue
-    if (seen.has(shown.label)) twice.add(shown.label)
-    seen.add(shown.label)
+    details.set(shown.label, (details.get(shown.label) ?? new Set()).add(shown.sub ?? ''))
   }
-  return twice
+  return new Set([...details].filter(([, subs]) => subs.size > 1).map(([label]) => label))
 }
 
 /** Compact relative age for recents rows: "now", "5m", "3h", "2d". */
