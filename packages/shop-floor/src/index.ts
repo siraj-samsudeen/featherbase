@@ -46,3 +46,4 @@ export { TOP_LAYER_COVER, placeCard, useTopLayer, useTopLayerCover, type TopLaye
 export { PartsBar, partsText, type Part } from './PartsBar'
 export { ChipButton, ChoiceChip } from './ChipButton'
 export { LookOnly, Writes, WRITE_ATTRIBUTE, actAs, forgetViewing, isWriteControl, isWriteField, loadViewing, useViewing, viewingOf, type Viewing } from './LookOnly'
+export { FilterBar, choiceWords, choicesIn, filterRows, useFilterBar, withChoice, withChoices, type FilterBarState, type FilterChoices, type FilterDropdown, type FilterLevel, type FilterOption, type FilterResult } from './FilterBar'

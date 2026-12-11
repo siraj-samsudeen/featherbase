@@ -26,7 +26,7 @@ describe('the rule', () => {
   test('offers every value the rows have, labelled, in order', () => {
     const r = filterRows(TASKS, {}, LEVELS)
     expect(keys(r)).toEqual(['team', 'project', 'owner'])
-    expect(r.dropdowns[1].options).toEqual([{ value: 'P2', label: 'P2 Lighting', count: 1 }, { value: 'P1', label: 'P1 Shelving', count: 2 }, { value: 'P3', label: 'P3 Signage', count: 2 }])
+    expect(r.dropdowns[1].options).toEqual([{ value: 'P1', label: 'P1 Shelving', count: 2 }, { value: 'P2', label: 'P2 Lighting', count: 1 }, { value: 'P3', label: 'P3 Signage', count: 2 }])
     expect(r.rows).toHaveLength(5)
   })
   test('draws no dropdown for a level with one value; a row with no value at a level is not a choice there', () => {
@@ -35,13 +35,13 @@ describe('the rule', () => {
   })
   test('narrows each level by the ones above it', () => {
     const r = filterRows(TASKS, { team: 'North' }, LEVELS)
-    expect(r.dropdowns[1].options.map(o => o.value)).toEqual(['P2', 'P1'])
+    expect(r.dropdowns[1].options.map(o => o.value)).toEqual(['P1', 'P2'])
     expect(r.rows.map(t => t.id)).toEqual(['T1', 'T2', 'T3'])
   })
   test('shows what a choice implies above it, without holding it as a choice', () => {
-    const r = filterRows(TASKS, { project: 'P2' }, LEVELS)
+    const r = filterRows(TASKS, { project: 'P1' }, LEVELS)
     expect(r.dropdowns[0].value).toBe('North')
-    expect(r.chosen).toEqual({ project: 'P2' })
+    expect(r.chosen).toEqual({ project: 'P1' })
     expect(r.dropdowns[2].value).toBeNull()
   })
   test('lets go of a value the rows no longer have, or one the level above has left out', () => {
