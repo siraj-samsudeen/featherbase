@@ -2,7 +2,7 @@
 // test inside a transaction that is rolled back. An app's test imports from here
 // and from nowhere else in the platform (pnpm check:app-imports).
 //
-// Decided in the owner's absence (11-Dec-2026, #1538, ADR 0030): the kit runs the
+// Decided in the owner's absence (11-Dec-2026, #1538, ADR 0029): the kit runs the
 // platform's own server code, not a second implementation and not HTTP against an
 // image. Every name is listed; add one here when a test needs it.
 

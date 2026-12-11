@@ -28,15 +28,17 @@ For delivery:
 
 ## Decision Outcome
 
-**The surface is three packages, each depended on by name.**
+**The surface is four packages, each depended on by name.**
 
 | Package | Holds | Who imports it |
 |---|---|---|
 | `@featherbase/shop-floor` | the UI: components, theme, format, sidebar, hierarchy, icons, stylesheet | an app's pages |
 | `@featherbase/app-sdk` | page addresses, the shapes the platform checks, the scope rule, the server module's types | an app's source and tests |
+| `@featherbase/app-test-kit` | the real server for an app's platform tests: the rolled-back test fixture, the server functions those tests call, a Vitest preset | an app's `platform-test/` |
 | `tickets` (its `exports` only) | the report-feedback contract another app raises a ticket with | an app that raises tickets |
 
-`packages/app-sdk/src/index.ts` lists every name; nothing is exported by `*`. `shared` stays a
+`packages/app-sdk/src/index.ts` and `packages/app-test-kit/src/index.ts` list every name; nothing
+is exported by `*`. `shared` stays a
 workspace package with no name outside: an app never imports it. An app importing anything else by
 a path that leaves its folder fails `pnpm check:app-imports`.
 
@@ -70,8 +72,31 @@ folder.
   `packages/app-sdk/src/index.ts`, in the platform, where it is reviewed as public surface.
 - Changing a package's file changes the checksum in every app lockfile at the next pin bump. That
   is the pin working.
-- **Not solved here:** an app's *platform tests* (Dash's `platform-test/` and `frontend-test/`,
-  Tasker's integration config) run inside `apps/server` and import its internals. They still need
-  the platform's source. `tools/check-app-imports.baseline.json` counts them per file; a count may
-  only go down. What replaces them is its own decision: tests over HTTP against the published
-  image, or a test runner the platform ships.
+- The platform's own HTTP tests of Tasker (`apps/server/test/tasker-*.test.ts`) stay the platform's.
+  Their Vitest config moved from Tasker's folder to `tools/`.
+
+## Platform tests: decided in the owner's absence
+
+An app's platform tests ran *inside* `apps/server`: a script copied them into its `test/` folder,
+and they imported fifteen of the server's files by path. The owner was asked how such tests should
+run from an app's own repository and was away. The manager session decided on 11-Dec-2026, to be
+confirmed or reversed by the owner:
+
+**The platform ships a test kit, `@featherbase/app-test-kit`, that runs the platform's own server
+code in the test's process.** Considered and not chosen: tests over HTTP against the published
+image (kept as the fallback; it would mean rewriting every test that reads the database or calls a
+server function, and needs Docker to run one test), and a second, lighter implementation of the
+platform for tests (it would drift from the real one).
+
+- The kit's tarball carries the server (source, migrations, test harness) and `shared` inside, the
+  same way the other packages carry `shared`. The app installs what the server needs from the
+  registry.
+- A test imports the fixture and the server functions it calls from the kit, by name. The kit's
+  `platformTests()` preset gives the app's own Vitest the settings the server's suite runs with:
+  one file at a time, the database migrated first, the kit's TypeScript compiled, and one copy of
+  Vitest and of React shared between the kit and the app.
+- The tests need a PostgreSQL test database (`DATABASE_URL`), as before.
+
+Cost: the kit's exports are server functions, so they are surface the platform now has to keep or
+change with care. The list is short and each name is there because a test uses it. If the owner
+prefers the image, the tests' imports are already in one place to change.
