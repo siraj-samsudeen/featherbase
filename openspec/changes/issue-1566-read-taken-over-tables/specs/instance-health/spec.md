@@ -11,8 +11,9 @@ SHALL be a warning, never a fault.
 
 #### Scenario: A linked Table that lost a column the app reads
 
-- **WHEN** an app reads Placement's "label" as a linked base Table, and the
-  instance removes that column
-- **THEN** the app's "Linked Tables can be read" check warns, naming Placement
-  and "label"
-- **AND** once the column is back the check passes
+```gherkin
+Given an app that reads Placement's "label" as a linked base Table
+When the instance removes that column
+Then the app's "Linked Tables can be read" check warns, naming Placement and "label"
+And once the column is back the check passes
+```
