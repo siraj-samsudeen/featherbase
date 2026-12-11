@@ -5,14 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { LookOnly, RecordLink, Writes, actAs, forgetViewing, loadViewing, viewingOf } from '@featherbase/shop-floor'
 
-beforeEach(() => { Object.assign(HTMLElement.prototype, { showPopover: vi.fn(), hidePopover: vi.fn() }) })
-afterEach(() => {
-  cleanup()
-  vi.unstubAllGlobals()
-  forgetViewing()
-  delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
-  delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
-})
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); forgetViewing() })
 
 describe('what /api/view_as says', () => {
   test('viewing as someone only looks; acting as them does not', () => {
