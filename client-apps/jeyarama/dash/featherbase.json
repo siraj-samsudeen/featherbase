@@ -3741,6 +3741,12 @@
       "fromVersion": "0.13.55",
       "toVersion": "0.13.56",
       "operations": []
+    },
+    {
+      "id": "platform_report_filters",
+      "fromVersion": "0.13.56",
+      "toVersion": "0.13.57",
+      "operations": []
     }
   ],
   "baseTables": {

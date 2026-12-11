@@ -1,0 +1,62 @@
+# Embedded Reports
+
+## ADDED Requirements
+
+### Requirement: A report is sent only what the reader reaches
+A report built elsewhere SHALL be opened for a reader with filters filled from the places that reader covers, and nothing wider. A place names where the reader works (a branch) and, sometimes, only a part of it (some product lines).
+
+#### Scenario: Asha sees only her part of a branch
+
+```gherkin
+Given Asha covers the whole of branch "B1" and only product lines "1001" and "1002" of branch "B2"
+When a report that takes one branch is opened for her on branch "B2"
+Then the report is sent branch "B2" with product lines "1001" and "1002", and nothing about branch "B1"
+```
+
+#### Scenario: Asha sees the whole of a branch she covers whole
+
+```gherkin
+Given Asha covers the whole of branch "B1" and only product lines "1001" and "1002" of branch "B2"
+When a report that takes one branch is opened for her on branch "B1"
+Then the report is sent branch "B1" as a whole branch
+```
+
+### Requirement: A report that cannot show a reader's reach is refused
+When a report's filters cannot express what a reader covers, the report SHALL be refused with the reason, never opened wider.
+
+#### Scenario: A whole-branch report for someone with only part of one
+
+```gherkin
+Given Asha covers only product lines "1001" and "1002" of branch "B2"
+When a report that shows whole branches is opened for her
+Then it is refused because it covers whole branches only, and nothing is sent
+```
+
+#### Scenario: A branch outside her reach
+
+```gherkin
+Given Asha covers only product lines "1001" and "1002" of branch "B2"
+When a report that takes one branch is opened for her on branch "B9"
+Then it is refused because the branch is not hers, and nothing is sent
+```
+
+### Requirement: A long reach is sent short, never wider
+Where product-line codes nest by their leading digits, a reader's reach SHALL be sent as the shortest leading digits they hold completely, so a reader of many whole lines opens a report as easily as a reader of one. Leading digits are sent only when the reader holds every code under them.
+
+#### Scenario: Asha holds every line starting with "10"
+
+```gherkin
+Given the product lines are "1001", "1002" and "2001"
+And Asha covers product lines "1001" and "1002" of branch "B2"
+When a report that takes each branch's reach is opened for her
+Then branch "B2" is sent as "10"
+```
+
+#### Scenario: One line under "10" is not hers
+
+```gherkin
+Given the product lines are "1001", "1002", "1003" and "2001"
+And Asha covers product lines "1001" and "1002" of branch "B2"
+When a report that takes each branch's reach is opened for her
+Then branch "B2" is sent as "1001" and "1002"
+```
