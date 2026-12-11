@@ -1,7 +1,7 @@
 // #1536: one client for an app's page to talk to the platform, in Shop Floor, instead of one written per app.
 // The platform is played by a stand-in `fetch`; the app is a made-up one, "orders".
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, myPlaces, runningApp, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
+import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, myPlaces, runningApp, signedIn, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
 
 type Answer = { status: number; body?: unknown }
 const sent = () => vi.mocked(fetch).mock.calls.map(([path, init]) => ({
@@ -192,6 +192,34 @@ describe("a Table's rows, from an app's page", () => {
     expect(calls[0].query.filters).toBeUndefined()
   })
 
+  it("reads in the Table's own order when the page asks for none, and asks for row_id once (#1561)", async () => {
+    serve(page(3))
+    await lines.rows(['row_id', 'qty'], { orderBy: null })
+    expect(calls[0].query.order_by).toBeUndefined()
+    expect(calls[0].query.fields).toBe(JSON.stringify(['row_id', 'qty']))
+  })
+
+  it('lists the people who may be named on the Table (#1561)', async () => {
+    serve(() => ({ status: 200, body: { data: [{ row_id: 'P1', full_name: 'Asha Made-Up' }] } }))
+    expect(await lines.members<{ row_id: string; full_name: string }>()).toEqual([{ row_id: 'P1', full_name: 'Asha Made-Up' }])
+    expect(calls[0]).toMatchObject({ path: '/api/table_members/orders.order%20line', method: 'GET' })
+  })
+
+  it("uploads a private file for the Table, and answers where it is kept; a refusal carries the platform's words (#1561)", async () => {
+    const forms: FormData[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      forms.push(init?.body as FormData)
+      expect(url).toBe('/api/upload_file')
+      expect(init?.headers).toEqual({ 'X-Featherbase-App-Version': 'orders@1.2.0' })
+      return forms.length === 1 ? new Response(JSON.stringify({ file_url: '/private/files/a.png' }), { status: 200 })
+        : new Response(JSON.stringify({ error: { message: 'That file is too large' } }), { status: 413 })
+    }))
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    expect(await lines.uploadPrivate(file)).toBe('/private/files/a.png')
+    expect([forms[0].get('is_private'), forms[0].get('ref_table'), (forms[0].get('file') as File).name]).toEqual(['1', 'orders.order line', 'a.png'])
+    expect(await lines.uploadPrivate(file).catch(e => e)).toMatchObject({ message: 'That file is too large', status: 413 })
+  })
+
   it('reads many pages a few at a time, never all at once', async () => {
     let open = 0, most = 0
     calls.length = 0
@@ -263,5 +291,14 @@ describe('how many places the person has', () => {
   it('a failed answer is thrown, never read as none: a lapsed sign-in still signs in again', async () => {
     stub({ '/api/my_places': { status: 401 } })
     expect(await myPlaces().catch(e => e)).toMatchObject({ status: 401 })
+  })
+})
+
+describe('who is signed in', () => {
+  it("is the platform's answer; a lapsed sign-in is thrown with its status (#1561)", async () => {
+    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1', roles: ['Orders Member'] } } })
+    expect(await signedIn<{ row_id: string; roles: string[] }>()).toEqual({ row_id: 'P1', roles: ['Orders Member'] })
+    stub({ '/api/whoami': { status: 401 } })
+    expect(await signedIn().catch(e => e)).toMatchObject({ status: 401 })
   })
 })
