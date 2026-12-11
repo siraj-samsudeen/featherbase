@@ -31,13 +31,6 @@ export const validators = accessValidators
 /** The places each person covers: by business roles, or by the old rules, as dash.access_source says (#1277). */
 export const scopeProviders = { org_chart: dashScopeProvider() }
 
-/** Where MotherDuck serves embedded Dives (featherbase.json's `frameOrigins`) and mints their sessions. */
-export const EMBED_ORIGIN = 'https://embed-motherduck.com'
-const EMBED_API = 'https://api.motherduck.com'
-
-/** How long the embed API has to mint a session; the platform puts no limit on an outbound read. */
-export const EMBED_API_TIMEOUT_MS = 10_000
-
 /** What the platform hands a read handler (the part this module uses). */
 interface ReadContext {
   user: string
@@ -67,12 +60,6 @@ interface ReadContext {
 type ScopedContext = Required<ReadContext>
 
 export const platformVersion = '2026-10'
-
-// Swappable for the tests: MotherDuck's embed API is the network boundary.
-let embedFetch: typeof fetch | null = null
-export function setEmbedFetch(f: typeof fetch | null) {
-  embedFetch = f
-}
 
 /** #1277: what decides Dash access for this request. */
 const sourceOf = (ctx: ScopedContext) => accessSource(ctx.baseTables as Base)
@@ -302,20 +289,6 @@ function diveEvent(ctx: ScopedContext, what: 'timed_out' | 'opened_on_retry' | '
   return { recorded: true }
 }
 
-/** #1391: how much of MotherDuck's answer to a refused session the log keeps. */
-export const LOGGED_ANSWER_CHARS = 500
-
-/** MotherDuck's answer for the log: every secret the read holds blanked, then cut short. */
-function loggedAnswer(text: string, secrets: Readonly<Record<string, string>>): string {
-  let safe = text
-  // Longest first, so a secret that contains another is blanked whole.
-  for (const secret of Object.values(secrets).filter(Boolean).sort((a, b) => b.length - a.length)) safe = safe.split(secret).join('[secret]')
-  return safe.slice(0, LOGGED_ANSWER_CHARS)
-}
-
-/** MotherDuck's answer to an embed request too large to take: the page says so, not "couldn't open". */
-const TOO_LARGE = 413
-
 async function openDive(ctx: ScopedContext, report: ReportRecord | null, everyCode?: readonly string[]) {
   if (!report) { logRefusal(ctx, namedReport(ctx), 'no_access'); return { refused: 'no_access' } }
   noteReport(ctx, report.report_key)
@@ -330,49 +303,24 @@ async function openDive(ctx: ScopedContext, report: ReportRecord | null, everyCo
   const origin = appOrigin((ctx.payload as { app_origin?: unknown } | undefined)?.app_origin)
   const filters = diveFilters(report, ctx.reports, { store, month, periodEnd: period.period_end, appOrigin: origin, everyCode })
   if ('refused' in filters) { logRefusal(ctx, report.report_key, filters.refused); return { refused: filters.refused } }
-  const body = JSON.stringify({ username: account, initial_state: filters.state })
+  // #1555: the platform's Dive engine mints the session; what follows is Dash's own record of it.
+  const opened = await ctx.reports.open({ engine: 'motherduck_dive', id: report.dive_id, account, token, state: filters.state })
   // #1269: the request's size, for whoever runs the instance: the reach is what grows.
-  const bytes = Buffer.byteLength(body)
-  let failure: string | undefined
-  let answer: string | undefined
-  let session: string | undefined
-  let tooLarge = false
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), EMBED_API_TIMEOUT_MS)
-  try {
-    const response = await (embedFetch ?? fetch)(`${EMBED_API}/v1/dives/${encodeURIComponent(report.dive_id)}/embed-session`, {
-      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body,
-      signal: abort.signal,
-    })
-    const text = await response.text().catch(() => '')
-    const answered = (() => { try { return JSON.parse(text) as { session?: unknown } | null } catch { return null } })()
-    if (response.ok && typeof answered?.session === 'string') session = answered.session
-    else {
-      failure = `embed API answered HTTP ${response.status}`
-      answer = loggedAnswer(text, ctx.secrets)
-      tooLarge = response.status === TOO_LARGE
-    }
-  } catch (error) {
-    failure = abort.signal.aborted ? `embed API gave no answer in ${EMBED_API_TIMEOUT_MS} ms`
-      : `embed API unreachable: ${(error as Error)?.constructor?.name ?? 'error'}`
-  } finally {
-    clearTimeout(timer)
-  }
-  if (session !== undefined) {
+  const { bytes } = opened
+  if ('frame' in opened) {
     // `ready_signal`: the Dive posts { type: 'dash:dive-ready' } once it has drawn, and the
     // page waits for it rather than trusting the frame's load event.
     console.info(JSON.stringify({ event: 'dash_embed_session_opened', person: ctx.user, report: report.report_key, bytes }))
     // #1366: every report's open is one Access Log row, for any report, once its Dive's session is
     // minted. Outside the call's try: an Access Log that can't record fails the open as itself.
     await ctx.recordView({ record: report.report_key })
-    return { frame: `${EMBED_ORIGIN}/sandbox/#session=${encodeURIComponent(session)}`,
-      ...(report.ready_signal ? { ready_signal: true } : {}) }
+    return { frame: opened.frame, ...(report.ready_signal ? { ready_signal: true } : {}) }
   }
   // For whoever runs the instance (#1391): the person's opaque id, which report and Dive, the status and
   // MotherDuck's answer, cut short with every secret blanked.
   console.error(JSON.stringify({ event: 'dash_embed_session_failed', person: ctx.user, report: report.report_key, dive: report.dive_id,
-    message: failure, ...(answer === undefined ? {} : { body: answer }), bytes }))
-  return tooLarge ? { too_large: true } : { unreachable: true }
+    message: opened.failed, ...(opened.answer === undefined ? {} : { body: opened.answer }), bytes }))
+  return opened.tooLarge ? { too_large: true } : { unreachable: true }
 }
 
 /** Your sections and its approvals (#975), and giving reports (#1046). */
