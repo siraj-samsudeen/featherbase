@@ -3735,6 +3735,12 @@
       "fromVersion": "0.13.54",
       "toVersion": "0.13.55",
       "operations": []
+    },
+    {
+      "id": "shared_area_loader",
+      "fromVersion": "0.13.55",
+      "toVersion": "0.13.56",
+      "operations": []
     }
   ],
   "baseTables": {
