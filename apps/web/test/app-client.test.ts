@@ -203,6 +203,34 @@ describe("a Table's rows, from an app's page", () => {
     expect(calls[0].query.filters).toBeUndefined()
   })
 
+  it("reads in the Table's own order when the page asks for none, and asks for row_id once (#1561)", async () => {
+    serve(page(3))
+    await lines.rows(['row_id', 'qty'], { orderBy: null })
+    expect(calls[0].query.order_by).toBeUndefined()
+    expect(calls[0].query.fields).toBe(JSON.stringify(['row_id', 'qty']))
+  })
+
+  it('lists the people who may be named on the Table (#1561)', async () => {
+    serve(() => ({ status: 200, body: { data: [{ row_id: 'P1', full_name: 'Asha Made-Up' }] } }))
+    expect(await lines.members<{ row_id: string; full_name: string }>()).toEqual([{ row_id: 'P1', full_name: 'Asha Made-Up' }])
+    expect(calls[0]).toMatchObject({ path: '/api/table_members/orders.order%20line', method: 'GET' })
+  })
+
+  it("uploads a private file for the Table, and answers where it is kept; a refusal carries the platform's words (#1561)", async () => {
+    const forms: FormData[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      forms.push(init?.body as FormData)
+      expect(url).toBe('/api/upload_file')
+      expect(init?.headers).toEqual({ 'X-Featherbase-App-Version': 'orders@1.2.0' })
+      return forms.length === 1 ? new Response(JSON.stringify({ file_url: '/private/files/a.png' }), { status: 200 })
+        : new Response(JSON.stringify({ error: { message: 'That file is too large' } }), { status: 413 })
+    }))
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    expect(await lines.uploadPrivate(file)).toBe('/private/files/a.png')
+    expect([forms[0].get('is_private'), forms[0].get('ref_table'), (forms[0].get('file') as File).name]).toEqual(['1', 'orders.order line', 'a.png'])
+    expect(await lines.uploadPrivate(file).catch(e => e)).toMatchObject({ message: 'That file is too large', status: 413 })
+  })
+
   it('reads many pages a few at a time, never all at once', async () => {
     let open = 0, most = 0
     calls.length = 0
@@ -274,5 +302,34 @@ describe('how many places the person has', () => {
   it('a failed answer is thrown, never read as none: a lapsed sign-in still signs in again', async () => {
     stub({ '/api/my_places': { status: 401 } })
     expect(await myPlaces().catch(e => e)).toMatchObject({ status: 401 })
+  })
+})
+
+describe("the sign-in this browser tab stored (#1561)", () => {
+  const kept = appClient('orders', '1.2.0', { storedSignIn: true })
+  it('an app that asks for it sends that sign-in ahead of the cookie, on every kind of call; without one, the cookie alone', async () => {
+    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1' } }, '/api/app_reads/orders/open': { status: 200, body: { result: 1 } },
+      '/api/table/orders.order/O-1': { status: 200, body: { row_id: 'O-1' } }, '/api/upload_file': { status: 200, body: { file_url: '/f' } } })
+    await kept.signedIn()
+    window.localStorage.setItem('fc_token', 'tab-sign-in')
+    expect(await kept.signedIn<{ row_id: string }>()).toEqual({ row_id: 'P1' })
+    await kept.read('open')
+    await kept.table('orders.order').row('O-1')
+    await kept.table('orders.order').uploadPrivate(new File(['x'], 'a.png'))
+    const sentWith = vi.mocked(fetch).mock.calls.map(([, init]) => (init?.headers as Record<string, string>).Authorization)
+    expect(sentWith).toEqual([undefined, ...Array(4).fill('Bearer tab-sign-in')])
+  })
+
+  it('an app that does not ask for it goes by the cookie alone, as Dash and Forecasting do', async () => {
+    window.localStorage.setItem('fc_token', 'tab-sign-in')
+    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1' } }, '/api/app_reads/orders/open': { status: 200, body: { result: 1 } } })
+    await orders.signedIn()
+    await orders.read('open')
+    expect(sent().map(call => call.headers.Authorization)).toEqual([undefined, undefined])
+  })
+
+  it('a lapsed sign-in is thrown with its status', async () => {
+    stub({ '/api/whoami': { status: 401 } })
+    expect(await orders.signedIn().catch(e => e)).toMatchObject({ status: 401 })
   })
 })

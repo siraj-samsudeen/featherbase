@@ -409,9 +409,11 @@
       "operations": []
     },
     {"id": "switcher_summary", "fromVersion": "0.2.1", "toVersion": "0.2.2", "operations": []},
-    {"id": "declared_sidebar", "fromVersion": "0.2.2", "toVersion": "0.2.3", "operations": []}
+    {"id": "declared_sidebar", "fromVersion": "0.2.2", "toVersion": "0.2.3", "operations": []},
+    {"id": "shared_app_client", "fromVersion": "0.2.3", "toVersion": "0.2.4", "operations": []}
   ],
   "releaseNotes": [
+    {"version": "0.2.4", "changes": ["A page that cannot open says why in Featherbase's shared words: no access, or try again (#1561)"]},
     {"version": "0.2.3", "changes": ["The sidebar's pages are declared for Featherbase's shared sidebar, which draws them with icons, in Title Case (#1385)"]},
     {"version": "0.2.2", "changes": ["The app switcher shows what this app is for, with its icon"]},
     {

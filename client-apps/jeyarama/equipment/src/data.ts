@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, listAll } from './api'
+import { listAll, members } from './api'
 import { siteOf } from './jobRules'
 
 export interface Place { row_id: string; updated_at?: string; place_name: string; place_level: string; parent_place: string | null; site_kind: string | null; sap_plant: string | null; area_code?: string | null; area_custodian?: string | null; site_manager?: string | null }
@@ -93,7 +93,7 @@ export const useEntities = () => useQuery({ queryKey: ['assets', 'entities'], qu
 export const useAssets = () => useQuery({ queryKey: ['assets', 'assets'], queryFn: () => listAll<Asset>('equipment.asset', { fields: ASSET_FIELDS, order_by: 'asset_name asc' }) })
 export const useJobs = () => useQuery({ queryKey: ['assets', 'jobs'], queryFn: () => listAll<Job>('equipment.job', { fields: JOB_FIELDS, order_by: 'created_at desc' }) })
 export const useRestorations = () => useQuery({ queryKey: ['assets', 'restorations'], queryFn: () => listAll<Restoration>('equipment.restoration', { fields: ['row_id', 'job', 'note', 'created_by', 'created_at'] }) })
-export const usePeople = () => useQuery({ queryKey: ['assets', 'people'], queryFn: () => api.get<{ data: Person[] }>('/api/table_members/equipment.job').then(result => result.data) })
+export const usePeople = () => useQuery({ queryKey: ['assets', 'people'], queryFn: () => members<Person>('equipment.job') })
 
 export function nameOf<T extends { row_id: string }>(rows: T[] | undefined, id: string | null | undefined, field: keyof T): string {
   if (!id) return ''
