@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { relative, resolve } from 'node:path'
 import { buildSync } from 'esbuild'
-import { defineConfig } from '../../../apps/server/node_modules/vitest/dist/config.js'
-import type { BaseCoverageProvider } from '../../../apps/server/node_modules/vitest/dist/node.js'
+import { defineConfig } from 'vitest/config'
+import type { BaseCoverageProvider } from 'vitest/node'
+import { platformTests } from '@featherbase/app-test-kit/vitest'
 
 const app = fileURLToPath(new URL('.', import.meta.url))
 const repo = resolve(app, '../../..')
@@ -23,18 +24,20 @@ const sources = Object.keys(metafile.inputs)
 if (!sources.includes(resolve(app, 'src/main.tsx')) || !sources.includes(resolve(app, 'src/app.tsx')))
   throw new Error('Dash frontend inventory must include its browser entry and report component')
 
+// The page on the real platform, in this process (@featherbase/app-test-kit).
+const onPlatform = platformTests({
+  root: app,
+  include: ['frontend-test/**/*.test.tsx', 'src/page-format.test.ts'],
+  env: { MOTHERDUCK_TOKEN: 'made-up-local-ui-test-token', MOTHERDUCK_EMBED_TOKEN: 'made-up-local-ui-embed-token' },
+})
+
 export default defineConfig({
   root: app,
   cacheDir: resolve(app, 'node_modules/.dash-frontend-cache'),
-  resolve: { alias: { vitest: resolve(repo, 'apps/server/node_modules/vitest/dist/index.js') } },
+  resolve: onPlatform.resolve,
   test: {
-    include: ['frontend-test/**/*.test.tsx', 'src/page-format.test.ts'],
+    ...onPlatform.test,
     fsModuleCachePath: resolve(app, 'node_modules/.dash-frontend-module-cache'),
-    fileParallelism: false,
-    testTimeout: 15000,
-    env: { MOTHERDUCK_TOKEN: 'made-up-local-ui-test-token', MOTHERDUCK_EMBED_TOKEN: 'made-up-local-ui-embed-token' },
-    globalSetup: [resolve(repo, 'apps/server/test/global-setup.ts')],
-    server: { deps: { inline: ['feather-testing-postgres'] } },
     reporters: ['default', {
       onCoverage(coverage: unknown) {
         const map = coverage as ReturnType<BaseCoverageProvider['createCoverageMap']>

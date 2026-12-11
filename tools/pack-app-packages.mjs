@@ -7,6 +7,7 @@
  *
  *   <output>/featherbase-shop-floor.tgz   @featherbase/shop-floor   the UI
  *   <output>/featherbase-app-sdk.tgz      @featherbase/app-sdk      routes, shapes, server types
+ *   <output>/featherbase-app-test-kit.tgz @featherbase/app-test-kit the real server for an app's platform tests
  *   <output>/tickets.tgz                  tickets                   Tickets' contract for other apps
  *
  * It needs only Node and npm: no install, no git, so it runs on the source of
@@ -17,9 +18,9 @@
  * it depends on changed, and only then.
  *
  * The packages ship TypeScript source, as they do inside the repository: the
- * app's own compiler and bundler build them. `shared` is a workspace package
- * with no name of its own outside, so each tarball that uses it carries it
- * inside (bundleDependencies) and lists what it needs (zod).
+ * app's own compiler and bundler build them. `shared` and `server` are workspace
+ * packages with no name of their own outside, so each tarball that uses one
+ * carries it inside (bundleDependencies) and lists what it needs.
  */
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,6 +34,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const APP_PACKAGES = [
   { folder: 'packages/shop-floor', tarball: 'featherbase-shop-floor.tgz' },
   { folder: 'packages/app-sdk', tarball: 'featherbase-app-sdk.tgz' },
+  { folder: 'packages/app-test-kit', tarball: 'featherbase-app-test-kit.tgz' },
   { folder: 'example-apps/tickets', tarball: 'tickets.tgz' },
 ]
 
@@ -51,27 +53,58 @@ export function contractFiles(pkg) {
 
 const isApp = (pkg) => 'featherbase' in pkg
 
-/** The package.json a tarball holds. `shared` is the workspace package's own package.json. */
-export function packedManifest(pkg, shared) {
+/**
+ * The workspace packages that have no name outside this repository. A packed
+ * package that depends on one carries it inside. The test kit carries the
+ * server itself: an app's platform tests run the platform's own code.
+ */
+export const WORKSPACE = {
+  shared: { folder: 'packages/shared', ships: shipsFile },
+  server: {
+    folder: 'apps/server',
+    // What runs the server, and its test harness; not its own tests or their fixtures.
+    ships: (file) => (/^(src|migrations|seeds)\//.test(file) && shipsFile(file)) || (/^test\/[^/]+\.ts$/.test(file) && !/\.test\.ts$/.test(file)),
+  },
+}
+
+const workspaceDeps = (pkg) => Object.entries(pkg.dependencies ?? {}).filter(([, spec]) => String(spec).startsWith('workspace:')).map(([name]) => name)
+
+/** The workspace packages a package carries, itself excluded, deepest included. `workspace`: name -> package.json. */
+export function carried(pkg, workspace) {
+  const names = new Set()
+  const visit = (from) => { for (const name of workspaceDeps(from)) if (!names.has(name)) { names.add(name); visit(workspace[name]) } }
+  visit(pkg)
+  return [...names].sort()
+}
+
+/** The package.json a tarball holds. `workspace`: the workspace packages' own package.json, by name. */
+export function packedManifest(pkg, workspace) {
   const { private: _private, devDependencies: _dev, scripts: _scripts, files: _files, featherbase: _manifest, engines: _engines, ...kept } = pkg
   if (isApp(pkg)) {
     // Another app imports only what `exports` names, as source: nothing to install.
     delete kept.dependencies
     delete kept.peerDependencies
-  } else if (kept.dependencies?.shared) {
-    kept.dependencies = sorted({ ...kept.dependencies, ...shared.dependencies, shared: '*' })
-    kept.bundleDependencies = ['shared']
+  } else {
+    const inside = carried(pkg, workspace)
+    if (inside.length) {
+      // What the carried packages need from the registry is installed with this one.
+      const needs = Object.assign({}, ...inside.map((name) => workspace[name].dependencies), kept.dependencies)
+      kept.dependencies = sorted({ ...needs, ...Object.fromEntries(inside.map((name) => [name, '*'])) })
+      kept.bundleDependencies = inside
+    }
   }
   return kept
 }
 
 const sorted = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b)))
 
-function walk(folder, prefix = '') {
+const SKIPPED_FOLDERS = /^(node_modules|dist|coverage|storage)$/
+
+function walk(folder, ships = shipsFile, prefix = '') {
   return readdirSync(path.join(folder, prefix), { withFileTypes: true }).flatMap((entry) => {
     const file = path.posix.join(prefix, entry.name)
-    if (entry.isDirectory()) return shipsFile(`${file}/`) ? walk(folder, file) : []
-    return shipsFile(file) ? [file] : []
+    if (entry.isDirectory()) return SKIPPED_FOLDERS.test(entry.name) ? [] : walk(folder, ships, file)
+    return ships(file) ? [file] : []
   })
 }
 
@@ -87,8 +120,7 @@ function copyFiles(from, to, files) {
 
 export function pack(output) {
   mkdirSync(output, { recursive: true })
-  const sharedFolder = path.join(root, 'packages/shared')
-  const shared = readJson(path.join(sharedFolder, 'package.json'))
+  const workspace = Object.fromEntries(Object.entries(WORKSPACE).map(([name, { folder }]) => [name, readJson(path.join(root, folder, 'package.json'))]))
   const staging = mkdtempSync(path.join(tmpdir(), 'featherbase-pack-'))
   const packed = []
   try {
@@ -96,13 +128,16 @@ export function pack(output) {
       const source = path.join(root, folder)
       const pkg = readJson(path.join(source, 'package.json'))
       const stage = path.join(staging, 'stage', tarball.replace(/\.tgz$/, ''))
-      const manifest = packedManifest(pkg, shared)
+      const manifest = packedManifest(pkg, workspace)
       copyFiles(source, stage, isApp(pkg) ? contractFiles(pkg) : walk(source).filter((file) => file !== 'package.json'))
       writeJson(path.join(stage, 'package.json'), manifest)
-      if (manifest.bundleDependencies) {
-        const inside = path.join(stage, 'node_modules/shared')
-        copyFiles(sharedFolder, inside, walk(sharedFolder).filter((file) => file !== 'package.json'))
-        writeJson(path.join(inside, 'package.json'), { name: shared.name, version: '0.0.0', type: shared.type, main: shared.main, dependencies: shared.dependencies })
+      for (const name of manifest.bundleDependencies ?? []) {
+        const from = path.join(root, WORKSPACE[name].folder)
+        const inside = path.join(stage, 'node_modules', name)
+        const own = workspace[name]
+        copyFiles(from, inside, walk(from, WORKSPACE[name].ships).filter((file) => file !== 'package.json'))
+        // Its registry dependencies are the carrying package's; a carried sibling is found beside it.
+        writeJson(path.join(inside, 'package.json'), { name: own.name, version: '0.0.0', type: own.type, main: own.main })
       }
       // npm writes the tarball the same way every time (fixed file times).
       const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', staging], {

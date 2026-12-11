@@ -755,7 +755,7 @@ jobs:
         if: ${{ needs.changes.outputs.tasker_tests == 'true' }}
         run: |
           VITE_COVERAGE=true npm run build --prefix example-apps/tasker
-          pnpm --filter server exec vitest run --config ../../example-apps/tasker/vitest.integration.config.ts
+          pnpm --filter server exec vitest run --config ../../tools/vitest.tasker-integration.config.ts
 
       - name: Install Playwright Chromium
         if: ${{ needs.changes.outputs.tasker_tests == 'true' }}
@@ -870,7 +870,7 @@ jobs:
       - name: Collect runtime HTTP coverage
         run: >-
           pnpm --filter server exec vitest run
-          --config ../../example-apps/tasker/vitest.integration.config.ts
+          --config ../../tools/vitest.tasker-integration.config.ts
 
       # The packaged proof's development seed checks PostgreSQL's actual
       # server address; Docker forwarding is not local.

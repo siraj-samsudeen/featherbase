@@ -4,12 +4,12 @@
 // Tables arrive empty, everyone's access answer is the same after, and asking again finds nothing to do. Made-up data only.
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { makeClient, type CreateUserFn, type TestClient } from 'feather-testing-postgres'
+import { makeClient, type CreateUserFn, type TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
-import { discoverPackages } from '../../src/runtime-packages'
-import { loadInstalledApps } from '../../src/apps'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { discoverPackages } from '@featherbase/app-test-kit'
+import { loadInstalledApps } from '@featherbase/app-test-kit'
 import { APP_DIR, VERSION, createCoreTables, revertRolesInFeatherbase, saveRow } from './helpers'
 
 process.env.MOTHERDUCK_TOKEN = 'made-up-token'

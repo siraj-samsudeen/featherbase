@@ -2,9 +2,9 @@
 // Made-up stores and people only. Approval is approve-first here, as on a fresh instance.
 import { randomUUID } from 'node:crypto'
 import { describe, expect, vi } from 'vitest'
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
 import { createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 vi.setConfig({ testTimeout: 60_000 })

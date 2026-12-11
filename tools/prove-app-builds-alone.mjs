@@ -15,7 +15,9 @@
  *      (tools/pack-app-packages.mjs);
  *   2. the committed app (or its --repo) is copied to a folder of its own, and each dependency
  *      it has on a platform folder is pointed at the packed tarball instead;
- *   3. the app is installed, typechecked, built and tested with npm.
+ *   3. the app is installed, typechecked, built and tested with npm;
+ *   4. with --platform-tests, its platform tests run too (`npm run test:platform`):
+ *      the real server from the packed test kit, on DATABASE_URL, a test database.
  *
  * It fails if the app's installed @featherbase packages are links (which would
  * mean it still reads a checkout) or if any step fails. --keep leaves the
@@ -66,7 +68,7 @@ function main(argv) {
   const repoAt = argv.indexOf('--repo')
   const repoFolder = repoAt < 0 ? undefined : argv[repoAt + 1]
   const [appFolder] = argv.filter((arg, i) => !arg.startsWith('--') && (repoAt < 0 || i !== repoAt + 1))
-  if (!appFolder) throw new Error('usage: prove-app-builds-alone.mjs <app folder> [--repo <folder>] [--keep]')
+  if (!appFolder) throw new Error('usage: prove-app-builds-alone.mjs <app folder> [--repo <folder>] [--platform-tests] [--keep]')
   const repo = (repoFolder ?? appFolder).replace(/\/+$/, '')
   if (appFolder !== repo && !appFolder.startsWith(`${repo}/`)) throw new Error(`${appFolder} is not inside --repo ${repo}`)
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
@@ -98,6 +100,11 @@ function main(argv) {
     if (pkg.scripts?.typecheck) run('npm', ['run', 'typecheck'], app)
     run('npm', ['run', 'build'], app)
     if (pkg.scripts?.test) run('npm', ['test'], app)
+    if (argv.includes('--platform-tests')) {
+      if (!pkg.scripts?.['test:platform']) throw new Error(`${appFolder} has no test:platform script`)
+      if (!process.env.DATABASE_URL) throw new Error('--platform-tests needs DATABASE_URL, a test database of your own')
+      run('npm', ['run', 'test:platform'], app)
+    }
     for (const built of ['dist/server.mjs', 'dist/client/index.html']) if (!existsSync(path.join(app, built))) throw new Error(`the build left no ${built}`)
     console.log(`\n${appFolder} at ${commit.slice(0, 9)} installed, typechecked, built and tested in ${app}, with no platform checkout.`)
   } finally {

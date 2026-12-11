@@ -43,7 +43,7 @@ Log, written when its Dive's session is opened (#1366).
 | `src/report.ts` | the report's shared rules: the heading's reasons, the month choices and their periods, the store picker's labels |
 | `src/page.ts`, `src/app.tsx`, `src/main.tsx`, `index.html` | the report page (the Dive and the page's messages; `page.ts` holds its rules and the async guard), built by Vite to `dist/client` |
 | `platform-test/` | tests that run inside this repository's server test harness (`npm run test:platform`), the instance setup step they rely on |
-| `scripts/platform-test.sh` | the platform test runner |
+| `vitest.platform.config.ts`, `scripts/platform-app.mjs` | the platform tests' settings and the disposable app copy they load (`npm run test:platform`) |
 | `scripts/platform-loads-app.mts` | runs the platform's own app loader over this folder |
 | `scripts/seed-made-up.mts` | local development only: made-up core Tables, people and three reports, to see the page's states |
 | `scripts/dev-repin.sh` | local development only: re-pins a dev database's install after a server edit |
