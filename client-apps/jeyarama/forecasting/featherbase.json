@@ -2551,6 +2551,12 @@
       "fromVersion": "0.20.9",
       "toVersion": "0.20.10",
       "operations": []
+    },
+    {
+      "id": "shared_app_client",
+      "fromVersion": "0.20.10",
+      "toVersion": "0.20.11",
+      "operations": []
     }
   ],
   "tables": [

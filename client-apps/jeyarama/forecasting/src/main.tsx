@@ -1,16 +1,11 @@
 import { createRoot } from 'react-dom/client'
-import { APP_THEME_ATTRIBUTE, THEME_CHANGE_EVENT, paintTheme } from '@featherbase/shop-floor/theme'
+import { followBarTheme } from '@featherbase/shop-floor/theme'
 import { listCopy, readOp } from './api'
 import { hostedStart, startFailure } from './startup'
 import './style.css'
 
 // The page takes the theme the person chose in the shared top bar; before it paints, the device's.
-const painted = document.documentElement.getAttribute(APP_THEME_ATTRIBUTE)
-paintTheme(painted === 'light' || painted === 'dark' ? painted : 'device')
-window.addEventListener(THEME_CHANGE_EVENT, event => {
-  const theme = (event as CustomEvent<{ theme?: unknown }>).detail?.theme
-  if (theme === 'light' || theme === 'dark') paintTheme(theme)
-})
+followBarTheme()
 
 const NoRun = () => (
   <div style={{ padding: 32, font: '15px system-ui', maxWidth: 560 }}>
