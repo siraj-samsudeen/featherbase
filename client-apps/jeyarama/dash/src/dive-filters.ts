@@ -42,14 +42,14 @@ export type Filters = { state: Record<string, unknown> } | { refused: Refusal }
 
 /** The platform's reports helper, bound to the reader's places (the part this module uses). */
 export interface Reports {
-  filters(spec: ReturnType<typeof specOf>, opening: { outer?: string; periodEnd: string; origin: string | null; period?: string; everyInner?: readonly string[] }): { state: Record<string, unknown> } | { refused: string }
+  filters(spec: ReturnType<typeof specOf>, opening: { outer?: string; periodEnd: string; origin: string | null; period?: string; everyInner?: readonly string[] }): { state: Record<string, unknown> } | { refused: keyof typeof REFUSALS }
   reached(reach: typeof REACH): string[]
 }
 
 /** A place names a store and, for a section's, its subcategories; their codes nest by SAP's levels (#1269). */
 const REACH = { outer: 'store', inner: 'subcategory', innerPrefixes: PREFIX_LENGTHS }
 const SHAPES: Record<FilterShape, string> = { 'One store and subcategories': 'one', 'Whole stores': 'whole', 'Stores and subcategories': 'each', 'No filter': 'none' }
-const REFUSALS: Record<string, Refusal> = { no_reach: 'no_reach', not_in_reach: 'not_your_store', whole_only: 'whole_stores_only', not_set_up: 'report_not_set_up' }
+const REFUSALS = { no_reach: 'no_reach', not_in_reach: 'not_your_store', whole_only: 'whole_stores_only', not_set_up: 'report_not_set_up' } as const satisfies Record<string, Refusal>
 
 /** What the report's row reads, as the platform takes it. #1159: a Dive with its own pickers reads `reach`, `store` and `month`. */
 function specOf(report: ReportRecord) {
@@ -61,7 +61,7 @@ function specOf(report: ReportRecord) {
 export function diveFilters(report: ReportRecord, reports: Reports, opening: Opening): Filters {
   const answer = reports.filters(specOf(report), { outer: opening.store, periodEnd: opening.periodEnd, origin: opening.appOrigin,
     period: report.pickers_in_dive ? opening.month ?? 'this' : undefined, everyInner: opening.everyCode })
-  return 'refused' in answer ? { refused: REFUSALS[answer.refused] ?? 'report_not_set_up' } : answer
+  return 'refused' in answer ? { refused: REFUSALS[answer.refused] } : answer
 }
 
 /** The stores the bar offers on this report: the reader's, on a report taking one store; else none (#1159: none when the Dive has its own pickers). */
