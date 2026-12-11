@@ -46,7 +46,8 @@ export function QueueTable({ tickets, session, sort, setSort, open, bulk, busy }
   const chosen = tickets.filter((ticket) => ticked.has(ticket.row_id)).map((ticket) => ticket.row_id)
   const openPeople = useOpenablePeople(tickets.flatMap((ticket) => [ticket.owner, ticket.assigned_to]))
   const tick = (id: string, on: boolean) => setTicked((now) => { const next = new Set(now); if (on) next.add(id); else next.delete(id); return next })
-  const change = async (value: BulkChange) => { await bulk(chosen, value); setTicked(new Set()) }
+  // The ticks stay after a change, so the same tickets can take a second one.
+  const change = (value: BulkChange) => bulk(chosen, value)
   const people = session.people ?? []
   return (
     <div className="queue-table-wrap">
