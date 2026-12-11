@@ -30,6 +30,8 @@
     "check:look-kit": "node --test tools/look-kit.test.mjs && node tools/look-kit.mjs --check",
     "apps:pack": "node tools/pack-app-packages.mjs",
     "check:platform-imports": "node --test tools/check-platform-imports.test.mjs && node tools/check-platform-imports.mjs",
+    "check:app-imports": "node --test tools/check-app-imports.test.mjs && node tools/check-app-imports.mjs",
+    "apps:prove-alone": "node tools/prove-app-builds-alone.mjs",
     "smoke": "pnpm --filter server test:smoke && pnpm --filter web smoke",
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r test:coverage && npm run test:coverage --prefix example-apps/tasker",

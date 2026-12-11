@@ -1,0 +1,35 @@
+{
+  "//": [
+    "References that still leave an app by a relative path, per file (pnpm check:app-imports, #1538).",
+    "A count may only go down. Dash's platform-test/, frontend-test/ and vitest configs, and Tasker's",
+    "integration config, run inside apps/server and import its internals; the rest reach a sibling folder",
+    "of the same client (its instance settings, Dash's scope provider)."
+  ],
+  "files": {
+    "client-apps/jeyarama/dash/frontend-test/dash.ts": 2,
+    "client-apps/jeyarama/dash/frontend-test/page.test.tsx": 6,
+    "client-apps/jeyarama/dash/package.json": 2,
+    "client-apps/jeyarama/dash/platform-test/add-dive-upgrade.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/all-stores-reader-upgrade.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/business-roles.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/buyer-sections.test.ts": 1,
+    "client-apps/jeyarama/dash/platform-test/cluster-head-upgrade.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/department-setup.test.ts": 4,
+    "client-apps/jeyarama/dash/platform-test/helpers.ts": 1,
+    "client-apps/jeyarama/dash/platform-test/my-sections.test.ts": 2,
+    "client-apps/jeyarama/dash/platform-test/my-store.test.ts": 1,
+    "client-apps/jeyarama/dash/platform-test/provider.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/report-access.test.ts": 2,
+    "client-apps/jeyarama/dash/platform-test/report.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/roles-in-featherbase-upgrade.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/team-report-access.test.ts": 1,
+    "client-apps/jeyarama/dash/platform-test/team-report-upgrade.test.ts": 3,
+    "client-apps/jeyarama/dash/platform-test/view-as.test.ts": 4,
+    "client-apps/jeyarama/dash/src/instance-settings.test.ts": 1,
+    "client-apps/jeyarama/dash/vitest.backend.config.ts": 3,
+    "client-apps/jeyarama/dash/vitest.frontend.config.ts": 2,
+    "client-apps/jeyarama/forecasting/src/scoped.test.ts": 1,
+    "example-apps/tasker/scripts/collect-integration-coverage.ts": 2,
+    "example-apps/tasker/vitest.integration.config.ts": 2
+  }
+}
