@@ -11,6 +11,7 @@ import { tableAccessPolicy } from './mandatory-access'
 import { appOperation } from './app-lifecycle'
 import { storedEnvironment } from './db-environment'
 import { canonical } from './runtime-migrations'
+import { adoptionPreview } from './table-adoption'
 
 type Source = Awaited<ReturnType<typeof readPackageDeclaration>>
 let sources: Map<string, Source> | undefined
@@ -107,6 +108,8 @@ export async function appLibraryCatalog() {
       // #1236 (option A): who an installed app opens for, shown on this page now
       // that the switcher lists only the apps a person can open (was #1008's).
       ...(row ? { opensFor: await whoOpens(manifest.entryTable, Boolean(manifest.access?.gate)) } : {}),
+      // #1524: before an install, the instance's Tables it would take over and how they differ.
+      ...(row ? {} : { adoption: await adoptionPreview(manifest.name, tables) }),
       preparation: preparations.get(manifest.name) ?? { state: ready.some(entry => entry.manifest.name === manifest.name) ? 'ready' as const : row ? 'unavailable' as const : 'needed' as const },
     }
   }))).sort((a, b) => a.title.localeCompare(b.title))

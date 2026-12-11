@@ -6,9 +6,10 @@ import { Button, Card, EmptyState, RecordPagesProvider, Skeleton } from '@feathe
 import { liveActions, loadSection, loadState, loadStore, type Section, type SectionSummary, type StoreSummary, type Viewer } from './live'
 import { SectionSwitcher } from './SectionSwitcher'
 import { storeStepOf } from '../shared/model'
-import { TeamLeaderReview } from './TeamLeaderReview'
+import { SECTION_LEVELS, TeamLeaderReview } from './TeamLeaderReview'
+import type { TotalLevel } from '../shared/totals'
 import { useMe } from '../shared/useMe'
-import { changeGoes, roleFor, type LineAt } from '../shared/can'
+import { changeGoes, mayChangeTotal, roleFor, type LineAt } from '../shared/can'
 import { sectionActor } from '../shared/seat'
 
 /** Where the section's lines sit, as the rule reads it: this store, this Section row. */
@@ -61,11 +62,15 @@ export function SectionPage({ viewer, month, href, sectionHref, storeHref }: {
   const byRow = new Map(section.lines.map(l => [l.rowId, l.name]))
   // one rule for the buttons, the server's own (shared/can.ts): a section's lines are all in that section
   const at = section.org.sections.find(s => s.name === section.header.section)
-  const goes = changeGoes(sectionActor(me, section.header.store, at), sectionLine(section), 'section')
+  const actor = sectionActor(me, section.header.store, at)
+  const goes = changeGoes(actor, sectionLine(section), 'section')
+  // the totals the rule lets the viewer change here: LOB, Main Category and Category for the section's own people (RB, 09-Dec-2026)
+  const totalLevels = goes == null ? [] : SECTION_LEVELS.map(lv => lv.name as TotalLevel).filter(lv => mayChangeTotal(actor, lv, [sectionLine(section)]))
+  const totals = totalLevels.length > 0
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>
       <TeamLeaderReview header={section.header} lines={section.lines} storeStep={storeStepOf(section.lines)} state={section.state}
-        actions={goes ? liveActions(section, me?.id ?? '', () => void refresh()) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)}
+        actions={goes ? liveActions(section, me?.id ?? '', () => void refresh(), { totals }) : undefined} final={goes === 'final'} hrefFor={l => href(l.name)} totalLevels={totalLevels}
         switcher={store && sectionHref && storeHref ? <SectionSwitcher store={store.store} current={section.header.section} sections={store.sections}
           href={s => sectionHref(store.store, s)} storeHref={storeHref(store.store)} /> : undefined}
         openLine={line && section.lines.some(l => l.name === line) ? line : null} openBand={band}

@@ -957,7 +957,9 @@ export async function createTable(
   ownerApp?: string,
   // #1418: `storage: false` writes the definition only; a read-only copy
   // (read-only-copy.ts) builds its own storage, a view of its active load.
-  opts: { alongside?: readonly string[]; storage?: boolean } = {},
+  // #1524: `owned` makes a plainly named Table its app's (a packaged app's);
+  // a prefixed one always is.
+  opts: { alongside?: readonly string[]; storage?: boolean; owned?: boolean } = {},
 ): Promise<TableMeta> {
   // #1021: a view is defined by its base and filters, not by columns.
   if (input && typeof input === 'object' && (input as { kind?: unknown }).kind === 'view') {
@@ -1104,6 +1106,11 @@ export async function createTable(
       tableRow.physical_schema = ownerApp
       tableRow.physical_relation = def.name.split('.')[1]
       await tx.unsafe(`create schema if not exists ${quoteRelation(ownerApp!)}`)
+    } else if (opts.owned && ownerApp) {
+      // Stored as the instance's own Tables are, under its plain name.
+      tableRow.owner_app = ownerApp
+      tableRow.physical_schema = PLATFORM_SCHEMA
+      tableRow.physical_relation = physical
     }
     if (def.data_source) {
       tableRow.data_source = def.data_source

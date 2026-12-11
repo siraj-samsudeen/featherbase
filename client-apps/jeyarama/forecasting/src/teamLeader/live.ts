@@ -11,6 +11,7 @@ import type { OrgChart } from '../orgChart'
 import { waitsForApproval } from '../shared/can'
 import { carryAnswers } from '../shared/carry'
 import type { Answer, Decision, Header, Proposal, Question, ReviewActions, ReviewState } from '../shared/review'
+import type { TotalChange } from '../shared/TotalChangeForm'
 
 export interface Viewer { name: string; role: string; place: string }
 /** A section of one store in one Run. storeCode is the store's plant code, as the copies key it; header.store its
@@ -244,7 +245,7 @@ const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html
 
 /** What the screen asks for, saved as the signed-in person (`person`, their Person id: their own answer on a line is
  *  the one they created). The server stamps who did it (#1498), so no write names anyone. */
-export function liveActions(section: Section, person: string, reload: () => void): ReviewActions {
+export function liveActions(section: Section, person: string, reload: () => void, { totals = false }: { totals?: boolean } = {}): ReviewActions {
   // the line's key; the server takes the rest of it (division, subdivision) from the line itself
   const lineKey = (l: Line) => ({ run_id: section.run.run_id, store_code: section.storeCode, category_name: l.category, subcategory_name: l.name })
   const review = async (l: Line) => (await listReview<ReviewRow & { updated_at: string }>('forecasting.forecast_line_review', ['subcategory_name', 'answer', 'forecast_change'],
@@ -263,7 +264,39 @@ export function liveActions(section: Section, person: string, reload: () => void
       answer: status, forecast_change: change })
     return old
   }
+  const idOf = (saved: unknown) => String((saved as { row_id?: string; data?: { row_id: string } }).row_id ?? (saved as { data?: { row_id: string } }).data?.row_id)
+  /**
+   * RB, 09-Dec-2026: a category's total on My Section (#1509's form), spread to its lines as one batch. Each line is a
+   * change of the person's own, sent like a single one (or final, for a Store Manager: the server decides). All are
+   * saved or none: a line refused withdraws the ones already saved, and the refusal is thrown. Only then does each
+   * line's answer point at its new change and the change it replaces go; a line the total puts back at Feather
+   * Forecast is accepted instead.
+   */
+  const proposeTotal = async ({ items, reasons, note, batch }: TotalChange) => {
+    const writing = items.filter(i => Math.round(i.value) !== Math.round(i.l.fc))
+    const made: { l: Line; id: string }[] = []
+    const one = async ({ l, value }: { l: Line; value: number }) => {
+      const old = await review(l)
+      const saved = await saveRow('forecasting.forecast_change', { ...lineKey(l), change_scope: 'month', change_method: 'set_value', set_value_before_tax: Math.round(value),
+        explanation: note, reasons: reasons.map(reason_code => ({ reason_code })), change_status: 'sent', replaces_change: old?.forecast_change ?? null, change_batch: batch })
+      made.push({ l, id: idOf(saved) })
+    }
+    try {
+      // one at a time, the last after every other has committed (the change notice reads the whole batch, #1510)
+      for (const i of writing) await one(i)
+    } catch (e) {
+      for (const { id } of made) {
+        const c = await getRow<ChangeRow & { updated_at: string }>('forecasting.forecast_change', id).catch(() => null)
+        if (c && c.change_status !== 'withdrawn') await saveRow('forecasting.forecast_change', { row_id: c.row_id, updated_at: c.updated_at, change_status: 'withdrawn' }).catch(() => undefined)
+      }
+      throw e
+    }
+    for (const { l, id } of made) { const old = await answer(l, 'change_proposed', id); await retire(old, 'replaced') }
+    for (const { l } of items.filter(i => !writing.includes(i))) { const old = await answer(l, 'accepted', null); await retire(old, 'withdrawn') }
+    reload()
+  }
   return {
+    ...(totals ? { proposeTotal } : {}),
     async accept(l) {
       const old = await answer(l, 'accepted', null)
       await retire(old, 'withdrawn')

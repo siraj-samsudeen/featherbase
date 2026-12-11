@@ -53,13 +53,12 @@ describe('Rejected runtime artifacts never become applications', () => {
     { name: 'entry Table is absent', error: 'Duplicate Tables or unknown entryTable',
       change: ({ manifest }) => { manifest.entryTable = 'other.absent' } },
     ...[
-      ['unqualified Table', { name: 'Task' }],
       ['foreign Table', { name: 'someone.task' }],
       ['missing Table label', { label: null }],
       ['system Table', { system: true }],
       ['external storage', { data_source: 'remote' }],
     ].map(([name, fields]): Rejection => ({
-      name: String(name), error: 'Package Tables require qualified ownership, label and local storage',
+      name: String(name), error: 'Package Tables require the app\'s own prefix or a plain name, a label and local storage',
       change: ({ manifest }) => {
         Object.assign(manifest.tables[0], fields)
         // Keep entryTable valid so the ownership/storage guard is reached.

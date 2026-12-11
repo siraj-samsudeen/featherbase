@@ -152,7 +152,7 @@ describe('app manifests can declare Data Sources and reflections', () => {
     })
     await expectStatus(installed, 201)
     expect(await installed.json()).toEqual({
-      name, tables: [], roles: [], perms: [], fixtures: [], sources: [owned],
+      name, tables: [], roles: [], perms: [], fixtures: [], sources: [owned], adopted: [],
     })
     expect(await sql`select tables, sources from installed_app where name = ${name}`)
       .toEqual([{ tables: [], sources: [owned] }])

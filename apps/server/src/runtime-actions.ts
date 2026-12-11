@@ -23,6 +23,7 @@ import { assertNoSecret, readyAppSetup, withSecretsKept, type AppSetup, type Rea
 import { callerMail, readsRow } from './runtime-mail'
 import { appDatasets, recordPlaceDrops, type DatasetDeclaration, type DropProvenance, type DropVersions, type PlaceDrop } from './app-datasets'
 import { baseTablesReader, proposalsReader, proposalsWriter, type BaseTablesDeclaration } from './change-proposals'
+import { isAppsOwnTable } from './app-own-tables'
 
 const NO_SETUP: AppSetup = { title: '', settings: Object.freeze({}), secrets: Object.freeze({}), missing: { settings: [], secrets: [] }, optionalSecrets: [] }
 
@@ -381,7 +382,7 @@ const CLOSED_PROPOSALS: RuntimeReadContext['changeProposals'] = Object.freeze({ 
 /** #1482: the Request Log names the row of the app's own Table that a read is about. */
 function recordNoter(app: string) {
   return (table: unknown, row: unknown): void => {
-    if (typeof table !== 'string' || !table.startsWith(`${app}.`) || typeof row !== 'string' || !row)
+    if (typeof table !== 'string' || !isAppsOwnTable(app, table) || typeof row !== 'string' || !row)
       throw new AppError('ValidationError', "noteRecord takes one of the app's own Tables and a row")
     noteTarget(table, row)
   }

@@ -6,12 +6,13 @@ import { AppError, errorMessage } from './errors'
 import { sql, withTransaction } from './db'
 import { provisionApp } from './app-lifecycle'
 import { namingColumn, renameNamingColumn, tableSchemaToZod } from 'shared'
-import { changeColumnType, columnSchema, createTable, deleteTable, isLinkTypeChange, isSafeTypeChange, pgType, quoteRelation, RESERVED_COLUMNS, storedRelation, tableDefSchema, updateTable, type TableDef } from './table-engine'
+import { changeColumnType, columnSchema, deleteTable, isLinkTypeChange, isSafeTypeChange, pgType, quoteRelation, RESERVED_COLUMNS, storedRelation, tableDefSchema, updateTable, type TableDef } from './table-engine'
 import { renameColumn, renameTable } from './table-rename'
 import { ensureHomePageForTable } from './home-pages'
 import { retireDeclaredRow, syncDeclaredRows } from './app-reference-rows'
 import { discardingEffects } from './action-transaction'
 import { COLUMN_TYPE_VALUES, defaultValueFor, invalidateMeta, physicalRowKey } from './meta'
+import { declareAppTable, type Adoption } from './table-adoption'
 
 export const packageVersion = z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
 export function compareVersions(a: string, b: string): number {
@@ -172,13 +173,16 @@ const byName = (tables: State) => [...tables].sort((a, b) => a.name.localeCompar
 /** Do two declarations describe the same Tables (in any order)? */
 export const sameDeclaration = (a: State, b: State) => same(byName(a), byName(b))
 
+// #1524: the app's own Tables are its prefixed ones and its plainly named ones
+// (taken over or created on install); never another app's.
 function mustOwn(app: string, ...names: string[]) {
   for (const name of names)
-    if (!name.startsWith(`${app}.`)) refuse(`An app's migrations change only its own Tables (${app}.*); ${name} is not one`)
+    if (name.includes('.') && !name.startsWith(`${app}.`)) refuse(`An app's migrations change only its own Tables (${app}.*); ${name} is not one`)
 }
 function tableIn(state: State, name: string, what: string): DeclaredTable {
   const table = state.find(t => t.name === name)
-  if (!table) refuse(`${what}: ${name} is not one of the app's Tables at this point in its history`)
+  // #1524: a plain name the app does not declare is the instance's or Featherbase's.
+  if (!table) refuse(`${what}: ${name} is not one of the app's Tables at this point in its history${name.includes('.') ? '' : ` (an app's migrations change only its own Tables)`}`)
   return table
 }
 function columnIn(table: TableDef, name: string, what: string): Column {
@@ -395,6 +399,8 @@ function forward(app: string, state: State, op: Operation) {
     case 'renameTable': {
       const what = `renameTable ${op.from}`
       mustOwn(app, op.from, op.to)
+      // A prefixed Table lives in the app's storage, a plainly named one in the instance's.
+      if (op.from.includes('.') !== op.to.includes('.')) refuse(`${what}: a Table keeps its prefix, or its plain name`)
       const table = tableIn(state, op.from, what)
       if (state.some(t => t.name === op.to)) refuse(`${what}: ${op.to} already exists`)
       table.name = op.to
@@ -644,7 +650,7 @@ export function describeLoss(loss: Loss): string {
 const choiceList = (choices: string | null | undefined) =>
   (choices ?? '').split('\n').map(o => o.trim()).filter(Boolean)
 
-interface Stored { relation: string; kind: string; columns: Map<string, { column_type: string; choices: string | null; row_table: string | null }> }
+interface Stored { relation: string; schema: string; name: string; kind: string; columns: Map<string, { column_type: string; choices: string | null; row_table: string | null }> }
 
 // Read straight from the stored definition: no metadata overrides, no app
 // availability check (the release guard runs outside any app lifecycle).
@@ -654,6 +660,7 @@ async function stored(name: string, owner: string): Promise<Stored | null> {
   const columns = await sql<{ column_name: string; column_type: string; choices: string | null; row_table: string | null }[]>`
     select column_name, column_type, choices, row_table from column_def where parent = ${name}`
   return { relation: quoteRelation(`${table.physical_schema}.${table.physical_relation}`), kind: String(table.kind),
+    schema: String(table.physical_schema), name: String(table.physical_relation),
     columns: new Map(columns.map(c => [c.column_name, c])) }
 }
 
@@ -688,10 +695,11 @@ const DRY_RUN = new Error('counting what an upgrade removes')
 /** #1505: the declared rows an upgrade brings in step after its steps run. */
 export interface RowSync { version: string; target: DeclaredTable[]; prior?: DeclaredTable[] }
 
-export async function countLosses(owner: string, migrations: PackageMigration[], opts: { ownsClient?: boolean; featherbase?: string[]; rows?: RowSync } = {}): Promise<Loss[]> {
+export async function countLosses(owner: string, migrations: PackageMigration[], opts: { ownsClient?: boolean; featherbase?: string[]; rows?: RowSync; adopted?: Adoption[] } = {}): Promise<Loss[]> {
   let losses: Loss[] = []
   try {
     await discardingEffects(() => withTransaction(() => provisionApp(owner, async () => {
+      // #1524: what the steps take over is told to opts.adopted, as found in the dry run.
       losses = await applyMigrations(migrations, owner, 'Administrator', opts)
       // A declared row the save would refuse is refused here too.
       if (opts.rows) await syncDeclaredRows(owner, opts.rows.version, opts.rows.target,
@@ -749,7 +757,7 @@ async function writeFill(found: Stored, table: string, column: Column, value: un
   await sql.unsafe(`update ${found.relation} set ${quoteIdent(name)} = $1 where ${isEmpty(name)}`, [(parsed.data as Record<string, never>)[name]])
 }
 
-async function applyOperation(owner: string, op: Operation, actor: string, base: Omit<Loss, 'table'>, ownsClient: boolean, featherbase: string[], version: string): Promise<Loss | null> {
+async function applyOperation(owner: string, op: Operation, actor: string, base: Omit<Loss, 'table'>, ownsClient: boolean, featherbase: string[], version: string, adopted: Adoption[]): Promise<Loss | null> {
   switch (op.kind) {
     case 'addAccessPolicy': {
       await owned(op.table, owner, 'addAccessPolicy')
@@ -761,7 +769,9 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
 
     case 'addTable': {
       const { rows: _rows, seeded_columns: _seeded, ...def } = op.table
-      const meta = await createTable(def, owner)
+      // #1524: a plainly named Table the instance already has, and no app holds, is taken over.
+      const [meta, adoption] = await declareAppTable(def, owner)
+      if (adoption) adopted.push(adoption)
       await sql`update installed_app set tables = tables || ${sql.json([meta.name])} where name = ${owner}`
       // As an install does: an app without its own client keeps the
       // generated Table home page as its usable UI.
@@ -781,9 +791,11 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
     case 'addColumn': {
       const what = `addColumn ${op.table}.${op.column.column_name}`
       const found = await owned(op.table, owner, what)
+      // #1524: a column a taken-over Table already defines stays the instance's, as it is.
+      if (found.columns.has(op.column.column_name)) return null
       // No adoption: a stored column the definition does not know is drift.
       const [stray] = await sql`select 1 from information_schema.columns
-        where table_schema = ${owner} and table_name = ${op.table.split('.')[1]} and column_name = ${op.column.column_name}`
+        where table_schema = ${found.schema} and table_name = ${found.name} and column_name = ${op.column.column_name}`
       if (stray) refuse(`${what}: ${op.table} already stores a ${op.column.column_name} column outside its definition, so the prior version and data are unchanged. Remove that column before retrying`)
       const def = await definition(op.table)
       def.columns.splice((op.position ?? def.columns.length + 1) - 1, 0, op.column)
@@ -905,12 +917,12 @@ async function applyOperation(owner: string, op: Operation, actor: string, base:
  *  inside the caller's transaction (a failing step rolls back the whole
  *  upgrade). Answers what the destructive steps removed. */
 export async function applyMigrations(migrations: PackageMigration[], owner: string, actor = 'Administrator',
-  opts: { ownsClient?: boolean; featherbase?: string[] } = {}): Promise<Loss[]> {
+  opts: { ownsClient?: boolean; featherbase?: string[]; adopted?: Adoption[] } = {}): Promise<Loss[]> {
   const losses: Loss[] = []
   try {
     for (const migration of migrations) for (const [index, op] of migration.operations.entries()) {
       const base = { migration: migration.id, operation: index + 1, kind: op.kind, destructive: 'destructive' in op && op.destructive === true }
-      const loss = await applyOperation(owner, op, actor, base, opts.ownsClient ?? false, opts.featherbase ?? [], migration.toVersion)
+      const loss = await applyOperation(owner, op, actor, base, opts.ownsClient ?? false, opts.featherbase ?? [], migration.toVersion, opts.adopted ?? [])
       if (loss) losses.push(loss)
     }
   } finally {

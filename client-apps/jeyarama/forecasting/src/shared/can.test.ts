@@ -109,8 +109,8 @@ describe('can(person, action, line): every role × action (#1467)', () => {
   })
 })
 
-// #1509: who changes which total. A Store Manager their store, its floors and sections; a head their category; RB
-// anything; nobody else. Each line under the total must be one they may change.
+// #1509: who changes which total. A Store Manager their store, its floors and sections; a head their category; the
+// store's team a category within their own sections; RB anything; nobody else. Each line under the total must be one they may change.
 describe('changing a total (#1509)', () => {
   const other: LineAt = { store: 'HLV', section: 'HLV-girls', head: 'E-other', headRole: 'Category Head' }
   it('a Store Manager: their own store, floor or section, never a category or another store', () => {
@@ -129,10 +129,22 @@ describe('changing a total (#1509)', () => {
   it('RB: any total', () => {
     for (const level of ['Region', 'Store', 'Floor', 'Section', 'Division', 'Subdivision', 'Category'] as const) expect(mayChangeTotal(PEOPLE['Chief Executive'], level, [line, other])).toBe(true)
   })
-  it('anyone else: none, even on lines they may change one by one', () => {
-    for (const role of ['Staff', 'Team Leader', 'Floor Manager', 'Department Manager'] as const)
-      for (const level of ['Store', 'Floor', 'Section', 'Category'] as const) expect(mayChangeTotal(PEOPLE[role], level, [line])).toBe(false)
+  it("the store's team: an LOB's, main category's or category's total in their own sections (My Section), never a store, floor or section", () => {
+    for (const role of ['Staff', 'Team Leader', 'Floor Manager', 'Department Manager'] as const) {
+      for (const level of ['Division', 'Subdivision', 'Category'] as const) {
+        expect(mayChangeTotal(PEOPLE[role], level, [line, line])).toBe(true)
+        expect(roleForTotal(PEOPLE[role], level, line)).toBe(role)
+        expect(mayChangeTotal(PEOPLE[role], level, [line, { ...line, section: SAREES }])).toBe(false)
+      }
+      for (const level of ['Store', 'Floor', 'Section'] as const) expect(mayChangeTotal(PEOPLE[role], level, [line])).toBe(false)
+      // a category that reaches into a section that is not theirs, or another store, is not theirs to change
+      expect(mayChangeTotal(PEOPLE[role], 'Category', [line, { ...line, section: SAREES }])).toBe(false)
+      expect(mayChangeTotal(PEOPLE[role], 'Category', [line, { ...line, store: 'HLV' }])).toBe(false)
+    }
+  })
+  it('anyone else: none', () => {
     expect(mayChangeTotal(null, 'Store', [line])).toBe(false)
+    expect(mayChangeTotal(null, 'Category', [line])).toBe(false)
     expect(mayChangeTotal(PEOPLE['Chief Executive'], 'Store', [])).toBe(false)
   })
   it('someone who is both a head and the Store Manager changes the store total as its Store Manager', () => {

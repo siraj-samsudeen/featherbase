@@ -415,8 +415,11 @@ async function cmdInstallApp(io: CommandIO, positional: string[]) {
   }
   if (!getAvailableApps().includes(name))
     throw new Error(`no app ${name} on this server (it has: ${getAvailableApps().join(', ')}); add its folder to FEATHERBASE_APP_PATHS`)
-  await installApp(name)
+  const { adopted } = await installApp(name)
   io.out(`installed ${name}`)
+  // #1524: each Table it took over from the instance.
+  const { describeAdoption } = await import('./table-adoption')
+  for (const adoption of adopted) io.out(`  ${name} took over ${describeAdoption(adoption)}`)
 }
 
 async function cmdSettingsApply(io: CommandIO, flags: Record<string, string | string[] | boolean>) {

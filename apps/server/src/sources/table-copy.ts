@@ -155,7 +155,8 @@ export async function copyAgain(user: SessionUser, target: string): Promise<Copy
     const copy = await copyInfo(target)
     if (!copy) throw new AppError('NotFoundError', `${target} was not copied from a data source`)
     // Recorded before the metadata the read relies on: an upgrade after this is caught.
-    const owner = target.includes('.') ? target.split('.')[0] : null
+    // #1524: the owning app by its record, prefixed or plainly named.
+    const owner = (await sql`select owner_app from table_def where name = ${target}`)[0]?.owner_app as string | null ?? null
     const identity = owner ? await servingIdentity(owner) : null
     const settings = await sourceSettings(String(copy.data_source))
     const cfg = await getSource(String(copy.data_source))

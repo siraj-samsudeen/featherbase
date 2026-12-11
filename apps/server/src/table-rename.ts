@@ -186,13 +186,14 @@ const TABLE_NAME_COLUMNS: readonly [string, string][] = [
 
 // #871, #651, #1523: rename a Table, keeping its rows, its history, the
 // links to it (another app's included) and its grants. An app's upgrade and
-// an Admin rename the same way. An app's Table stays the app's: its new name
-// takes the app's prefix and its rows stay in the app's schema. Platform,
+// an Admin rename the same way. An app's Table stays the app's: a prefixed
+// one's new name takes the app's prefix and its rows stay in the app's schema;
+// a plainly named one (#1524, taken over) keeps a plain name. Platform,
 // settings and data-source Tables keep their names: each is named by
 // something outside this instance's Admin.
 export async function renameTable(from: string, input: string, user = 'Administrator'): Promise<TableMeta> {
   const meta = await getMeta(from)
-  const owner = meta.owner_app
+  const owner = meta.name.includes('.') ? meta.owner_app : null
   const asked = input.trim()
   const to = owner && !asked.includes('.') ? `${owner}.${asked}` : asked
   if (to === meta.name) return meta

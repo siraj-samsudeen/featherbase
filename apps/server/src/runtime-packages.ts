@@ -26,6 +26,8 @@ import { glossaryDeclaration, syncAppGlossary, validateGlossary } from './glossa
 import { sql, withTransaction, usingTransaction } from './db'
 import { logActivity } from './audit'
 import { appTableDifferences } from './app-differences'
+import { appDeclaring, registerAppTables } from './app-own-tables'
+import { adoptionLine, type Adoption } from './table-adoption'
 import { getMeta, invalidateMeta } from './meta'
 import { migrationSchema, migrationLedger, packageVersion, validateMigrations, canonical, checksum, compareVersions, applyMigrations, countLosses, describeLoss, refuse, replayForward, sameDeclaration, declaredTableSchema, type DeclaredTable, type Loss, type Operation } from './runtime-migrations'
 import { syncDeclaredRows } from './app-reference-rows'
@@ -350,6 +352,7 @@ async function verifyArtifact(pkg: RuntimePackage | undefined): Promise<RuntimeP
 
 function selectPackage(pkg: RuntimePackage) {
   registerApp(pkg.app)
+  registerAppTables(pkg.name, pkg.manifest.tables.map((t) => t.name))
   packages.set(pkg.name, pkg)
   registerAppDatasets(pkg.name, pkg.manifest.datasets)
   registerAppCopies(pkg.name, pkg.manifest.datasets)
@@ -441,7 +444,8 @@ export function isAppLoaded(app: string): boolean {
 /** #1454: how an active app's Table is narrowed by places (scope filter → column), or null. A read-only copy maps
  *  its dataset's filters (an unscoped one is read whole); one of the app's own Tables its `scopedTables` entry. */
 export function tablePlaceScope(table: string): Readonly<Record<string, string>> | null {
-  const app = table.includes('.') ? packages.get(table.slice(0, table.indexOf('.'))) : undefined
+  // #1524: a plainly named Table is found by the app that declares it.
+  const app = packages.get(table.includes('.') ? table.slice(0, table.indexOf('.')) : appDeclaring(table) ?? '')
   if (!app) return null
   const name = table.slice(table.indexOf('.') + 1)
   const copy = app.manifest.datasets?.find((d) => d.name === name && d.store !== 'json')
@@ -487,9 +491,11 @@ export async function readPackageDeclaration(directory: string) {
   const names = new Set(manifest.tables.map((t) => t.name))
   if (names.size !== manifest.tables.length || !names.has(manifest.entryTable))
     throw new Error('Duplicate Tables or unknown entryTable')
+  // #1524: a Table is the app's by its prefix, or by a plain name as it
+  // stands on an instance ("Site"), which installing takes over if present.
   for (const table of manifest.tables) {
-    if (!table.name.startsWith(`${manifest.name}.`) || !table.label || table.system || table.data_source)
-      throw new Error('Package Tables require qualified ownership, label and local storage')
+    if ((table.name.includes('.') && !table.name.startsWith(`${manifest.name}.`)) || !table.label || table.system || table.data_source)
+      throw new Error('Package Tables require the app\'s own prefix or a plain name, a label and local storage')
   }
   return { root, pkg: pkg as { name: string; version: string }, manifest }
 }
@@ -979,10 +985,13 @@ async function planUpgrade(name: string, version: string, preview: boolean) {
   // now. Kept outside the plan's identity: rows written between preview and
   // apply must not make the review stale. Applying runs the steps for real
   // in its own transaction, so it does not count them first.
+  // #1524: and the instance's Tables its steps would take over, with their
+  // differences, outside the plan's identity for the same reason.
+  const adoption: Adoption[] = []
   const losses = preview ? await countLosses(name, pending, { ownsClient: typeof target.manifest.client === 'string',
-    rows: { version: target.version, target: target.manifest.tables, prior: prior.manifest.tables } }) : []
+    rows: { version: target.version, target: target.manifest.tables, prior: prior.manifest.tables }, adopted: adoption }) : []
   return { row, target, prior, pending, ledger, withdrawn, granted, newRoles, jobs,
-    plan: { ...plan, planId: checksum(plan), losses: losses.map(describeLoss) } }
+    plan: { ...plan, planId: checksum(plan), losses: losses.map(describeLoss), adoption } }
 }
 
 // #651: where an upgrade's operations take the app's Tables, by identity,
@@ -1055,7 +1064,9 @@ export function upgradeApp(name: string, version: string, planId: string, actor 
           if (gone.length)
             await logActivity(actor, `app_grant_withdrawn ${name}@${version}: ${p.role} on ${p.table} (${gone.length} contributions)`.slice(0, 140))
         }
-        const losses = await applyMigrations(prepared.pending, name, actor, { ownsClient: typeof prepared.target.manifest.client === 'string', featherbase: Object.keys(prepared.target.manifest.records ?? {}) })
+        const adopted: Adoption[] = []
+        const losses = await applyMigrations(prepared.pending, name, actor, { ownsClient: typeof prepared.target.manifest.client === 'string', featherbase: Object.keys(prepared.target.manifest.records ?? {}), adopted })
+        for (const adoption of adopted) await logActivity(actor, adoptionLine(name, version, adoption))
         // #1418: its read-only copies follow its declaration, before its grants, so a grant may name one.
         await syncAppCopies(name, prepared.target.manifest.datasets)
         // Counts only, never values: what each destructive step removed.
