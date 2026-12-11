@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useRouter } from '@tanstack/react-router'
+import { useGoTo } from './go-to'
 import { api, getSessionUser } from '../lib/api'
 import { ago, displayEntry, recentActions, type RecentEntry } from '../lib/recents'
 import { EntryLabel } from '../lib/row-titles'
@@ -37,7 +37,7 @@ function signatureOf(targets: WorkspaceTarget[]): string {
 }
 
 export function ResumeStrip() {
-  const router = useRouter()
+  const go = useGoTo()
   const user = getSessionUser()
   if (!user) return null
   const entries = recentActions(user.row_id, 40)
@@ -50,14 +50,14 @@ export function ResumeStrip() {
       head: 'Last row',
       entry: lastRow,
       testid: 'resume-tile-row',
-      open: () => router.history.push(lastRow.path),
+      open: () => go(lastRow.path),
     })
   if (lastView)
     tiles.push({
       head: 'Last view',
       entry: lastView,
       testid: 'resume-tile-view',
-      open: () => router.history.push(lastView.path),
+      open: () => go(lastView.path),
     })
   if (lastSearch)
     tiles.push({
@@ -107,7 +107,7 @@ export function ResumeStrip() {
 }
 
 export function RoutineCard() {
-  const router = useRouter()
+  const go = useGoTo()
   const user = getSessionUser()
   const [workspace, setWorkspace] = useState<WorkspaceTarget[]>(() =>
     user ? loadWorkspace(user.row_id) : [],
@@ -132,7 +132,7 @@ export function RoutineCard() {
           <button
             key={t.key}
             type="button"
-            onClick={() => router.history.push(t.path)}
+            onClick={() => go(t.path)}
             data-testid="workspace-chip"
             title={displayEntry(t).sub}
             className="max-w-72 truncate rounded-full bg-action-tint px-3 py-1 text-xs font-medium text-action hover:opacity-80"

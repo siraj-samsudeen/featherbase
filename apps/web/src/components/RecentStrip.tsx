@@ -31,7 +31,9 @@ export function RecentStrip({
   const queryClient = useQueryClient()
   const user = getSessionUser()
   const entries = user ? recentActions(user.row_id, 60) : []
+  // A row's id is in its key; its label may be the name an app's link showed (#1549).
   const remembered = entries.filter((e) => e.kind === 'row' && e.key.startsWith(`row:${table}/`)).slice(0, 8)
+    .map((e) => ({ ...e, label: e.key.slice(`row:${table}/`.length) }))
   // #741: history outlives rows. Offer only rows the server still has for this
   // reader (row_titles answers for those alone), and none until it has said.
   const ids = remembered.map((e) => e.label)

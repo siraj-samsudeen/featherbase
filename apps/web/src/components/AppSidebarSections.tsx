@@ -6,6 +6,7 @@ import { fetchAppCatalog } from '../lib/app-catalog'
 import { getSessionUser } from '../lib/api'
 import { rememberRows, rememberedRows } from '../lib/frame-memory'
 import { SIDEBAR_ICON } from '../lib/app-icons'
+import { useAppVisits } from '../lib/app-visits'
 import { SidebarSections, type ShownItem, type ShownSection } from './SidebarSections'
 
 // #1385 (slice 4): an app's own sections in its sidebar: the ones its manifest
@@ -90,7 +91,15 @@ function warnUnknownSections(app: string, declared: readonly SidebarSection[], g
   }
 }
 
-export function AppSidebarSections({ app }: { app: string }) {
+/** The rows open now, as drawn: a nested row stands for the row it is under. */
+export function openRows(sections: readonly ShownSection[]): { label: string; address: string }[] {
+  return sections.flatMap(({ items }) => items.flatMap((item) => {
+    const nested = item.children?.filter((row) => row.current) ?? []
+    return nested.length ? nested : item.current ? [item] : []
+  }))
+}
+
+export function AppSidebarSections({ app, title = app }: { app: string; title?: string }) {
   const catalog = useQuery({ queryKey: ['app-catalog'], queryFn: fetchAppCatalog })
   const declared = catalog.data?.find((entry) => entry.name === app)?.sidebar ?? []
   const given = useAppSidebarRows()
@@ -100,5 +109,8 @@ export function AppSidebarSections({ app }: { app: string }) {
   const rows = given ?? rememberedRows(user, app)
   useEffect(() => warnUnknownSections(app, declared, given), [app, declared, given])
   const here = usePageHref()
+  // #1549: the page open now is a recent place. Read from the rows the app gave on this page (never the ones
+  // remembered from the last), once its declared rows are known.
+  useAppVisits({ name: app, title }, catalog.data ? openRows(shownAppSections(declared, given, here)) : [])
   return <SidebarSections sections={shownAppSections(declared, rows, here)} links="page" />
 }

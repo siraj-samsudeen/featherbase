@@ -455,8 +455,9 @@ interface EntryDisplay {
   kind: RecentKind
   label: string
   sub?: string
-  /** Set for a row: whose title to show in place of its id. */
-  row?: { table: string; rowId: string }
+  /** Set for a row: whose title to show in place of its id. `name`: the words its link showed when it was
+   *  opened inside an app (#1549), for a reader the server gives no title. */
+  row?: { table: string; rowId: string; name?: string }
 }
 
 /**
@@ -479,8 +480,11 @@ export function displayEntry(entry: {
     const title = adminPathTitle(entry.path)
     if (title) return { kind: 'page', label: title }
   }
-  if (kind === 'row' && entry.sub && entry.key === `row:${entry.sub}/${entry.label}`)
-    return { kind, label: entry.label, sub: entry.sub, row: { table: entry.sub, rowId: entry.label } }
+  // A row's identity is its key (row:<Table>/<id>); its label is the id, or the name its link showed (#1549).
+  if (kind === 'row' && entry.sub && entry.key.startsWith(`row:${entry.sub}/`)) {
+    const rowId = entry.key.slice(`row:${entry.sub}/`.length)
+    if (rowId) return { kind, label: entry.label, sub: entry.sub, row: { table: entry.sub, rowId, ...(entry.label !== rowId && { name: entry.label }) } }
+  }
   return { kind, label: entry.label, sub: entry.sub }
 }
 

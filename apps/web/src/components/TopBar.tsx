@@ -280,18 +280,19 @@ export function TopBar({
         {/* #1385 (slice 4): an app's own sections, which it declares as data and never draws. */}
         {caps && app && slots.sections && createPortal(
           <SidebarRailContext.Provider value={rail}>
-            <AppSidebarSections app={app.name} />
+            <AppSidebarSections app={app.name} title={app.title} />
           </SidebarRailContext.Provider>,
           slots.sections,
         )}
         {/* #1385 (slice 2): below an app's own rows, the platform's recall, as in the Admin.
-            They list Admin destinations: only someone who can use the Admin gets them.
+            #1549: Recently Opened and Frequent are everyone's, since they hold app pages and records too.
+            Saved Views are Admin lists: only someone who can use the Admin gets them.
             Settled on #1385: an app may not hide Recently Opened, Frequent or Saved Views; to let it,
             gate these two on a `hide` list in the app's sidebar declaration, here. */}
-        {canUseAdmin && slots.defaults && createPortal(
+        {caps && slots.defaults && createPortal(
           <SidebarRailContext.Provider value={rail}>
             <SidebarRecall />
-            <SidebarSavedViews />
+            {canUseAdmin && <SidebarSavedViews />}
           </SidebarRailContext.Provider>,
           slots.defaults,
         )}
