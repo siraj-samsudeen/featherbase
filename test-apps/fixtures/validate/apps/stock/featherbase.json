@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 1,
+  "platformVersion": "2026-10",
+  "name": "stock",
+  "title": "Stock",
+  "entryTable": "stock.bin",
+  "roles": ["Stock Keeper"],
+  "tables": [
+    {
+      "name": "stock.bin", "label": "Bin", "id_pattern": "prompt",
+      "columns": [{ "column_name": "bin_name", "label": "Name", "column_type": "Data" }]
+    },
+    {
+      "name": "Site", "label": "Site", "id_pattern": "prompt",
+      "columns": [{ "column_name": "site_name", "label": "Name", "column_type": "Data" }]
+    }
+  ],
+  "permissions": [
+    { "table": "stock.bin", "role": "Stock Keeper", "operations": { "read": "*", "create": "*", "update": "*" } }
+  ]
+}
