@@ -15,6 +15,10 @@ export { actionPreviewSchema, type ActionPreview } from 'shared'
 // read: an app's tests check their scope provider against it.
 export { rowWithinPlaces, type ScopePlace } from 'shared'
 
+// #1555: the platform's reports helper and its engines, for an app's tests that call a read
+// without the platform: the same code the platform binds to a reader's places.
+export { REPORT_ENGINES, REPORT_OPEN_TIMEOUT_MS, reportsFor } from 'shared'
+
 // The server module's contract: what the platform hands a read, an action, a
 // job and a scope provider. The contract is structural, so these are optional:
 // an app that declares its own narrower types still loads.
