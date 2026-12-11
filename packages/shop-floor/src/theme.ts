@@ -88,3 +88,16 @@ export function paintedChoice(): Theme {
 export function followDevice() {
   paintTheme('device')
 }
+
+const isPainted = (theme: unknown): theme is Painted => theme === 'light' || theme === 'dark'
+
+/** #950: for an app's own page, one call at start: take the theme the person chose in the shared top bar. The bar
+ *  writes it on <html> once it has painted and announces each change; before that, the page follows the device. */
+export function followBarTheme() {
+  const shown = document.documentElement.getAttribute(APP_THEME_ATTRIBUTE)
+  paintTheme(isPainted(shown) ? shown : 'device')
+  window.addEventListener(THEME_CHANGE_EVENT, event => {
+    const theme = (event as CustomEvent<{ theme?: unknown }>).detail?.theme
+    if (isPainted(theme)) paintTheme(theme)
+  })
+}
