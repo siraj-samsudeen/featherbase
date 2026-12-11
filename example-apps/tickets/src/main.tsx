@@ -24,11 +24,13 @@ import { StatePill, isDone, tone } from './ticket-state'
 import { overdue, waiting } from './targets'
 import { CreateTicket } from './CreateTicket'
 import { CaseFile, SETTINGS_HREF } from './CaseFile'
+import { QueueTable, sorted, type BulkChange, type TableSort } from './QueueTable'
+import { TeamQueues } from './TeamQueues'
 
 // #1385 (slice 4): the views and types are rows the shared sidebar draws from data. Each has an address on
 // this page (#view=mine&type=it), so a row is a link and the list follows the address.
-const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check', unassigned: 'inbox', waiting: 'calendar', overdue: 'alert' }
-const VIEW_KEYS = ['all', 'mine', 'assigned', 'unassigned', 'waiting', 'overdue']
+const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check', unassigned: 'inbox', waiting: 'calendar', overdue: 'alert', team: 'people' }
+const VIEW_KEYS = ['all', 'mine', 'assigned', 'unassigned', 'waiting', 'overdue', 'team']
 
 /** The address of a view and a type on this page. */
 export function listAddress(view: string, kind: string): string {
@@ -54,6 +56,16 @@ const EMPTY: Record<string, [string, string]> = {
   unassigned: ['Every open ticket has someone on it', 'Tickets nobody has taken yet show here.'],
   waiting: ['Nothing is waiting on a requester', 'A ticket shows here while support waits for its requester to answer.'],
   overdue: ['Nothing is overdue', 'An open ticket past its first-reply or resolve-by target shows here.'],
+}
+// #1569: a view shows as a list beside the open ticket (Split) or as a table. Assigned To Me opens in
+// Split, every other view in Table; what a person picks for a view is remembered on their device.
+type Layout = 'split' | 'table'
+const LAYOUT_KEY = 'tickets.layout'
+const storedLayouts = (): Record<string, Layout> => {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
+    return value && typeof value === 'object' ? (value as Record<string, Layout>) : {}
+  } catch { return {} }
 }
 // #1535: the list opens on open work; Done and All states are one choice away.
 const OPEN = 'open', DONE = 'done'
@@ -86,7 +98,18 @@ function App() {
     [sort, setSort] = useState('oldest'),
     // A ticket that stays in the open list though it is done: the one a link opened, or one just closed here.
     [kept, setKept] = useState(() => new URLSearchParams(window.location.search).get('ticket') ?? ''),
-    [view, setView] = useState(() => listInHash().view)
+    [view, setView] = useState(() => listInHash().view),
+    [layouts, setLayouts] = useState(storedLayouts),
+    [tableSort, setTableSort] = useState<TableSort>(null)
+  const team = view === 'team'
+  const layout: Layout = layouts[view] === 'split' || layouts[view] === 'table' ? layouts[view] : view === 'assigned' ? 'split' : 'table'
+  const table = layout === 'table' && !team
+  const chooseLayout = (next: Layout) => {
+    const all = { ...layouts, [view]: next }
+    setLayouts(all)
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(all)) } catch { /* the choice lasts this visit only */ }
+    if (next === 'table') setSelected('')
+  }
   const [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
     [detailLoading, setDetailLoading] = useState(false),
@@ -244,9 +267,36 @@ function App() {
   useEffect(() => {
     if (loading) return
     setSelected((id) =>
-      visible.some((ticket) => ticket.row_id === id || ticket.row_id === under[id]) ? id : (visible[0]?.row_id ?? ''),
+      visible.some((ticket) => ticket.row_id === id || ticket.row_id === under[id]) ? id : table ? '' : (visible[0]?.row_id ?? ''),
     )
-  }, [visibleIds, loading])
+  }, [visibleIds, loading, table])
+  // A table's ticket opens full width; moving to another view or type goes back to the table.
+  const settled = useRef(false)
+  useEffect(() => {
+    if (settled.current && layout === 'table') setSelected('')
+    settled.current = true
+  }, [view, kind])
+  // #1569: one change to every ticked ticket, each through the ticket's own edit, so every rule still holds.
+  async function bulk(ids: string[], change: BulkChange) {
+    if (busy || !ids.length) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    const failed: string[] = []
+    for (const id of ids) {
+      const ticket = tickets.find((candidate) => candidate.row_id === id)
+      if (!ticket) continue
+      try {
+        await action('edit', { ...change, row_id: id, updated_at: ticket.updated_at })
+      } catch (e) {
+        failed.push(`${short(id)} (${e instanceof Error ? e.message : 'not saved'})`)
+      }
+    }
+    const done = ids.length - failed.length
+    setNotice(`${done} ${done === 1 ? 'ticket' : 'tickets'} changed.${failed.length ? ` Not changed: ${failed.join('; ')}.` : ''}`)
+    setBusy(false)
+    setReload((n) => n + 1)
+  }
   const assignable = !!(session?.capabilities.support || session?.capabilities.assignable)
   const views = [
     ['all', 'All Tickets'],
@@ -255,6 +305,8 @@ function App() {
     ...(assignable ? [['assigned', 'Assigned To Me'], ['unassigned', 'Unassigned']] : []),
     // #1553: what waits on a requester, and what is past a target.
     ...(assignable ? [['waiting', 'Waiting On Requester'], ['overdue', 'Overdue']] : []),
+    // #1569: where the open work sits, person by person.
+    ...(session?.capabilities.support ? [['team', 'Team Queues']] : []),
   ] as const
   const viewName = views.find(([key]) => key === view)?.[1] ?? 'All Tickets'
   const typeCounts = new Map<string, number>()
@@ -287,7 +339,7 @@ function App() {
   const holderOptions = [...holders.entries()].filter(([id]) => id !== 'none')
     .map(([id, count]) => ({ id, count, name: person(id) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
   // The two views that are already one person's (or nobody's) need no such filter.
-  const showWho = view !== 'assigned' && view !== 'unassigned'
+  const showWho = view !== 'assigned' && view !== 'unassigned' && !team
   useEffect(() => { if (!showWho) setWho('') }, [showWho])
   // #1535: j and k walk the list, / goes to search, c starts a ticket; never while typing or with a form open.
   const searchBox = useRef<HTMLInputElement>(null)
@@ -295,7 +347,7 @@ function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || typing(event) || create || busy) return
       if (document.querySelector('dialog[open]')) return
-      if (event.key === 'j' || event.key === 'k') {
+      if ((event.key === 'j' || event.key === 'k') && !table && !team) {
         const at = visible.findIndex((ticket) => ticket.row_id === selected || ticket.row_id === under[selected])
         const next = visible[at < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))]
         if (!next) return
@@ -314,7 +366,7 @@ function App() {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [visibleIds, selected, create, busy, session])
+  }, [visibleIds, selected, create, busy, session, table, team])
   const connections =
     session?.connections && typeof session.connections === 'object'
       ? (session.connections as Record<string, unknown>)
@@ -337,7 +389,8 @@ function App() {
     label: name,
     address: listAddress(key, kind),
     icon: VIEW_ICON[key] ?? 'list',
-    count: everything.filter((ticket) => inView(ticket, key) && !isDone(ticket)).length,
+    // Team Queues is a page about everyone's tickets, not a list with a count of its own.
+    ...(key === 'team' ? {} : { count: everything.filter((ticket) => inView(ticket, key) && !isDone(ticket)).length }),
   }))
   const typeRows: SidebarItem[] = typeKeys.map((key) => ({
     id: `type-${key}`,
@@ -393,8 +446,9 @@ function App() {
               {viewName}
               {kind && <span className="toolbar-type"> · {kindLabel(kind)}</span>}
             </span>
-            <span className="count">{visible.length}</span>
+            {!team && <span className="count">{visible.length}</span>}
           </h1>
+          {!team && <>
           <input
             type="search"
             aria-label="Search tickets"
@@ -428,11 +482,22 @@ function App() {
               ))}
             </select>
           )}
-          <select aria-label="Sort tickets" value={sort} onChange={(e) => setSort(e.target.value)}>
-            {Object.entries(SORTS).map(([key, [label]]) => (
-              <option key={key} value={key}>{label}</option>
+          {/* A table sorts by its headings. */}
+          {!table && (
+            <select aria-label="Sort tickets" value={sort} onChange={(e) => setSort(e.target.value)}>
+              {Object.entries(SORTS).map(([key, [label]]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          )}
+          <span className="segmented layout-switch" role="group" aria-label="Layout">
+            {(['split', 'table'] as const).map((name) => (
+              <button key={name} type="button" className={layout === name ? 'active' : ''} aria-pressed={layout === name} onClick={() => chooseLayout(name)}>
+                {name === 'split' ? 'Split' : 'Table'}
+              </button>
             ))}
-          </select>
+          </span>
+          </>}
           <span className="toolbar-end">{connectionStatus}{newTicket}</span>
         </div>
         {error && (
@@ -456,7 +521,25 @@ function App() {
             {notice}
           </p>
         )}
-        <section className={`split phone-${phone}`}>
+        {team ? (
+          <section className="team-page">
+            <TeamQueues tickets={everything} openQueue={(holder) => { setWho(holder); setState(OPEN); window.location.hash = listAddress('all', '') }} />
+          </section>
+        ) : table && !selected ? (
+          <section className="table-page" aria-busy={loading}>
+            {loading && !visible.length && <div className="loading" role="status">Loading queue…</div>}
+            {!loading && !visible.length ? (
+              <div className="empty">
+                <h3>{search || kind || who || state !== OPEN ? 'No matching tickets' : EMPTY[view]?.[0] ?? EMPTY.all[0]}</h3>
+                <p>{search || kind || who || state !== OPEN ? 'Try another search, state, person or type.' : EMPTY[view]?.[1] ?? EMPTY.all[1]}</p>
+              </div>
+            ) : session && visible.length > 0 && (
+              <QueueTable tickets={sorted(visible, tableSort)} session={session} sort={tableSort} setSort={setTableSort} busy={busy} bulk={bulk}
+                open={(id) => { if (!busy) { setSelected(id); setKept(''); setNotice('') } }} />
+            )}
+          </section>
+        ) : (
+        <section className={`split phone-${phone}${table ? ' opened' : ''}`}>
           <div
             className="ticket-list"
             aria-busy={loading}
@@ -534,6 +617,7 @@ function App() {
           </div>
           <article className="detail" aria-busy={detailLoading || busy}>
             <button type="button" className="link-button back-to-list" onClick={() => setPhone('list')}>← All tickets</button>
+            {table && <button type="button" className="link-button back-to-table" onClick={() => { setSelected(''); setNotice('') }}>← Back to {viewName}</button>}
             {detailLoading && !detail ? (
               <div className="empty" role="status">
                 Loading ticket…
@@ -554,6 +638,7 @@ function App() {
             )}
           </article>
         </section>
+        )}
       </main>
       {create && (
         <CreateTicket
