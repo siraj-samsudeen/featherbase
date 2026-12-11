@@ -327,13 +327,15 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['platform_report_engine', '0.13.57', '0.13.58', 0],
       // #1555: who a report was given to is worked out by the platform's rule; code only, no Table change.
       ['platform_grant_rule', '0.13.58', '0.13.59', 0],
+      // #1555: the grant rows are read by the platform, with Dash's own reader; code only, no Table change.
+      ['platform_grant_rows', '0.13.59', '0.13.60', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.59')
+    expect(pkg.version).toBe('0.13.60')
     expect(manifest.access.grant.opener).toBe('Dash Reader')
   })
 })
