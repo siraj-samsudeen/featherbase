@@ -6,14 +6,14 @@
 // Naming a head in cluster_manager (their Employee id, as text) then gives them that cluster whole.
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { discoverPackages } from '../../src/runtime-packages'
-import { loadInstalledApps } from '../../src/apps'
-import { runHealthChecks } from '../../src/instance-health'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { discoverPackages } from '@featherbase/app-test-kit'
+import { loadInstalledApps } from '@featherbase/app-test-kit'
+import { runHealthChecks } from '@featherbase/app-test-kit'
 import { APP_DIR, VERSION, pinned, saveRow, revertViewAs, VIEW_AS_TESTER } from './helpers'
-// @ts-expect-error a plain .mjs module, copied in beside this file by the runner
+// @ts-expect-error a plain .mjs module
 import { BASE_TABLES, LINKED_TABLES } from './base-tables.mjs'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

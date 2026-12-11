@@ -1,6 +1,4 @@
 @import '@featherbase/shop-floor/styles.css';
-@source '../../../packages/shop-floor/src';
-@source not '../../../packages/shop-floor/src/**/*.stories.tsx';
 
 /* #1248: a sidebar rail's tooltip (lib/sidebar-rail.ts): the row's name, beside it, at once. */
 .featherbase-rail-tip {

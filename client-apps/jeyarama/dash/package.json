@@ -16,11 +16,11 @@
     "typecheck": "tsc --noEmit",
     "typecheck:frontend": "tsc -p tsconfig.frontend-test.json --noEmit",
     "dev:repin": "scripts/dev-repin.sh",
-    "test:frontend": "../../../apps/server/node_modules/.bin/vitest run --config vitest.frontend.config.ts",
+    "test:frontend": "vitest run --config vitest.frontend.config.ts",
     "test:coverage:frontend": "npm run test:frontend -- --coverage",
-    "test:platform": "scripts/platform-test.sh",
-    "test:coverage:backend": "../../../apps/server/node_modules/.bin/vitest run --config vitest.backend.config.ts",
-    "test:coverage:backend:platform": "DASH_BACKEND_COVERAGE=1 scripts/platform-test.sh",
+    "test:platform": "vitest run --config vitest.platform.config.ts",
+    "test:coverage:backend": "vitest run --config vitest.backend.config.ts",
+    "test:coverage:backend:platform": "DASH_BACKEND_COVERAGE=1 vitest run --config vitest.backend.config.ts",
     "coverage:backend:merged": "node scripts/merge-backend-coverage.mjs"
   },
   "dependencies": {
@@ -28,6 +28,8 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@featherbase/app-sdk": "file:../../../packages/app-sdk",
+    "@featherbase/app-test-kit": "file:../../../packages/app-test-kit",
     "@featherbase/shop-floor": "file:../../../packages/shop-floor",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^26.6.6",
@@ -40,7 +42,9 @@
     "esbuild": "^0.28.2",
     "istanbul-lib-report": "3.0.1",
     "istanbul-reports": "3.2.0",
+    "jsdom": "^30.1.3",
     "tailwindcss": "^4.3.3",
+    "tickets": "file:../../../example-apps/tickets",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.0.5"

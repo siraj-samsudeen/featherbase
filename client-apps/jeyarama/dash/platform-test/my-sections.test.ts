@@ -2,10 +2,10 @@
 // The base Tables hold made-up stores and people only.
 import { randomUUID } from 'node:crypto'
 import { describe, expect, vi } from 'vitest'
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
-import { tableRelation } from '../../src/table-engine'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { tableRelation } from '@featherbase/app-test-kit'
 import { createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 vi.setConfig({ testTimeout: 60_000 })

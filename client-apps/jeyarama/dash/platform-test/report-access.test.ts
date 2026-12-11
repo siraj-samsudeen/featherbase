@@ -1,11 +1,11 @@
 // Report access (#1046) by real reads on the platform: who sees which report is read fresh on
 // every request, so removing a row, a role, a job or a bundle's report takes effect on the
 // next one. Made-up people, stores and reports.
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { afterEach, describe, expect, vi } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
-import { _setAlertSender } from '../../src/waiting-for-access'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { _setAlertSender } from '@featherbase/app-test-kit'
 import { APP_DIR, REPORT_ROWS, createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

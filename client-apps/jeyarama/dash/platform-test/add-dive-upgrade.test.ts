@@ -3,12 +3,12 @@
 // it at once. A reader can do neither. The 0.13.1 here is this version with #1246 (0.13.16 and 0.13.17), #1245 (0.13.15), #1223 (0.13.14), #1240 (0.13.12), #1223 (0.13.10), #1243 (0.13.9), #1227 (0.13.8), #4588 (0.13.7), #1209 (0.13.6), #1173 (0.13.5), #1169 (0.13.3) and #1216 (0.13.2) taken out.
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
-import { discoverPackages } from '../../src/runtime-packages'
-import { loadInstalledApps } from '../../src/apps'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { discoverPackages } from '@featherbase/app-test-kit'
+import { loadInstalledApps } from '@featherbase/app-test-kit'
 import { APP_DIR, TEAM_MANAGER, VERSION, createCoreTables, pinned, revertAddDive, revertPersonIdentity, revertTeamReportGiving, withoutTeamManager, revertViewAs, VIEW_AS_TESTER, withoutViewAsTester, withoutBusinessRoles, SHADOW_TABLES, LIVE_TABLES, GRID_LOG, RUN_TABLES } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

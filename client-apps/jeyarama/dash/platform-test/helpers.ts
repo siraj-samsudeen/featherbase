@@ -2,11 +2,11 @@
 // built against (X-Featherbase-App-Version), as the app's own client does.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { makeClient, type TestClient } from 'feather-testing-postgres'
+import { makeClient, type TestClient } from '@featherbase/app-test-kit'
 import { expect } from 'vitest'
-import { discoverPackages } from '../../src/runtime-packages'
+import { discoverPackages } from '@featherbase/app-test-kit'
 import { ACCESS_ROWS, BASE_TABLES, LINKED_TABLES, REPORT_ROWS } from './base-tables.mjs'
-// @ts-expect-error a plain .mjs module, copied in beside this file by the runner
+// @ts-expect-error a plain .mjs module
 
 export const APP_DIR = process.env.DASH_DIR!
 /** The version under test: the app folder's own package.json. */

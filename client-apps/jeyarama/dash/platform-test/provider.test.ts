@@ -4,14 +4,14 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
-import type { TestClient } from 'feather-testing-postgres'
+import type { TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { availableRuntimeVersions } from '../../src/runtime-packages'
-import { NoPersonScope, resolvePersonScope } from '../../src/person-scope'
-import { sql } from '../../src/db'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { availableRuntimeVersions } from '@featherbase/app-test-kit'
+import { NoPersonScope, resolvePersonScope } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
 import { APP_DIR, VERSION, createCoreTables, installApp, pinned, saveRow } from './helpers'
-// @ts-expect-error a plain .mjs module, copied in beside this file by the runner
+// @ts-expect-error a plain .mjs module
 
 const test = pgTest.extend<{ admin: TestClient }>({ admin: async ({ admin }, use) => use(pinned(admin)) })
 
