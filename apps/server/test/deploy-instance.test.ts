@@ -11,6 +11,7 @@ import { appOperation, DEPLOY_LOCK_WAIT, instanceDeployOperation } from '../src/
 import { deployInstance, followsAppFiles, instanceFolder, repinChangedApps, settingsSection } from '../src/deploy-instance'
 import { assertInstalledAppsShipped } from '../src/release-preflight'
 import { discoverPackages } from '../src/runtime-packages'
+import { createTable } from '../src/table-engine'
 import { captureIO } from './command-io'
 import { scenarioFor } from './scenario'
 import '../src/index'
@@ -132,6 +133,31 @@ describe('a fresh deploy', () => {
     const second = await deploy()
     expect(second).toContain(`${name} ${version} is already installed`)
     expect(second).toContain('nothing changed')
+  })
+
+  // #1524: a Table the instance already has, and no app holds, is taken over; deploying again changes nothing.
+  test('a deploy takes over a hand-made Table the app declares by its plain name, and says so once', async () => {
+    await pretendTo('dev')
+    const manifest = readJson(manifestFile)
+    manifest.tables.push({ name: 'Board Site', label: 'Board Site', id_pattern: 'prompt', columns: [
+      { column_name: 'site_name', label: 'Name', column_type: 'Data' }, { column_name: 'opened_on', label: 'Opened on', column_type: 'Date' }] })
+    writeFileSync(manifestFile, JSON.stringify(manifest))
+    await createTable({ name: 'Board Site', id_pattern: 'prompt', columns: [
+      { column_name: 'site_name', label: 'Name', column_type: 'Data' }, { column_name: 'region', label: 'Region', column_type: 'Data' }] })
+    try {
+      const first = await deploy()
+      expect(first).toContain(`${name} took over Board Site: added opened_on; kept the instance's region.`)
+      expect((await sql`select owner_app from table_def where name = 'Board Site'`)[0].owner_app).toBe(name)
+      const second = await deploy()
+      expect(second).toContain(`${name} ${version} is already installed`)
+      expect(second).not.toContain('took over')
+    } finally {
+      await uninstallApp(name).catch(() => {})
+      await sql`delete from column_def where parent = 'Board Site'`
+      await sql`delete from table_def where name = 'Board Site'`
+      await sql`drop table if exists featherbase.board_site`
+      await sql`delete from activity_log where operation like ${`app_table_adopted ${name}@%`}`
+    }
   })
 
   test('a problem with the settings fails the step', async () => {

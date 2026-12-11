@@ -12,6 +12,7 @@ import { sql, withTransaction } from './db'
 import { DEPLOY_LOCK_WAIT, instanceDeployOperation, type DeployLockWait } from './app-lifecycle'
 import { storedEnvironment } from './db-environment'
 import { currentEnvironment, readVariable } from './env'
+import { describeAdoption } from './table-adoption'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../..')
 const INSTANCE_NAME = /^[a-z0-9_-]+\/[a-z0-9_-]+$/
@@ -89,8 +90,10 @@ async function installOrUpgradeApps(io: CommandIO) {
   for (const name of [...new Set(shipped.map((app) => app.name))]) {
     const [row] = await sql`select enabled, package_version, activation_pending from installed_app where name = ${name}`
     if (!row) {
-      await installApp(name)
+      const { adopted } = await installApp(name)
       io.out(`installed ${name}`)
+      // #1524: each Table it took over from the instance, as the activity log has it.
+      for (const adoption of adopted) io.out(`  ${name} took over ${describeAdoption(adoption)}`)
       continue
     }
     if (!row.enabled) {
