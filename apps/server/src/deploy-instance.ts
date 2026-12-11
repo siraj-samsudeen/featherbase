@@ -120,6 +120,35 @@ async function installOrUpgradeApps(io: CommandIO) {
   }
 }
 
+/** #1552: before the instance's apps and settings change, say what `featherbase
+ *  validate` says of them: its errors, and what this deploy changes that needs
+ *  an owner, measured from the apps as they are installed. Shown, never
+ *  refused: installing has its own refusals, and a deploy is not where an
+ *  owner is asked. Nothing here can fail the deploy. */
+export async function showWhatNeedsAnOwner(instance: string, io: CommandIO,
+  opts: { root?: string; installed?: Map<string, unknown> } = {}): Promise<void> {
+  try {
+    const { folder } = instanceFolder(instance, opts.root)
+    const { readdirSync } = await import('node:fs')
+    // `<folder>/*` is every app folder in it, as boot discovery takes it.
+    const apps = (JSON.parse(readVariable('FEATHERBASE_APP_PATHS') ?? '[]') as string[]).flatMap((path) => path.endsWith('/*')
+      ? readdirSync(path.slice(0, -2), { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => join(path.slice(0, -2), e.name)).sort()
+      : [path])
+    const installed = opts.installed ?? new Map((await sql`select name, manifest from installed_app where runtime_package`).map((row) => [String(row.name), row.manifest as unknown]))
+    const { ownerLines, validate } = await import('./validate')
+    const report = await validate({
+      paths: [folder, ...apps], cwd: opts.root ?? REPO_ROOT, instanceApps: apps,
+      earlier: { label: 'what is installed', manifest: (app) => installed.get(app) },
+    })
+    for (const error of report.errors) io.out(`validate: ${error.where}: ${error.message}`)
+    if (!report.needsOwner?.length) return io.out('validate: nothing in this deploy needs an owner')
+    io.out(`validate: this deploy changes ${report.needsOwner.length === 1 ? 'one thing that needs' : `${report.needsOwner.length} things that need`} an owner (shown, not refused):`)
+    for (const line of ownerLines(report)) io.out(line)
+  } catch (err) {
+    io.out(`validate: the instance could not be checked (${err instanceof Error ? err.message : String(err)}); the deploy goes on`)
+  }
+}
+
 /** The instance's part of a deploy. Runs after the release, so the platform is
  *  migrated. All of it is one transaction: a failure anywhere leaves the apps and
  *  settings as they were, matching the deployment that is still serving. */

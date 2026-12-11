@@ -58,6 +58,8 @@ under the paths, from their files alone: no database, no browser, no app code.
 Each app is read as install reads it, so its upgrade steps replay to its
 declaration. Each instance's apps, settings file and linked Tables are checked,
 and what one app says of another. What the files cannot settle is listed.
+Not checked, because it needs the app built: the handlers its server module
+exports, that module's platform version, and its client folder.
 --since <commit> also lists what changed since then that needs an owner: grants
 and other access declarations, steps that destroy data, ways of signing in.
 --json prints the report for a program. No path means the current folder.
