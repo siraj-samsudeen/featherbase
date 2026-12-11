@@ -265,6 +265,18 @@ describe('the report people read', () => {
     expect(text).toMatch(/Valid: 2 apps, 1 instance\. 1 change needs an owner\./)
   })
 
+  test('a folder with many changes for an owner shows the first twelve and counts the rest', async () => {
+    const { root, edit } = committed()
+    edit(SHELF, (m) => { for (let i = 1; i <= 20; i++) m.permissions.push({ table: 'shelf.item', role: `Made-up Role ${i}`, operations: { read: '*' } }) })
+    const report = await validate({ paths: [root], since: 'HEAD' })
+    expect(report.needsOwner).toHaveLength(20)
+    const text = formatReport(report)
+    expect(text).toContain('Made-up Role 12 on')
+    expect(text).not.toContain('Made-up Role 13 on')
+    expect(text).toContain('apps/shelf: and 8 more (--json lists them all)')
+    expect(text).toContain('20 changes need an owner.')
+  })
+
   test('errors are shown under the folder they are in, and the result counts them', async () => {
     const { root } = repo((edit) => edit('apps/shelf/package.json', (p) => { p.version = '0.3.0' }))
     const text = formatReport(await validate({ paths: [root] }))

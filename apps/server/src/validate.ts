@@ -302,6 +302,8 @@ function appFolderNamed(path: string, bases: string[], roots: string[]): string 
 
 // -------------------------------------------------------------------- report
 
+/** How many of one folder's changes the report people read spells out. */
+const OWNER_LINES = 12
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function formatReport(report: ValidateReport): string {
@@ -329,8 +331,16 @@ export function formatReport(report: ValidateReport): string {
     lines.push(`  ✓ ${instance.path}  ${count(instance.apps.length, 'app')}; environments: ${instance.environments.join(', ') || 'none named'}`)
   }
   if (report.listed.length) lines.push('Listed, not errors', ...report.listed.map((entry) => `  - ${entry.where}: ${entry.message}`))
-  if (report.needsOwner?.length)
-    lines.push(`Needs an owner (changed since ${report.since})`, ...report.needsOwner.map((item) => `  - ${item.where}: ${item.message}`))
+  if (report.needsOwner?.length) {
+    lines.push(`Needs an owner (changed since ${report.since})`)
+    // A new app brings every grant at once: the first few of a folder, then the count. --json lists all.
+    for (const where of new Set(report.needsOwner.map((item) => item.where))) {
+      const items = report.needsOwner.filter((item) => item.where === where)
+      const shown = items.length > OWNER_LINES + 1 ? items.slice(0, OWNER_LINES) : items
+      lines.push(...shown.map((item) => `  - ${where}: ${item.message}`))
+      if (shown.length < items.length) lines.push(`  - ${where}: and ${items.length - shown.length} more (--json lists them all)`)
+    }
+  }
   const totals = `${count(report.apps.length, 'app')}, ${count(report.instances.length, 'instance')}`
   const owner = report.needsOwner === null ? '' : report.needsOwner.length
     ? ` ${count(report.needsOwner.length, 'change needs', 'changes need')} an owner.` : ' Nothing needs an owner.'
