@@ -21,7 +21,7 @@ export function chosenFor(at: ReachAt | null, lines: Line[]): Chosen {
 export function reachBar(lines: Line[], at: ReachAt | null): FilterResult {
   const chosen = chosenFor(at, lines)
   const top = filterBar(lines, chosen, ['region', 'store'])
-  const oneStore = new Set(top.lines.map(l => l.store)).size === 1
+  const oneStore = new Set(top.rows.map(l => l.store)).size === 1
   const r = oneStore ? filterBar(lines, chosen, ['region', 'store', 'section']) : top
   return { ...r, dropdowns: r.dropdowns.map(d => (d.key === 'region' ? { ...d, all: '' } : d)) }
 }

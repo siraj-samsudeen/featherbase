@@ -7,7 +7,8 @@ import { Notice, PageHeader } from '@featherbase/shop-floor'
 import type { Line } from './model'
 import { ScopeSearch, type ScopeState } from './ScopeSearch'
 import type { Kind } from './scope'
-import { FilterBar, type FilterState } from './FilterBar'
+import { FilterBar } from '@featherbase/shop-floor'
+import type { FilterState } from './filters'
 
 export interface View { id: string; label: string; content: ReactNode }
 /** A tab that opens another page: the store's or the region's Days and Needs Your Attention, before Help. */
