@@ -21,13 +21,14 @@ import {
 import './style.css'
 import { ago, configuredTypes, connectionNames, kindLabel, kinds, learnNames, learnTypes, person, short, stateLabel, time } from './ticket-words'
 import { StatePill, isDone, tone } from './ticket-state'
+import { overdue, waiting } from './targets'
 import { CreateTicket } from './CreateTicket'
 import { CaseFile, SETTINGS_HREF } from './CaseFile'
 
 // #1385 (slice 4): the views and types are rows the shared sidebar draws from data. Each has an address on
 // this page (#view=mine&type=it), so a row is a link and the list follows the address.
-const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check', unassigned: 'inbox' }
-const VIEW_KEYS = ['all', 'mine', 'assigned', 'unassigned']
+const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check', unassigned: 'inbox', waiting: 'calendar', overdue: 'alert' }
+const VIEW_KEYS = ['all', 'mine', 'assigned', 'unassigned', 'waiting', 'overdue']
 
 /** The address of a view and a type on this page. */
 export function listAddress(view: string, kind: string): string {
@@ -51,6 +52,8 @@ const EMPTY: Record<string, [string, string]> = {
   mine: ["You haven't raised a ticket yet", 'Create a request when you need a hand.'],
   assigned: ['Nothing assigned to you right now', 'Tickets assigned to you show here until they are done.'],
   unassigned: ['Every open ticket has someone on it', 'Tickets nobody has taken yet show here.'],
+  waiting: ['Nothing is waiting on a requester', 'A ticket shows here while support waits for its requester to answer.'],
+  overdue: ['Nothing is overdue', 'An open ticket past its first-reply or resolve-by target shows here.'],
 }
 // #1535: the list opens on open work; Done and All states are one choice away.
 const OPEN = 'open', DONE = 'done'
@@ -221,7 +224,11 @@ function App() {
         ? ticket.assigned_to === userId
         : name === 'unassigned'
           ? !ticket.assigned_to
-          : true
+          : name === 'waiting'
+            ? ticket.waiting_on === 'Requester'
+            : name === 'overdue'
+              ? overdue(ticket)
+              : true
   // Open work hides what is done, except the ticket a link or the user's own move put on screen, and what a search finds.
   const inState = (ticket: Ticket) =>
     state === OPEN ? !isDone(ticket) || !!search.trim() || ticket.row_id === kept || under[kept] === ticket.row_id
@@ -246,6 +253,8 @@ function App() {
     ['mine', 'My Requests'],
     // #1492: anyone work can be assigned to (support or the assignees setting) sees what is assigned to them.
     ...(assignable ? [['assigned', 'Assigned To Me'], ['unassigned', 'Unassigned']] : []),
+    // #1553: what waits on a requester, and what is past a target.
+    ...(assignable ? [['waiting', 'Waiting On Requester'], ['overdue', 'Overdue']] : []),
   ] as const
   const viewName = views.find(([key]) => key === view)?.[1] ?? 'All Tickets'
   const typeCounts = new Map<string, number>()
@@ -492,6 +501,19 @@ function App() {
                     ...(ticket.parent_ticket ? [`under ${short(ticket.parent_ticket)}`] : [])]
                     .map((part, i) => <span key={i}>{i > 0 && ' · '}<span className="meta-part">{part}</span></span>)}
                 </span>
+                {/* #1553: what sets this ticket apart in the queue: a raised priority, a wait, a missed target. */}
+                {(() => {
+                  const flags = [
+                    ...(ticket.priority === 'Urgent' || ticket.priority === 'High' ? [[`priority-${ticket.priority.toLowerCase()}`, ticket.priority] as const] : []),
+                    ...(overdue(ticket) ? [['late', 'Overdue'] as const] : []),
+                    ...(waiting(ticket) ? [['waiting', waiting(ticket)] as const] : []),
+                  ]
+                  return flags.length > 0 && (
+                    <span className="ticket-flags">
+                      {flags.map(([kind, words]) => <span key={kind} className={`flag flag-${kind}`}>{words}</span>)}
+                    </span>
+                  )
+                })()}
                 {/* #1535: who raised it, who has it, and how long ago it was raised. The line is the ticket's
                     own button, so the names are its words; the ticket page links each person. */}
                 <span className="ticket-people">

@@ -22,6 +22,7 @@ import { CoveredRowsCard, coveredFact, type Covered } from './covered-rows'
 import { SubTicketsCard, TicketLink, subTicketsFact } from './sub-tickets'
 import { RecordLink } from '@featherbase/shop-floor'
 import { useOpenablePeople } from './record-link'
+import { replyTarget, resolveTarget, span, waiting as waitingWords } from './targets'
 
 function Facts({ values, title }: { values: RecordData; title?: string }) {
   const shown = Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== '')
@@ -109,25 +110,35 @@ type Mutate = (name: string, payload: RecordData) => Promise<boolean>
 // #1535: one entry of the ticket's updates, whatever table it came from.
 type Update = { key: string; at: string; by: unknown; title: string; privacy: string; text?: unknown; rest: RecordData }
 const UPDATE_KEYS = ['row_id', 'ticket', 'kind', 'operation', 'action', 'text', 'actor', 'by', 'owner', 'at', 'created_at', 'creation']
-// An edit that left the request as it was (an assignment, a public update) records the same details
-// before and after; it says nothing the thread does not already say.
-function unchangedEdit(event: RecordData) {
-  if (event.operation !== 'edit' || typeof event.text !== 'string') return false
+// An edit that left the request as it was records the same details before and after. What it did
+// instead (#1553: a priority, a wait) is its title; one that did neither (an assignment, a public
+// update) says nothing the thread does not already say, and is left out.
+function triage(event: RecordData): string | null | undefined {
+  if (event.operation !== 'edit' || typeof event.text !== 'string') return undefined
   try {
-    const { before, details } = JSON.parse(event.text) as RecordData
-    return before !== undefined && JSON.stringify(before) === JSON.stringify(details)
-  } catch { return false }
+    const { before, details, priority, priority_before, waiting_on } = JSON.parse(event.text) as RecordData
+    if (before === undefined || JSON.stringify(before) !== JSON.stringify(details)) return undefined
+    const said = [
+      ...(typeof priority === 'string' ? [`Priority ${typeof priority_before === 'string' ? `${priority_before} → ` : ''}${priority}`] : []),
+      ...(waiting_on === undefined ? [] : [waiting_on ? `Waiting on ${waiting_on === 'Requester' ? 'the requester' : 'a third party'}` : 'No longer waiting']),
+    ]
+    return said.length ? said.join(' · ') : null
+  } catch { return undefined }
 }
-const updatesFrom = (events: RecordData[] | undefined, privacy: string, title?: string): Update[] =>
-  (events ?? []).filter((event) => !unchangedEdit(event)).map((event, i) => ({
-    key: String(event.row_id ?? `${privacy}-${i}`),
-    at: String(event.at ?? event.created_at ?? event.creation ?? ''),
-    by: event.actor ?? event.by ?? event.owner,
-    title: title ?? stateLabel(String(event.kind ?? event.operation ?? event.action ?? 'Update')),
-    privacy,
-    text: event.text,
-    rest: Object.fromEntries(Object.entries(event).filter(([key]) => !UPDATE_KEYS.includes(key))),
-  }))
+const updatesFrom = (events: RecordData[] | undefined, privacy: string, title?: (event: RecordData) => string): Update[] =>
+  (events ?? []).filter((event) => triage(event) !== null).map((event, i) => {
+    const triaged = triage(event)
+    return {
+      key: String(event.row_id ?? `${privacy}-${i}`),
+      at: String(event.at ?? event.created_at ?? event.creation ?? ''),
+      by: event.actor ?? event.by ?? event.owner,
+      title: triaged ?? title?.(event) ?? stateLabel(String(event.kind ?? event.operation ?? event.action ?? 'Update')),
+      privacy,
+      // What a triage did is its title; its unchanged details add nothing.
+      text: triaged ? undefined : event.text,
+      rest: Object.fromEntries(Object.entries(event).filter(([key]) => !UPDATE_KEYS.includes(key))),
+    }
+  })
 // What an update says. Words read as words; a record of what changed (an edit, a move) folds away,
 // so the thread reads as updates and the detail is one click from whoever wants it.
 function UpdateBody({ value }: { value: unknown }) {
@@ -180,11 +191,34 @@ function Updates({ updates, openPeople }: { updates: Update[]; openPeople: Set<s
     </div>
   )
 }
+// #1553: the raiser's reply, under the thread it joins.
+function ReplyBox({ mutate, busy, waiting }: { mutate: Mutate; busy: boolean; waiting: boolean }) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="card update-box"
+      aria-label="Write a reply"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (text.trim() && (await mutate('reply', { text }))) setText('')
+      }}
+    >
+      <textarea aria-label="Reply" required rows={3} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={waiting ? 'Support is waiting for your answer' : 'Add to your request or answer a question'} />
+      <div className="update-box-foot">
+        <span className="privacy-hint">Read by everyone who can see this ticket</span>
+        <button type="submit" className="primary" disabled={busy || !text.trim()}>Send reply</button>
+      </div>
+    </form>
+  )
+}
 // #1535: support writes in one box; the switch says who will read it.
-function UpdateBox({ mode, setMode, mutate, busy, notePrivacy }: {
-  mode: 'public' | 'note'; setMode: (mode: 'public' | 'note') => void; mutate: Mutate; busy: boolean; notePrivacy: string
+function UpdateBox({ mode, setMode, mutate, busy, notePrivacy, waitingOnRequester }: {
+  mode: 'public' | 'note'; setMode: (mode: 'public' | 'note') => void; mutate: Mutate; busy: boolean; notePrivacy: string; waitingOnRequester: boolean
 }) {
   const [text, setText] = useState('')
+  // #1553: a question to the requester and "now it waits on them" are one step.
+  const [thenWait, setThenWait] = useState(false)
   const label = mode === 'public' ? 'Public update' : 'Internal note'
   return (
     <form
@@ -193,7 +227,10 @@ function UpdateBox({ mode, setMode, mutate, busy, notePrivacy }: {
       onSubmit={async (event) => {
         event.preventDefault()
         if (!text.trim()) return
-        if (await mutate(mode === 'public' ? 'edit' : 'note', mode === 'public' ? { public_update: text } : { text })) setText('')
+        if (await mutate(mode === 'public' ? 'edit' : 'note', mode === 'public' ? { public_update: text, ...(thenWait ? { waiting_on: 'Requester' } : {}) } : { text })) {
+          setText('')
+          setThenWait(false)
+        }
       }}
     >
       <div className="segmented" role="group" aria-label="Who reads this update">
@@ -206,7 +243,13 @@ function UpdateBox({ mode, setMode, mutate, busy, notePrivacy }: {
         placeholder={mode === 'public' ? 'Tell the requester where this stands' : 'A note for the people working on this ticket'} />
       </div>
       <div className="update-box-foot">
-        <span className="privacy-hint">{mode === 'public' ? 'Read by everyone who can see this ticket' : notePrivacy}</span>
+        {mode === 'public' && !waitingOnRequester ? (
+          <label className="then-wait">
+            <input type="checkbox" checked={thenWait} onChange={(e) => setThenWait(e.target.checked)} /> Then wait on the requester
+          </label>
+        ) : (
+          <span className="privacy-hint">{mode === 'public' ? 'Read by everyone who can see this ticket' : notePrivacy}</span>
+        )}
         <button type="submit" className="primary" disabled={busy || !text.trim()}>{mode === 'public' ? 'Post update' : 'Save note'}</button>
       </div>
     </form>
@@ -642,7 +685,8 @@ export function CaseFile({
     ...(typeof ticket.created_at === 'string'
       ? [{ key: 'raised', at: ticket.created_at, by: ticket.owner, title: 'Ticket raised', privacy: 'Public', rest: {} } as Update]
       : []),
-    ...updatesFrom(detail.events, 'Public', 'Public update'),
+    // #1553: the raiser's own words are a reply; support's are a public update.
+    ...updatesFrom(detail.events, 'Public', (event) => (event.by === ticket.owner ? 'Reply' : 'Public update')),
     ...updatesFrom(detail.privateEvents, support ? notePrivacy : 'Everyone who can see this ticket'),
     ...(support ? [] : updatesFrom(detail.moveHistory as RecordData[] | undefined, 'Raiser, assignee and support')),
   ]
@@ -763,6 +807,57 @@ export function CaseFile({
             <dt>Updated</dt>
             <dd className="elapsed" title={time(ticket.updated_at)}>{ago(ticket.updated_at)}</dd>
           </div>
+          {/* #1553: its priority (support sets it), how long it has been in this state, who it waits on, and its two targets. */}
+          <div>
+            <dt id="priority-label">Priority</dt>
+            <dd>
+              {support ? (
+                <select className={`fact-select priority-${(ticket.priority ?? 'Normal').toLowerCase()}`} aria-labelledby="priority-label" value={ticket.priority ?? 'Normal'} disabled={busy}
+                  onChange={(e) => void mutate('edit', { priority: e.target.value })}>
+                  {(session.priorities ?? ['Urgent', 'High', 'Normal', 'Low']).map((p) => <option key={p}>{p}</option>)}
+                </select>
+              ) : (
+                <span className={`priority-${(ticket.priority ?? 'Normal').toLowerCase()}`}>{ticket.priority ?? 'Normal'}</span>
+              )}
+            </dd>
+          </div>
+          {ticket.state_changed_at && (
+            <div>
+              <dt>In This State</dt>
+              <dd className="elapsed" title={`Since ${time(ticket.state_changed_at)}`}>{span(Date.now() - Date.parse(ticket.state_changed_at))}</dd>
+            </div>
+          )}
+          {(support ? !resolved : !!waitingWords(ticket)) && (
+            <div>
+              <dt id="waiting-label">Waiting On</dt>
+              <dd>
+                {support ? (
+                  <select className="fact-select" aria-labelledby="waiting-label" value={ticket.waiting_on ?? ''} disabled={busy}
+                    onChange={(e) => void mutate('edit', { waiting_on: e.target.value || null })}>
+                    <option value="">Nobody</option>
+                    {(session.waiting_on ?? ['Requester', 'Third party']).map((w) => <option key={w}>{w}</option>)}
+                  </select>
+                ) : (
+                  <span>{ticket.waiting_on}</span>
+                )}
+                {ticket.waiting_since && ticket.waiting_on && <span className="fact-note"> for {span(Date.now() - Date.parse(ticket.waiting_since))}</span>}
+              </dd>
+            </div>
+          )}
+          {ticket.reply_by && (
+            <div>
+              <dt>First Reply</dt>
+              <dd className={`target target-${replyTarget(ticket).tone}`} title={`Target: ${time(ticket.reply_by)}${ticket.first_reply_at ? ` · replied ${time(ticket.first_reply_at)}` : ''}`}>{replyTarget(ticket).words}</dd>
+            </div>
+          )}
+          {ticket.resolve_by && (
+            <div>
+              <dt>Resolve By</dt>
+              <dd className={`target target-${resolveTarget(ticket).tone}`} title={`Target: ${time(ticket.resolve_by)}`}>
+                {resolveTarget(ticket).tone === 'due' || resolveTarget(ticket).tone === 'late' ? `${time(ticket.resolve_by)} · ` : ''}{resolveTarget(ticket).words}
+              </dd>
+            </div>
+          )}
           {parent && (
             <div>
               <dt>Part Of</dt>
@@ -1006,7 +1101,9 @@ export function CaseFile({
               <span className="privacy-hint">Oldest first</span>
             </div>
             <Updates updates={updates} openPeople={openPeople} />
-            {support && <UpdateBox mode={writing} setMode={setWriting} mutate={mutate} busy={busy} notePrivacy={notePrivacy} />}
+            {support && <UpdateBox mode={writing} setMode={setWriting} mutate={mutate} busy={busy} notePrivacy={notePrivacy} waitingOnRequester={ticket.waiting_on === 'Requester'} />}
+            {/* #1553: the raiser answers here; support (the raiser or not) writes in the box above. */}
+            {!support && ticket.owner === me && <ReplyBox mutate={mutate} busy={busy} waiting={ticket.waiting_on === 'Requester'} />}
           </>
         )}
         {tab === 'Workflow' && (
