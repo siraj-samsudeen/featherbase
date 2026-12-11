@@ -3,12 +3,17 @@
  * Proves an app builds outside a platform checkout (#1538):
  *
  *   node tools/prove-app-builds-alone.mjs example-apps/tasker [--keep]
+ *   node tools/prove-app-builds-alone.mjs client-apps/jeyarama/dash --repo client-apps/jeyarama
+ *
+ * --repo names the folder that stands for the app's own repository, when the
+ * app shares one with its client's other apps and instances (default: the app
+ * folder itself). The packed packages go in its .featherbase/ folder.
  *
  * In a temporary folder, outside any checkout:
  *   1. the committed platform source is laid out with no git and nothing
  *      installed, as a download of one commit is, and packed there
  *      (tools/pack-app-packages.mjs);
- *   2. the committed app is copied to a folder of its own, and each dependency
+ *   2. the committed app (or its --repo) is copied to a folder of its own, and each dependency
  *      it has on a platform folder is pointed at the packed tarball instead;
  *   3. the app is installed, typechecked, built and tested with npm.
  *
@@ -41,7 +46,6 @@ export function pointAtTarballs(pkg, appFolder, kit = '.featherbase') {
     }
   }
   if (unpacked.length) throw new Error(`${appFolder} depends on folders that are not packed: ${unpacked.join(', ')}`)
-  // An app's scripts may reach a checkout for the platform's own tests; alone, only these run.
   return out
 }
 
@@ -59,30 +63,37 @@ function archive(treeish, into) {
 
 function main(argv) {
   const keep = argv.includes('--keep')
-  const [appFolder] = argv.filter((arg) => !arg.startsWith('--'))
-  if (!appFolder) throw new Error('usage: prove-app-builds-alone.mjs <app folder> [--keep]')
+  const repoAt = argv.indexOf('--repo')
+  const repoFolder = repoAt < 0 ? undefined : argv[repoAt + 1]
+  const [appFolder] = argv.filter((arg, i) => !arg.startsWith('--') && (repoAt < 0 || i !== repoAt + 1))
+  if (!appFolder) throw new Error('usage: prove-app-builds-alone.mjs <app folder> [--repo <folder>] [--keep]')
+  const repo = (repoFolder ?? appFolder).replace(/\/+$/, '')
+  if (appFolder !== repo && !appFolder.startsWith(`${repo}/`)) throw new Error(`${appFolder} is not inside --repo ${repo}`)
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
   const dirty = execFileSync('git', ['status', '--porcelain', '--', appFolder, 'packages', 'tools/pack-app-packages.mjs'], { cwd: root, encoding: 'utf8' }).trim()
   if (dirty) console.warn(`!! uncommitted changes are not part of this proof:\n${dirty}`)
 
   const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'featherbase-alone-')))
   const platform = path.join(work, 'platform-source')
-  const app = path.join(work, path.basename(appFolder))
+  const outside = path.join(work, path.basename(repo))
+  const app = path.join(outside, path.relative(repo, appFolder))
+  const kit = path.posix.join(path.posix.relative(appFolder, repo) || '.', '.featherbase')
   try {
     archive(commit, platform)
-    archive(`${commit}:${appFolder}`, app)
-    run('node', [path.join(platform, 'tools/pack-app-packages.mjs'), path.join(app, '.featherbase')], work)
+    archive(`${commit}:${repo}`, outside)
+    run('node', [path.join(platform, 'tools/pack-app-packages.mjs'), path.join(outside, '.featherbase')], work)
     // The source tree has done its job; from here the app has only the tarballs.
     rmSync(platform, { recursive: true, force: true })
 
     const pkgFile = path.join(app, 'package.json')
-    const pkg = pointAtTarballs(JSON.parse(readFileSync(pkgFile, 'utf8')), appFolder)
+    const pkg = pointAtTarballs(JSON.parse(readFileSync(pkgFile, 'utf8')), appFolder, kit)
     writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`)
     // The committed lockfile records links into the checkout; alone, it is written anew.
     rmSync(path.join(app, 'package-lock.json'), { force: true })
 
     run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], app)
-    for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).filter((dep) => APP_PACKAGES.some((p) => `file:.featherbase/${p.tarball}` === ({ ...pkg.dependencies, ...pkg.devDependencies })[dep])))
+    const all = { ...pkg.dependencies, ...pkg.devDependencies }
+    for (const name of Object.keys(all).filter((dep) => all[dep].startsWith(`file:${kit}/`)))
       if (lstatSync(path.join(app, 'node_modules', name)).isSymbolicLink()) throw new Error(`${name} is installed as a link, not from its tarball`)
     if (pkg.scripts?.typecheck) run('npm', ['run', 'typecheck'], app)
     run('npm', ['run', 'build'], app)
