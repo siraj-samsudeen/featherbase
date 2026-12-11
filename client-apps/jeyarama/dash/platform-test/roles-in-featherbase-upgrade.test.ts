@@ -124,7 +124,7 @@ describe('business roles in Featherbase, on live data', () => {
       expect(await discoverPackages([previous, APP_DIR])).toEqual([])
       await loadInstalledApps()
       const plan = await admin.post<{ planId: string; migrations: { id: string }[] }>('/api/preview_app_upgrade', { name: 'dash', version: VERSION })
-      expect(plan.migrations.map(m => m.id)).toEqual(['business_roles_in_featherbase', 'dive_failure_detail', 'report_refusals_explained', 'datasets_kept_as_json', 'declared_sidebar', 'top_jobs_own_region', 'jobs_highest_first', 'act_as', 'dive_retry', 'report_opener', 'shared_app_client', 'shared_area_loader', 'platform_report_filters', 'platform_report_engine', 'platform_grant_rule'])
+      expect(plan.migrations.map(m => m.id)).toEqual(['business_roles_in_featherbase', 'dive_failure_detail', 'report_refusals_explained', 'datasets_kept_as_json', 'declared_sidebar', 'top_jobs_own_region', 'jobs_highest_first', 'act_as', 'dive_retry', 'report_opener', 'shared_app_client', 'shared_area_loader', 'platform_report_filters', 'platform_report_engine', 'platform_grant_rule', 'platform_grant_rows'])
       await admin.post('/api/upgrade_app', { name: 'dash', version: VERSION, planId: plan.planId })
       await discoverPackages([previous, APP_DIR])
       await loadInstalledApps()

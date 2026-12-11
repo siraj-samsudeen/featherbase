@@ -92,7 +92,7 @@ A grant gives one report, or one bundle, to one receiver: a **person**, a **plat
 
 Rejected: wait for #1459 and express a grant as row access. It has no bundles, no "given by" and no route to explain, and it is not merged. Rejected: the platform learns jobs and business roles. That is the Business Roles decision made by the back door.
 
-**As built (slice 3, first and second parts):** the rule itself, `reportsGiven(holder, grants, bundle members, groups that see every report)` in `shared`, and the client app's two rules now run on it: a job and a business role are each a group the app answers for. Not yet built: the declared read for groups, the grant Tables in the manifest, giving and removing.
+**As built (slice 3, first and second parts):** the rule itself, `reportsGiven(holder, grants, bundle members, groups that see every report)` in `shared`, and the client app's two rules now run on it: a job and a business role are each a group the app answers for. The platform also reads the grant rows (D10). Not yet built: the declared read for groups, the grant Tables in the manifest, giving and removing.
 
 ### D8. The slices are reordered: the engine before the reads, grants before the list
 
@@ -117,6 +117,17 @@ That door is separate from the SDK's main one on purpose. An app's server is bun
 - **Against:** a second door to keep narrow by hand. Nothing yet checks that a file behind it imports nothing.
 
 Rejected: put `given(...)` on the read context. Actions and pure callers have no such context, and the helper would bind nothing. Rejected: import from the SDK's main door. It triples the server bundle for one small rule.
+
+### D10. The platform reads an app's grant rows with the reader the app hands it
+
+> Decided in the owner's absence (11-Dec-2026, by the author, on the manager session's go-ahead). Changes nothing a person sees: the rows are read exactly as the app read them.
+
+The app says where its grants are kept (two Tables and their columns, and what each receiver column names). The platform's code reads them, leaves out what is marked removed, and works out who is given what. It reads through the reader the app passes in, the same one the app used, so it can read no more and no less than the app could. The app still passes in the person's groups, because it is the one that answers for them.
+
+- **For:** who may read the grant rows does not change, so no one sees a report they did not see before; works the same in a read and in an action.
+- **Against:** the Tables are named in the app's code, not yet in its manifest, so the platform cannot find an app's grants by itself (it will need to, for the report page).
+
+Rejected: the platform reads the rows under its own authority, from a manifest declaration. That decides afresh who may read grants, and should not be decided in the owner's absence. Rejected: the declared read for a person's groups now. Nothing in the platform asks for groups yet; the app passes them in until the report page needs them.
 
 ## Risks
 
