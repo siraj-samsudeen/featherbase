@@ -3,7 +3,7 @@
 import { describe, expect, vi } from 'vitest'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
-import { REPORT_OPEN_TIMEOUT_MS, reportsFor, type ReportFilterSpec, type ReportFilters, reportsGiven, type GrantHolder, type ReportBundleMember, type ReportGrant, type ReportOpened, type ReportPlace } from 'shared'
+import { REPORT_OPEN_TIMEOUT_MS, reportsFor, type ReportFilterSpec, type ReportFilters, reportsGiven, reportsGivenIn, type GrantTables, type GrantHolder, type ReportBundleMember, type ReportGrant, type ReportOpened, type ReportPlace } from 'shared'
 
 const scenario = scenarioFor(test, 'embedded-reports')
 
@@ -190,5 +190,37 @@ describe('embedded-reports: giving', () => {
       const route = { ...team('Directors'), every: true, bundle: null }
       expect(worked(given)).toEqual({ [SALES]: [route], 'Stock cover': [route] })
     })
+  })
+})
+
+describe('embedded-reports: giving, read fresh', () => {
+  const TABLES: GrantTables = { grants: { table: 'grant', report: 'report', bundle: 'bundle', removed: 'removed', to: { person: { kind: 'person' }, team: { kind: 'group', of: 'team' } } },
+    members: { table: 'member', bundle: 'bundle', report: 'report', removed: 'removed' } }
+  const asha: GrantHolder = { person: 'asha', roles: [], groups: {} }
+  const reader = (tables: Record<string, Record<string, unknown>[]>) => ({ list: async (table: string) => tables[table]! })
+  const worked = (given: Map<string, unknown>) => Object.fromEntries(given)
+
+  scenario('A grant to Asha is taken back', async ({}, step) => {
+    const grants: Record<string, unknown>[] = []
+    let given = new Map<string, unknown>()
+    await step('the report "Sales by branch" was given to Asha, and "Stock cover" too', () => {
+      grants.push({ row_id: 'g1', report: 'Sales by branch', person: 'asha' }, { row_id: 'g2', report: 'Stock cover', person: 'asha' })
+    })
+    await step('the grant of "Stock cover" is marked as taken back', () => { grants[1]!.removed = 1 })
+    await step('Asha\'s reports are read', async () => { given = await reportsGivenIn(reader({ grant: grants, member: [] }), TABLES, asha) })
+    await step('only "Sales by branch" reaches her', () => expect(worked(given)).toEqual({ 'Sales by branch': [{ kind: 'person', name: 'asha', bundle: null }] }))
+  })
+
+  scenario('A report is taken out of a bundle', async ({}, step) => {
+    const tables: Record<string, Record<string, unknown>[]> = { grant: [], member: [] }
+    let given = new Map<string, unknown>()
+    await step('the bundle "Month end" is given to Asha and holds "Sales by branch" and "Stock cover"', () => {
+      tables.grant!.push({ row_id: 'g1', bundle: 'Month end', person: 'asha' })
+      tables.member!.push({ row_id: 'm1', bundle: 'Month end', report: 'Sales by branch' }, { row_id: 'm2', bundle: 'Month end', report: 'Stock cover' })
+    })
+    await step('"Stock cover" is marked as taken out of the bundle', () => { tables.member![1]!.removed = true })
+    await step('Asha\'s reports are read', async () => { given = await reportsGivenIn(reader(tables), TABLES, asha) })
+    await step('only "Sales by branch" reaches her, through the bundle "Month end"', () =>
+      expect(worked(given)).toEqual({ 'Sales by branch': [{ kind: 'person', name: 'asha', bundle: 'Month end' }] }))
   })
 })

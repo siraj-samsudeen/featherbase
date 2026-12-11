@@ -153,3 +153,24 @@ And the app says the team "Directors" sees every report, and Asha is in it
 When Asha's reports are worked out
 Then "Sales by branch" and "Stock cover" reach her, because the team "Directors" sees every report
 ```
+
+### Requirement: What was given is read fresh, and a grant taken back gives nothing
+Who a report was given to SHALL be read from the app's records each time it is asked, so a grant taken back, or a report taken out of a bundle, stops giving at once.
+
+#### Scenario: A grant to Asha is taken back
+
+```gherkin
+Given the report "Sales by branch" was given to Asha, and "Stock cover" too
+And the grant of "Stock cover" is marked as taken back
+When Asha's reports are read
+Then only "Sales by branch" reaches her
+```
+
+#### Scenario: A report is taken out of a bundle
+
+```gherkin
+Given the bundle "Month end" is given to Asha and holds "Sales by branch" and "Stock cover"
+And "Stock cover" is marked as taken out of the bundle
+When Asha's reports are read
+Then only "Sales by branch" reaches her, through the bundle "Month end"
+```
