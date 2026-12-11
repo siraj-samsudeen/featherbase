@@ -1,15 +1,11 @@
-import { THEMES, THEME_CHANGE_EVENT, paintTheme, type Theme } from '@featherbase/shop-floor/theme'
+import { THEMES, followBarTheme, paintTheme, type Theme } from '@featherbase/shop-floor/theme'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { TaskManagementPage } from './TaskManagement'
 import { api } from './api'
 import './style.css'
 
-paintTheme('device')
-window.addEventListener(THEME_CHANGE_EVENT, (event) => {
-  const theme = (event as CustomEvent<{ theme: 'light' | 'dark' }>).detail?.theme
-  if (theme === 'light' || theme === 'dark') paintTheme(theme)
-})
+followBarTheme()
 
 const root = createRoot(document.getElementById('root')!)
 async function boot() {
