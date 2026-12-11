@@ -2545,6 +2545,12 @@
       "fromVersion": "0.20.8",
       "toVersion": "0.20.9",
       "operations": []
+    },
+    {
+      "id": "filter_bar_from_shop_floor",
+      "fromVersion": "0.20.9",
+      "toVersion": "0.20.10",
+      "operations": []
     }
   ],
   "tables": [

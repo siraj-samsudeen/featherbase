@@ -21,7 +21,7 @@ describe('the review filter bar (#1465)', () => {
     const r = filterBar(LINES, {})
     expect(keys(r)).toEqual(['region', 'store', 'section', 'division', 'subdivision', 'category', 'subcategory'])
     expect(r.dropdowns.find(d => d.key === 'store')!.options.map(o => o.label)).toEqual(['LKS Lakeside', 'MRN Marina'])
-    expect(r.lines).toHaveLength(5)
+    expect(r.rows).toHaveLength(5)
   })
 
   it('draws no dropdown for a level with one value: a Team Leader of one section sees none', () => {
@@ -33,17 +33,17 @@ describe('the review filter bar (#1465)', () => {
     const r = filterBar(LINES, { store: 'MRN' })
     expect(keys(r)).toEqual(['region', 'store', 'section', 'division', 'subdivision', 'category', 'subcategory'])
     expect(r.dropdowns.find(d => d.key === 'section')!.options.map(o => o.value)).toEqual(['Girls Bottoms', 'Not placed in a section'])
-    expect(r.lines.map(l => l.rowId)).toEqual(['MRN-Girls Jean', 'MRN-Pressure Cooker'])
+    expect(r.rows.map(l => l.rowId)).toEqual(['MRN-Girls Jean', 'MRN-Pressure Cooker'])
   })
 
   it('keeps a line with no section reachable under its own choice, never drops it', () => {
-    expect(filterBar(LINES, { section: 'Not placed in a section' }).lines.map(l => l.rowId)).toEqual(['MRN-Pressure Cooker'])
+    expect(filterBar(LINES, { section: 'Not placed in a section' }).rows.map(l => l.rowId)).toEqual(['MRN-Pressure Cooker'])
   })
 
   it('shows a manager of several stores all of them until they choose one', () => {
     const r = filterBar(LINES.filter(l => l.region === 'Kerala').concat(line('HLV', 'Kitchen', 'Home', 'Cookware', 'Tawa')), {}, ['region', 'store', 'section'])
     expect(keys(r)).toEqual(['store', 'section'])
-    expect(new Set(r.lines.map(l => l.store))).toEqual(new Set(['LKS', 'HLV']))
+    expect(new Set(r.rows.map(l => l.store))).toEqual(new Set(['LKS', 'HLV']))
   })
 
   it("shows a store's region above it, without holding the region as a choice", () => {
@@ -57,7 +57,7 @@ describe('the review filter bar (#1465)', () => {
     expect(filterBar(LINES, { store: 'XYZ' }).chosen).toEqual({})
     const r = filterBar(LINES, { region: 'Tamil Nadu', store: 'LKS' })
     expect(r.chosen).toEqual({ region: 'Tamil Nadu' })
-    expect(r.lines.every(l => l.store === 'MRN')).toBe(true)
+    expect(r.rows.every(l => l.store === 'MRN')).toBe(true)
   })
 
   it('takes no value for a level it does not draw', () => {

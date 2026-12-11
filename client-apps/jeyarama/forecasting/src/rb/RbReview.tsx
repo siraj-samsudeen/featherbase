@@ -16,7 +16,7 @@ import { ReviewFrame, useView } from '../shared/ReviewFrame'
 import { ReviewTree } from '../shared/ReviewTree'
 import { MANAGER_VIEW, ReviewToolbar, ToolbarChoice } from '../shared/ReviewToolbar'
 import { useScope } from '../shared/ScopeSearch'
-import { useFilters } from '../shared/FilterBar'
+import { useFilters } from '../shared/filters'
 import { chosenIn, chosenWords, withChoice } from '../shared/filters'
 import { KINDS } from '../shared/scope'
 import { useChainReview } from '../shared/useChainReview'
@@ -57,9 +57,9 @@ export function RbReview({ chain, hrefFor, openLine, onOpenLine, person, pagesFo
     if (has.size > 1 && first) history.replaceState(null, '', `?${withChoice(window.location.search, 'region', first)}`)
   })
   const filters = useFilters(everyLine, undefined, () => go([]))
-  const region: Region = (filters.chosen.region as Region | undefined) ?? (new Set(filters.lines.map(l => l.region)).size === 1 ? filters.lines[0].region as Region : 'Both')
+  const region: Region = (filters.chosen.region as Region | undefined) ?? (new Set(filters.rows.map(l => l.region)).size === 1 ? filters.rows[0].region as Region : 'Both')
   /** Everything the page shows: the lines the bar leaves. */
-  const all = filters.lines
+  const all = filters.rows
   // the Chief Executive from the org chart (ownerOf): the page never opens without one
   const header = chainHeader(chain, person?.name ?? '', 'Chief Executive')
   const review = useChainReview(chain.proposals, { chain, person: me?.id ?? '', role: 'Chief Executive' })
