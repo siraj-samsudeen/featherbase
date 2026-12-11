@@ -1,10 +1,10 @@
 ## 1. Slice 1: a reader's reach becomes a report's filters
 
-- [ ] 1.1 Scenario tests for `embedded-reports`, bound, with made-up branches and product lines
-- [ ] 1.2 The mapping in the platform server: four shapes, refusals, prefix shortening
-- [ ] 1.3 The read context hands each read `reports`, bound to the reader's places
-- [ ] 1.4 Dash's reads use it; `dive-filters.ts` and `reach-prefixes.ts` are deleted; a version step, code only
-- [ ] 1.5 Dash's unit tests and platform tests pass with what they expect unchanged
+- [x] 1.1 Scenario tests for `embedded-reports`, bound, with made-up branches and product lines
+- [x] 1.2 The mapping in `shared`: four shapes, refusals, prefix shortening
+- [x] 1.3 The read context hands each read `reports`, bound to the reader's places
+- [x] 1.4 Dash's reads use it; `dive-filters.ts` keeps only the row's words; a version step, code only
+- [x] 1.5 Dash's unit tests and platform tests pass with what they expect unchanged
 
 ## 2. Slice 2: report rows and the reads that list and open them
 

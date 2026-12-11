@@ -72,12 +72,12 @@ Rejected: leave shortening to each engine. The "never widen" proof would then be
 
 ### D6. Until the platform serves the reads, an app reaches the mapping through its read context
 
-Slice 1 moves only the mapping. The app's reads still exist, and an app's server module imports nothing from the platform, so the platform hands each read a `reports` helper **bound to that reader's places**. The app cannot pass other places in.
+Slice 1 moves only the mapping. The app's reads still exist, and an app's server module imports nothing from the platform, so the platform hands each read a `reports` helper **bound to that reader's places**. The app cannot pass other places in. The code is one file of the `shared` package that imports nothing, so an app's unit tests can stand the real helper in for the platform.
 
 - **For:** works on `main` today; the binding is stricter than the app's own code was; the same helper serves an app whose report page is its own complex screen.
-- **Against:** one more member on the read context.
+- **Against:** one more member on the read context; an app's unit tests reach the helper by a path into the platform until the app SDK (#1538) exports it.
 
-Rejected for this slice: import it from the app SDK package (#1538). That is the better channel for pure helpers once it merges, but it would stack this work on a third unmerged line, and a pure import cannot bind the reader's places.
+Rejected for this slice: the app imports the mapping from the app SDK package and passes places itself. It would stack this work on a third unmerged line, and a plain import cannot bind the reader's places: the app could pass any.
 
 ### D7. Grants: open, the owner decides after slice 3
 
@@ -91,4 +91,5 @@ No recommendation yet: it depends on where #1459 lands. Slices 1 to 3 do not nee
 ## Risks
 
 - **Throwaway seam (D6).** When slice 2 lands, the app stops calling the helper. It stays for apps with their own report page; if none appears, it is removed.
+- **A second copy of the prefix rule.** The client app's Business Roles screen shortens codes for its own summary with the app's copy of the rule (34 lines). It stays until the owner decides where Business Roles go.
 - **Words stored in rows.** The client app's rows store its own names for shapes and its refusals are read by its page. Slice 1 keeps a small adapter in the app that maps them; slice 2 replaces it with the manifest's column map (D2).
