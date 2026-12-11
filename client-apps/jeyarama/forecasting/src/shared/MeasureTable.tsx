@@ -5,7 +5,7 @@
 // in forecasting.css because the column bands and the pinned first column are not in TableLook yet.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, PartsBar, columnAlignClasses, cx, deltaClasses, fmtColumn, type ColumnKind } from '@featherbase/shop-floor'
-import { Hover } from './Hover'
+import { Hint } from '@featherbase/shop-floor'
 import { asp, contributions, count, inr, pc, shares, type Group, type Line } from './model'
 import { VsAop } from './Aop'
 import type { Header } from './review'
@@ -162,18 +162,18 @@ export function MeasureTable({ header, view, rows, total, totalLabel = 'Section'
       <table className={vsAop ? "fr-table fr-table-mgr" : "fr-table"}>
         <thead>
           <tr className="fr-blocks"><th />{finalOf && <th colSpan={2} className="fr-b0" />}
-            {blocks.map((b, i) => <th key={b[2]} colSpan={colsOf(b).length} className="fr-b0 text-center">{i === 0 && onSort ? sortable('size', b[2], `${b[3]}, biggest first`) : <Hover text={b[3]}>{b[2]}</Hover>}</th>)}
-            <th colSpan={vs} className="fr-b0 text-center"><Hover text={`Feather Forecast's value against last year, last month${showAop ? ' and the AOP' : ''}`}>Value vs</Hover></th>
+            {blocks.map((b, i) => <th key={b[2]} colSpan={colsOf(b).length} className="fr-b0 text-center">{i === 0 && onSort ? sortable('size', b[2], `${b[3]}, biggest first`) : <Hint text={b[3]}>{b[2]}</Hint>}</th>)}
+            <th colSpan={vs} className="fr-b0 text-center"><Hint text={`Feather Forecast's value against last year, last month${showAop ? ' and the AOP' : ''}`}>Value vs</Hint></th>
             <th className={cx('fr-b0', al('text'))}>Built from</th>{rowEnd && <th />}</tr>
           <tr><th className={al('text')}><span className="fr-first" title={firstHeading}>{firstHeading}</span></th>
-            {finalOf && <><th className={cx('fr-b0', al('money'))}><Hover text="The agreed number: a change made or approved, else Feather Forecast">Final</Hover></th>
-              <th className={al('delta')}><Hover text="Final less Feather Forecast; blank when nothing changed">Change</Hover></th></>}
+            {finalOf && <><th className={cx('fr-b0', al('money'))}><Hint text="The agreed number: a change made or approved, else Feather Forecast">Final</Hint></th>
+              <th className={al('delta')}><Hint text="Final less Feather Forecast; blank when nothing changed">Change</Hint></th></>}
             {blocks.map(b => colsOf(b).map((m, i) => <th key={b[2] + m} className={cx(i === 0 && 'fr-b0', al(KIND[m]))}>{m === 's'
-              ? <Hover text={`Each row's part of the rows beside it at the same level (they add up to 100%): ${b[0] === 'fc' ? 'Feather Forecast' : `${month.name} ${month.year - 1}`}`}>Share</Hover>
+              ? <Hint text={`Each row's part of the rows beside it at the same level (they add up to 100%): ${b[0] === 'fc' ? 'Feather Forecast' : `${month.name} ${month.year - 1}`}`}>Share</Hint>
               : { v: 'Value', q: 'Qty', a: 'ASP' }[m]}</th>))}
-            <th className={cx('fr-b0', al('percent'))}>{onSort ? sortable('ly', vsAop ? <>Last<br />year</> : 'Last year', `${month.name} ${month.year - 1}, biggest change in rupees first`) : <Hover text={`${month.name} ${month.year - 1}`}>Last year</Hover>}</th>
-            <th className={al('percent')}><Hover text={`Last 28 days at ${month.name}'s ${month.days} days`}>{vsAop ? <>Last<br />month ({month.days}-day)</> : `Last month (${month.days}-day)`}</Hover></th>
-            {showAop && <th className={al('percent')}>{onSort ? sortable('aop', 'AOP', 'Feather Forecast against the annual plan, furthest behind first') : <Hover text={`The annual plan for ${month.label}`}>AOP</Hover>}</th>}<th className="fr-b0" />{rowEnd && <th />}</tr>
+            <th className={cx('fr-b0', al('percent'))}>{onSort ? sortable('ly', vsAop ? <>Last<br />year</> : 'Last year', `${month.name} ${month.year - 1}, biggest change in rupees first`) : <Hint text={`${month.name} ${month.year - 1}`}>Last year</Hint>}</th>
+            <th className={al('percent')}><Hint text={`Last 28 days at ${month.name}'s ${month.days} days`}>{vsAop ? <>Last<br />month ({month.days}-day)</> : `Last month (${month.days}-day)`}</Hint></th>
+            {showAop && <th className={al('percent')}>{onSort ? sortable('aop', 'AOP', 'Feather Forecast against the annual plan, furthest behind first') : <Hint text={`The annual plan for ${month.label}`}>AOP</Hint>}</th>}<th className="fr-b0" />{rowEnd && <th />}</tr>
         </thead>
         <tbody>{rows.map(r => {
           const isOpen = r.onClick ? Boolean(r.expanded) : open === r.key, look = r.look ?? []

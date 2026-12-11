@@ -10,7 +10,7 @@ import { SubcategorySearch } from '../shared/SubcategorySearch'
 import { agreedNumber, type Header, type ReviewActions, type ReviewState } from '../shared/review'
 import { DEFAULT_VIEW, PartsLegend, ReviewToolbar, type ViewChoices } from '../shared/ReviewToolbar'
 import { MeasureTable, type TableRow } from '../shared/MeasureTable'
-import { Hover } from '../shared/Hover'
+import { Hint } from '@featherbase/shop-floor'
 import { LinePanel } from '../shared/LinePanel'
 import { ChangeForm } from '../shared/ChangeForm'
 import { MyQuestions, Questions } from '../shared/Questions'
@@ -88,7 +88,7 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
   const pills = (name: string) => {
     const a = state.answers[name], qs = state.questions.filter(q => q.line === name), out: ReactNode[] = []
     const m = state.moved?.[name]
-    if (m && !a) out.push(<Hover key="m" text={`Your answer was given when Feather Forecast was ${inr(m.from)}; it is now ${inr(m.to)}.`}><StatusPill tone="caution" className="fr-pill">Feather Forecast moved: answer again</StatusPill></Hover>)
+    if (m && !a) out.push(<Hint key="m" text={`Your answer was given when Feather Forecast was ${inr(m.from)}; it is now ${inr(m.to)}.`}><StatusPill tone="caution" className="fr-pill">Feather Forecast moved: answer again</StatusPill></Hint>)
     if (a?.status === 'accepted') out.push(<StatusPill key="a" tone="positive" className="fr-pill">Accepted</StatusPill>)
     // #1511: the Store Manager's decision on the change sent
     const d = a?.status === 'change_proposed' ? a.decision : undefined
@@ -106,7 +106,7 @@ export function TeamLeaderReview({ header, lines, storeStep, state, actions, fin
     return {
       key: l.name, item: l, look, depth,
       label: <>
-        {g && <Hover text={`In group ${g.index + 1}: ${g.members.map(m => m.name).join(', ')}`}><Chip hue="violet" compact>G{g.index + 1}</Chip></Hover>}
+        {g && <Hint text={`In group ${g.index + 1}: ${g.members.map(m => m.name).join(', ')}`}><Chip hue="violet" compact>G{g.index + 1}</Chip></Hint>}
         <RecordLink table="forecasting.forecast_line_month" rowId={l.rowId} name={l.name} href={hrefFor(l)} onNavigate={() => {}} />
       </>,
       after: pills(l.name),

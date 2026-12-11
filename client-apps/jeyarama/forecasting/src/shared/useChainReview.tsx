@@ -11,7 +11,7 @@ import { proposalPills } from './Proposals'
 import { chainWrites, loadViewerState, type ChangeRow } from './chainWrites'
 import type { TreeTotals } from './ReviewTree'
 import { parseBatch, totalWords, type TotalLevel } from './totals'
-import { Hover } from './Hover'
+import { Hint } from '@featherbase/shop-floor'
 import { keepDecision } from './decisions'
 
 /** Who is acting on a real Run's page: the signed-in person's Person id (their own changes and questions are the rows
@@ -127,7 +127,7 @@ export function useChainReview(initial: ProposalItem[], live?: Live) {
       const out = proposalPills(proposal ?? byLine.get(l.rowId), approver)
       // #1509: the line's change is one line of a change to a total
       const batch = parseBatch(state.answers[l.rowId]?.batch)
-      if (batch) out.push(<Hover key="b" text={`Part of your change to ${totalWords(batch.path)}`}><Chip hue="blue" compact>batch</Chip></Hover>)
+      if (batch) out.push(<Hint key="b" text={`Part of your change to ${totalWords(batch.path)}`}><Chip hue="blue" compact>batch</Chip></Hint>)
       if (state.questions.some(q => q.line === l.rowId && !q.answer)) out.push(<StatusPill key="q" tone="caution" className="fr-pill">Question open</StatusPill>)
       return out
     },

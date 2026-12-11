@@ -86,3 +86,15 @@ test('a mouse click is the count\'s own at once', () => {
   fireEvent.click(chip)
   expect(onClick).toHaveBeenCalledTimes(1)
 })
+
+// #1577: a hover definition on a heading, written once for every app.
+test('a Hint shows its words when what it explains takes focus, and can be reached by the keyboard', async () => {
+  const { Hint } = await import('@featherbase/shop-floor')
+  render(<Hint text="Sales the engine expects, before anyone changes them">Forecast</Hint>)
+  const explained = screen.getByText('Forecast')
+  expect(explained.tabIndex).toBe(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.focus(explained)
+  wait(250)
+  expect(screen.getByRole('dialog', { name: 'Sales the engine expects, before anyone changes them' })).toHaveTextContent('Sales the engine expects, before anyone changes them')
+})

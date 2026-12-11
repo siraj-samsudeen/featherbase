@@ -2,7 +2,7 @@
 // Segmented with a hover; a page shows the toggles it needs, in this order.
 import type { ReactNode } from 'react'
 import { Segmented } from '@featherbase/shop-floor'
-import { Hover } from './Hover'
+import { Hint } from '@featherbase/shop-floor'
 import { PARTS } from './model'
 
 export type Measure = 'all' | 'vq' | 'v' | 'q'
@@ -20,7 +20,7 @@ export const MANAGER_VIEW: ViewChoices = { measure: 'vq', groups: 'one', shape: 
 export function ToolbarChoice<T extends string>({ label, hover, value, onChange, options }: {
   label: string; hover: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[]
 }) {
-  return <Hover text={hover}><span className="fr-toolbar-label">{label}</span><Segmented label={label} value={value} onChange={onChange} options={options} /></Hover>
+  return <Hint text={hover}><span className="fr-toolbar-label">{label}</span><Segmented label={label} value={value} onChange={onChange} options={options} /></Hint>
 }
 
 export function ReviewToolbar({ value, onChange, toggles = ['measure', 'groups', 'shape', 'aop'], lead, trail, wrap = false }: {

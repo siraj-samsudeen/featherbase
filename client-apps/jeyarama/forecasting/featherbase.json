@@ -2569,6 +2569,12 @@
       "fromVersion": "0.20.12",
       "toVersion": "0.20.13",
       "operations": []
+    },
+    {
+      "id": "hint_from_shop_floor",
+      "fromVersion": "0.20.13",
+      "toVersion": "0.20.14",
+      "operations": []
     }
   ],
   "tables": [
