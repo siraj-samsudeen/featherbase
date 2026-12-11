@@ -1,5 +1,5 @@
-// #1555: what the scenarios (test/scenarios/embedded-reports.test.ts) leave out of a reader's reach as a
-// report's filters: a report with its own pickers, the period and origin keys, a report not set up, and
+// #1555: a reader's reach as a report's filters, beyond the spec's scenarios
+// (apps/server/test/scenarios/embedded-reports.test.ts): a report with its own pickers, the period and origin keys, a report not set up, and
 // shortening by code prefixes at several levels. Made-up branches, and codes that nest 2, 4, 6 digits.
 import { describe, expect, it } from 'vitest'
 import { collapseCodes, reportsFor, type ReportFilterSpec, type ReportPlace } from '../src/report-filters'
@@ -25,6 +25,12 @@ describe('a reader\'s reach as a report\'s filters', () => {
       expect(reportsFor(places).filters(one, { ...opening, outer: 'B1' })).toEqual({ state: { b: 'B1', w: true } })
   })
 
+  it('a report taking one branch sends a part of it as its lines in order, and a reader with no places reaches nothing', () => {
+    const one = spec({ shape: 'one', outerKey: 'b', innerKey: 'l', wholeKey: 'w' })
+    expect(reportsFor([part('B2', '1002', '1001')]).filters(one, { ...opening, outer: 'B2' })).toEqual({ state: { b: 'B2', l: ['1001', '1002'] } })
+    expect(reportsFor().reached(REACH)).toEqual([])
+  })
+
   it('sends the period and the page\'s origin only under the keys the report names', () => {
     expect(reportsFor([]).filters(spec({ periodKey: 'period_end', originKey: 'app_origin' }), opening))
       .toEqual({ state: { period_end: '2026-11-30', app_origin: 'https://app.example.test' } })
@@ -46,7 +52,8 @@ describe('a reader\'s reach as a report\'s filters', () => {
     expect(reportsFor([whole('B1')]).filters(one, opening)).toEqual({ refused: 'not_in_reach' })
   })
 
-  it('a whole-branches report sends only the branches held whole, in order', () => {
+  it('a whole-branches report sends only the branches held whole, in order, and refuses a reader who holds none whole', () => {
+    expect(reportsFor([part('B2', '1001')]).filters(spec({ shape: 'whole', outerKey: 'branches' }), opening)).toEqual({ refused: 'whole_only' })
     expect(reportsFor([whole('B3'), part('B2', '1001'), whole('B1')]).filters(spec({ shape: 'whole', outerKey: 'branches' }), opening))
       .toEqual({ state: { branches: ['B1', 'B3'] } })
   })
@@ -55,6 +62,8 @@ describe('a reader\'s reach as a report\'s filters', () => {
     const each = spec({ shape: 'each', outerKey: 'reach' })
     expect(reportsFor([whole('B1'), part('B2', '1002', '1001')]).filters(each, opening)).toEqual({ state: { reach: { B1: null, B2: ['1001', '1002'] } } })
     expect(reportsFor([]).filters(each, opening)).toEqual({ state: { reach: {} } })
+    // With the hierarchy known, a part goes as the prefixes wholly held.
+    expect(reportsFor([part('B2', '920101001', '920101002')]).filters(each, { ...opening, everyInner: ['920101001', '920101002', '930101001'] })).toEqual({ state: { reach: { B2: ['92'] } } })
     // No prefix lengths declared: the codes go as they are, whatever the hierarchy.
     const flat = spec({ shape: 'each', outerKey: 'reach', reach: { outer: 'branch', inner: 'product_line' } })
     expect(reportsFor([part('B2', '1001', '1002')]).filters(flat, { ...opening, everyInner: ['1001', '1002'] })).toEqual({ state: { reach: { B2: ['1001', '1002'] } } })
