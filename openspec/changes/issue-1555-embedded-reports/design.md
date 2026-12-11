@@ -92,7 +92,7 @@ A grant gives one report, or one bundle, to one receiver: a **person**, a **plat
 
 Rejected: wait for #1459 and express a grant as row access. It has no bundles, no "given by" and no route to explain, and it is not merged. Rejected: the platform learns jobs and business roles. That is the Business Roles decision made by the back door.
 
-**As built (slice 3, first part):** the rule itself, `reportsGiven(holder, grants, bundle members, groups that see every report)` in `shared`. It is proven equal to the client app's two rules on every shape of grant row. Not yet built: the declared read for groups, the grant Tables in the manifest, giving and removing, and the switch of the client app's server.
+**As built (slice 3, first and second parts):** the rule itself, `reportsGiven(holder, grants, bundle members, groups that see every report)` in `shared`, and the client app's two rules now run on it: a job and a business role are each a group the app answers for. Not yet built: the declared read for groups, the grant Tables in the manifest, giving and removing.
 
 ### D8. The slices are reordered: the engine before the reads, grants before the list
 
@@ -105,16 +105,18 @@ Rejected: wait for #1459 and express a grant as row access. It has no bundles, n
 
 Rejected: the platform's read asks the app "may this person open this report?" through a hook. It unblocks the reads now, but the hook is exactly what the grants slice deletes.
 
-### D9. A pure platform rule reaches an app's server through the app SDK, not through the read context
+### D9. A pure platform rule reaches an app's server through a narrow door of the app SDK
 
 > Decided in the owner's absence (11-Dec-2026, by the author). Changes nothing a person sees.
 
-The filters and the engine reach an app through the read's `reports` helper because they are bound to the reader (places, secrets). The grant rule is not: the app works it out for other people too (who has what, why), in reads and in actions, and from pure code. So the app's server imports it, through `@featherbase/app-sdk` (#1538). The client app's own guard refuses any server input outside its `src/`, so until #1538 merges its server keeps its two rules, and a test in the app holds them equal to the platform's.
+The filters and the engine reach an app through the read's `reports` helper because they are bound to the reader (places, secrets). The grant rule is not: the app works it out for other people too (who has what, why), in reads and in actions, and from pure code. So the app's server imports it, from `@featherbase/app-sdk/reports`.
 
-- **For:** no context threaded through pure code; the app's guard stays strict until the SDK is the allowed door.
-- **Against:** the rule exists twice until #1538 merges. The equality test is what keeps them from drifting.
+That door is separate from the SDK's main one on purpose. An app's server is bundled with whatever it imports, and the main door reaches every shape the platform checks: measured, it added about 770 KB to the client app's 337 KB server. The narrow door reaches one file that imports nothing. The client app's backend guard now admits files that come through the platform's doors and leaves them out of the app's own coverage count: the platform's tests measure them, at 100%.
 
-Rejected: put `given(...)` on the read context. Actions and pure callers have no such context, and the helper would bind nothing.
+- **For:** no context threaded through pure code; the app's server stays small; one rule, not two.
+- **Against:** a second door to keep narrow by hand. Nothing yet checks that a file behind it imports nothing.
+
+Rejected: put `given(...)` on the read context. Actions and pure callers have no such context, and the helper would bind nothing. Rejected: import from the SDK's main door. It triples the server bundle for one small rule.
 
 ## Risks
 

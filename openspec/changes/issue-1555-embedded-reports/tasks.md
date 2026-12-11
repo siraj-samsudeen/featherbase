@@ -16,7 +16,7 @@
 
 - [x] 3.1 Scenario tests: given to a person, a role, a group the app answers for; a bundle; an unclear grant; a group that sees every report
 - [x] 3.2 The rule in `shared` (`reportsGiven`), and a test in Dash holding it equal to Dash's two rules on every row shape
-- [ ] 3.3 After #1538 (the app SDK): Dash's server imports the rule; `report-access.ts`'s two rules are deleted; a version step
+- [x] 3.3 On the app SDK (#1550): Dash's server imports the rule through `@featherbase/app-sdk/reports`; `report-access.ts`'s two rules are deleted; version step 0.13.59
 - [ ] 3.4 The manifest declares the grant Tables and the read that answers a person's groups (D7); Dash's Business Roles answer it
 - [ ] 3.5 Give to a person, a role, a group, a bundle; remove; who has what and why; Dash's Report access server rules are deleted
 - [ ] 3.6 The owner places Business Roles: platform or Master Data
