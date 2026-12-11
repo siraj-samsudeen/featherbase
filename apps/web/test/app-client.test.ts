@@ -1,7 +1,7 @@
 // #1536: one client for an app's page to talk to the platform, in Shop Floor, instead of one written per app.
 // The platform is played by a stand-in `fetch`; the app is a made-up one, "orders".
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, myPlaces, runningApp, signedIn, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
+import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, myPlaces, runningApp, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
 
 type Answer = { status: number; body?: unknown }
 const sent = () => vi.mocked(fetch).mock.calls.map(([path, init]) => ({
@@ -314,11 +314,31 @@ describe('how many places the person has', () => {
   })
 })
 
-describe('who is signed in', () => {
-  it("is the platform's answer; a lapsed sign-in is thrown with its status (#1561)", async () => {
-    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1', roles: ['Orders Member'] } } })
-    expect(await signedIn<{ row_id: string; roles: string[] }>()).toEqual({ row_id: 'P1', roles: ['Orders Member'] })
+describe("the sign-in this browser tab stored (#1561)", () => {
+  const kept = appClient('orders', '1.2.0', { storedSignIn: true })
+  it('an app that asks for it sends that sign-in ahead of the cookie, on every kind of call; without one, the cookie alone', async () => {
+    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1' } }, '/api/app_reads/orders/open': { status: 200, body: { result: 1 } },
+      '/api/table/orders.order/O-1': { status: 200, body: { row_id: 'O-1' } }, '/api/upload_file': { status: 200, body: { file_url: '/f' } } })
+    await kept.signedIn()
+    window.localStorage.setItem('fc_token', 'tab-sign-in')
+    expect(await kept.signedIn<{ row_id: string }>()).toEqual({ row_id: 'P1' })
+    await kept.read('open')
+    await kept.table('orders.order').row('O-1')
+    await kept.table('orders.order').uploadPrivate(new File(['x'], 'a.png'))
+    const sentWith = vi.mocked(fetch).mock.calls.map(([, init]) => (init?.headers as Record<string, string>).Authorization)
+    expect(sentWith).toEqual([undefined, ...Array(4).fill('Bearer tab-sign-in')])
+  })
+
+  it('an app that does not ask for it goes by the cookie alone, as Dash and Forecasting do', async () => {
+    window.localStorage.setItem('fc_token', 'tab-sign-in')
+    stub({ '/api/whoami': { status: 200, body: { row_id: 'P1' } }, '/api/app_reads/orders/open': { status: 200, body: { result: 1 } } })
+    await orders.signedIn()
+    await orders.read('open')
+    expect(sent().map(call => call.headers.Authorization)).toEqual([undefined, undefined])
+  })
+
+  it('a lapsed sign-in is thrown with its status', async () => {
     stub({ '/api/whoami': { status: 401 } })
-    expect(await signedIn().catch(e => e)).toMatchObject({ status: 401 })
+    expect(await orders.signedIn().catch(e => e)).toMatchObject({ status: 401 })
   })
 })

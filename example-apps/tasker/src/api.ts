@@ -5,7 +5,7 @@ import { version } from '../package.json'
 
 export { ApiError } from '@featherbase/shop-floor/app-client'
 
-const tasker = appClient('tasker', version)
+const tasker = appClient('tasker', version, { storedSignIn: true })
 
 /** The signed-in person as whoami answered at boot (main.tsx), their own name included. */
 export function getSessionUser(): { row_id: string; full_name?: string | null } | null {

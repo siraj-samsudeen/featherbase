@@ -1,6 +1,6 @@
 // Tickets' calls into the platform: Shop Floor's app client (#1536, #1571), named for Tickets. The version header and
 // the refusals are the client's; this file keeps Tickets' own types and names.
-import { ApiError, appClient, signedIn } from '@featherbase/shop-floor/app-client'
+import { ApiError, appClient } from '@featherbase/shop-floor/app-client'
 import { version } from '../package.json'
 
 export { ApiError }
@@ -37,7 +37,7 @@ export type Detail = {
   names?: Record<string, string>
   [key: string]: unknown
 }
-const tickets = appClient('tickets', version)
+const tickets = appClient('tickets', version, { storedSignIn: true })
 
 /** A lapsed sign-in, whenever it is noticed: sign in again and come back to Tickets. */
 async function signedInStill<T>(call: Promise<T>): Promise<T> {
@@ -58,11 +58,14 @@ export function action(name: string, payload: object) {
   return signedInStill(tickets.act<{ ticket: Ticket }>(name, payload as Record<string, unknown>))
 }
 type Capabilities = { manage?: boolean; tables?: string[] }
-let capabilities: Promise<Capabilities> | undefined
-/** The platform's whoami capabilities for this person, asked once per page; none when it can't answer. */
+let capabilities: { token: string | null; answer: Promise<Capabilities> } | undefined
+/** The platform's whoami capabilities for this person, asked once per signed-in session; none when it can't answer. */
 function platformCapabilities(): Promise<Capabilities> {
-  capabilities ??= signedIn<{ capabilities?: Capabilities }>().then(me => me.capabilities ?? {}, () => ({}))
-  return capabilities
+  const token = localStorage.getItem('fc_token')
+  if (capabilities?.token === token) return capabilities.answer
+  const answer = tickets.signedIn<{ capabilities?: Capabilities }>().then(me => me.capabilities ?? {}, () => ({}))
+  capabilities = { token, answer }
+  return answer
 }
 export async function canManageApps(): Promise<boolean> {
   return (await platformCapabilities()).manage === true
