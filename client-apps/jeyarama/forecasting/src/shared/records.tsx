@@ -1,34 +1,24 @@
 // #1227 (Siraj, 16-Nov): every record shown is a link that opens it, or plain text only where the viewer may not
 // open it. Stores (Site) and people (Employee) are the instance's own Tables, read through the org chart; whether the
-// signed-in person may open them is asked of Featherbase's list of the Tables they may read (opens.ts, #1499), which
-// never refuses. Unknown, or a failed answer, counts as no.
-import { Fragment, useEffect, useState } from 'react'
+// signed-in person may open them RecordLink asks of Featherbase itself (canOpen="ask", #1542), which never refuses.
+// Unknown, or a failed answer, counts as no.
+import { Fragment } from 'react'
 import { Chip, RecordLink } from '@featherbase/shop-floor'
-import { canOpenTable } from './opens'
 import { REASON_TABLE, labelOf, type Reason } from './reasons'
-
-function useCanOpen(table: string): boolean {
-  const [can, setCan] = useState(false)
-  useEffect(() => { let live = true; void canOpenTable(table).then(ok => { if (live) setCan(ok) }); return () => { live = false } }, [table])
-  return can
-}
 
 /** A store, by its short code (its Site row), with the words to show. */
 export function StoreLink({ code, name }: { code?: string | null; name: string }) {
-  const can = useCanOpen('Site')
-  return code ? <RecordLink table="Site" rowId={code} name={name} canOpen={can} /> : <>{name}</>
+  return code ? <RecordLink table="Site" rowId={code} name={name} canOpen="ask" /> : <>{name}</>
 }
 /** A person on the org chart, by their Employee row. */
 export function PersonLink({ id, name }: { id?: string | null; name: string }) {
-  const can = useCanOpen('Employee')
-  return id ? <RecordLink table="Employee" rowId={id} name={name} canOpen={can} /> : <>{name}</>
+  return id ? <RecordLink table="Employee" rowId={id} name={name} canOpen="ask" /> : <>{name}</>
 }
 
 /** A change's reason, by its row id, named as the reasons Table names it now, a retired one included (#1484). It
  *  opens the reason's row, where its renames and its retirement are kept. */
 export function ReasonLink({ code, reasons }: { code: string; reasons: Reason[] | null }) {
-  const can = useCanOpen(REASON_TABLE)
-  return <RecordLink table={REASON_TABLE} rowId={code} name={labelOf(reasons, code)} canOpen={can} />
+  return <RecordLink table={REASON_TABLE} rowId={code} name={labelOf(reasons, code)} canOpen="ask" />
 }
 /** A change's reasons as grey chips, each a link to its reason. */
 export function ReasonChips({ codes, reasons }: { codes: string[]; reasons: Reason[] | null }) {
