@@ -60,7 +60,7 @@ const moves = (answer: any) => (answer.privateEvents ?? answer.moveHistory ?? []
 describe('Tickets: the raiser and the assignee move a plain ticket (#1492)', () => {
   test('the version step adds the hidden column a private ticket keeps its moves in', async () => {
     const manifest = JSON.parse(await readFile(resolve(TICKETS_DIRECTORY, 'featherbase.json'), 'utf8'))
-    expect(manifest.migrations.at(-1)).toEqual({ id: 'raiser_assignee_moves', fromVersion: '0.2.25', toVersion: '0.2.26', operations: [
+    expect(manifest.migrations.at(-2)).toEqual({ id: 'raiser_assignee_moves', fromVersion: '0.2.25', toVersion: '0.2.26', operations: [
       { kind: 'addColumn', table: 'tickets.ticket', column: { column_name: 'moves', label: 'Its moves in history (JSON)', column_type: 'Text', hidden: true } }] })
   })
 
