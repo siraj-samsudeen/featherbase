@@ -13,7 +13,7 @@ const words = {
   noAccess: { title: "You don't have access to orders", body: 'Ask your manager to add you to a store.' },
   noData: { title: 'No orders yet', body: 'Orders appear here once the first one is placed.' },
 }
-const start = (ready: () => Promise<'open' | 'no-data'>, extra: Partial<Parameters<typeof AppStart>[0]> = {}) =>
+const start = (ready: () => Promise<'open' | 'no-data' | 'no-access'>, extra: Partial<Parameters<typeof AppStart>[0]> = {}) =>
   render(<AppStart ready={ready} app={async () => Orders} {...words} {...extra} />)
 
 describe("an app's page opens", () => {
@@ -40,13 +40,14 @@ describe("an app's page opens", () => {
     expect(screen.queryByText('No orders yet')).not.toBeInTheDocument()
   })
 
-  test('saying the same for a refusal only the app knows to be one', async () => {
-    const refused = (e: unknown) => e instanceof Error && e.message.includes('no store')
-    start(async () => { throw refusal(417, 'You have no store') }, { refused })
-    expect(await screen.findByTestId('problem-no-access')).toBeInTheDocument()
+  test("saying the same when the app's first reads find it is not open to this person, and its screen is never fetched", async () => {
+    const app = vi.fn(async () => Orders)
+    start(async () => 'no-access', { app })
+    expect(await screen.findByTestId('problem-no-access')).toHaveTextContent("You don't have access to orders")
+    expect(app).not.toHaveBeenCalled()
     cleanup()
     // any other refused read is not taken for no access
-    start(async () => { throw refusal(417, 'That column cannot be filtered') }, { refused })
+    start(async () => { throw refusal(417, 'That column cannot be filtered') })
     expect(await screen.findByTestId('problem-failed')).toBeInTheDocument()
   })
 
