@@ -146,6 +146,8 @@ describe('an app takes over an existing Table that belongs to no app', () => {
         { property: 'module', instance: 'Organisation', app: 'Places' },
         { column: 'site_name', property: 'label', instance: 'Site Name', app: 'Name' },
       ],
+      // #1566: no installed app reads it.
+      readBy: [],
     }])
   })
 
