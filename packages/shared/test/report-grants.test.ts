@@ -53,8 +53,9 @@ test('grants are read a page at a time, in row order, with only the columns the 
 })
 
 test('a row naming two receivers is read with both, so the rule gives nothing for it', async () => {
-  const reader = { list: async (table: string) => table === 'grant' ? [{ row_id: 7, report: 'sales', person: 'asha', team: 'Night shift' }] : [] }
-  expect((await grantRows(reader, TABLES)).grants).toEqual([{ row: '7', report: 'sales', bundle: null, to: [{ kind: 'person', name: 'asha' }, { kind: 'group', of: 'team', name: 'Night shift' }] }])
+  const reader = { list: async (table: string) => table === 'grant' ? [{ row_id: 7, report: 'sales', person: 'asha', team: 'Night shift' }, { row_id: 8, bundle: 'b', role: 'Analyst' }] : [] }
+  expect((await grantRows(reader, TABLES)).grants).toEqual([{ row: '7', report: 'sales', bundle: null, to: [{ kind: 'person', name: 'asha' }, { kind: 'group', of: 'team', name: 'Night shift' }] },
+    { row: '8', report: null, bundle: 'b', to: [{ kind: 'role', name: 'Analyst' }] }])
 })
 
 test('a clear grant has one key; an unclear one has none', () => {
