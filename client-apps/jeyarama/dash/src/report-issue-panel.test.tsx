@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../packages/shop-floor/node_modules/lucide-react', async importOriginal =>
+vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
   Object.fromEntries(Object.keys(await importOriginal<object>()).map(name => [name, () => null])))
 
 const CONTEXT = { state: 'ok', report: { key: 'sales', name: 'Sales versus target' }, person: 'Tara Leader',

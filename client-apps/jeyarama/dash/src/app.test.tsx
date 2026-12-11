@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 
 // Shop Floor's icons come with the workspace's copy of React; the real page bundles one. An icon
 // says nothing these tests read, so here each draws nothing (#1205's banner is a Shop Floor Notice).
-vi.mock('../../../../packages/shop-floor/node_modules/lucide-react', async importOriginal =>
+vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
   Object.fromEntries(Object.keys(await importOriginal<object>()).map(name => [name, () => null])))
 
 type Deferred = { resolve: (body: unknown) => void; fail: (error: Error) => void }

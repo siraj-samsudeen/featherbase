@@ -8,6 +8,7 @@
     "./styles.css": "./src/styles.css",
     "./theme": "./src/theme.ts",
     "./format": "./src/format.ts",
+    "./icons": "./src/icons.ts",
     "./hierarchy": "./hierarchy/index.ts",
     "./sidebar": "./src/sidebar.ts"
   },

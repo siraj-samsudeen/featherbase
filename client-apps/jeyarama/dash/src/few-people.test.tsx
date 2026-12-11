@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../packages/shop-floor/node_modules/lucide-react', async importOriginal =>
+vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
   Object.fromEntries(Object.keys(await importOriginal<object>()).map(name => [name, () => null])))
 
 let teardown: () => void = () => {}

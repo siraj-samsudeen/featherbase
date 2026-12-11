@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { personDetail, personWithCode } from './person-identity'
 
-vi.mock('../../../../packages/shop-floor/node_modules/lucide-react', async importOriginal =>
+vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
   Object.fromEntries(Object.keys(await importOriginal<object>()).map(name => [name, () => null])))
 
 type Call = { kind: 'reads' | 'actions'; name: string; payload: Record<string, unknown> }
