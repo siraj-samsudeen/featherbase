@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Chip, ChoiceChip } from '@featherbase/shop-floor'
 import { BASE_INFO, count, decemberRise, inr, pc, times, type BasisCode, type Group, type HelpTopic, type Line } from './model'
 import { explain, shareText, weightText, weightUsed, weightsOf, type ExplainRow } from './explanation'
-import { Hover } from './Hover'
+import { Hint } from '@featherbase/shop-floor'
 import type { Header } from './review'
 
 export type Item = Line | Group
@@ -35,8 +35,8 @@ export function BuildUp({ l, month, storeStep, onHelp }: { l: Item; month: Heade
     const w = weightUsed(r)
     if (w == null) return '—'
     return r.fitted == null
-      ? <Hover text="Weight used = adds ÷ its own value, summed over the subcategories"><span className="fr-wtip">{weightText(w)}</span></Hover>
-      : <Hover text={`Feather Forecast's fitted weight for the month: ${(r.fitted * 100).toFixed(1)}%; day weights differ on Sundays, salary days and Christmas`}><span className="fr-wtip">{weightText(w)}</span></Hover>
+      ? <Hint text="Weight used = adds ÷ its own value, summed over the subcategories"><span className="fr-wtip">{weightText(w)}</span></Hint>
+      : <Hint text={`Feather Forecast's fitted weight for the month: ${(r.fitted * 100).toFixed(1)}%; day weights differ on Sundays, salary days and Christmas`}><span className="fr-wtip">{weightText(w)}</span></Hint>
   }
   const baseRow = (r: ExplainRow) => (
     <tr key={r.code} className="fr-brow">

@@ -3,7 +3,7 @@ import { useState, type MouseEvent } from 'react'
 import { Breadcrumbs, Button, Chip, Notice, RecordLink, RowPersonLabel, TABLE_CLASSES, cellClasses, headCellClasses, inputClasses } from '@featherbase/shop-floor'
 import type { RowPerson } from '../api'
 import { count, type Line } from '../shared/model'
-import { Hover } from '../shared/Hover'
+import { Hint } from '@featherbase/shop-floor'
 import { ProposalCard } from '../shared/Proposals'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import type { ProposalItem } from '../shared/review'
@@ -11,7 +11,7 @@ import type { CrumbStep, StoreProgress } from './rbModel'
 import { Writes } from '@featherbase/shop-floor'
 
 /** The prototype's "Sample" mark: what is made up until the app records it. */
-export const Sample = ({ text }: { text: string }) => <Hover text={text}><Chip hue="grey" compact>Sample</Chip></Hover>
+export const Sample = ({ text }: { text: string }) => <Hint text={text}><Chip hue="grey" compact>Sample</Chip></Hint>
 
 /** "You are at All regions › Kerala › LKS Lakeside · click a row to go down to division": Shop Floor's Breadcrumbs,
  *  each earlier step going back up. */
