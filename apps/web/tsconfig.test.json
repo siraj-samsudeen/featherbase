@@ -1,4 +1,10 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src", "e2e", "test", "tours", "vite.config.ts", "playwright.config.ts", "playwright.tours.config.ts"]
+  "compilerOptions": {
+    "paths": {
+      "feather-testing-postgres/session": ["./node_modules/feather-testing-postgres/src/session.ts"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"]
+    }
+  },
+  "include": ["src", "e2e", "test", "tours", "vite.config.ts", "playwright.config.ts", "playwright.tours.config.ts", "../../client-apps/*/platform-suite/web"]
 }

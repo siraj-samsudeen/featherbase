@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { clientSuite } from '../../tools/client-suite.mjs'
 
 if (process.env.SECURITY_COMMIT_PROOF === '1') {
   const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null
@@ -51,7 +52,11 @@ if (process.env.TASKER_UPGRADE_ACTION_PROOF === '1') {
 // steal each other's jobs and flake. Run files sequentially so each file drains
 // only its own jobs. Tests within a file already run in order.
 export default defineConfig({
+  plugins: [clientSuite(import.meta.dirname)],
   test: {
+    // A client's own tests that need this suite's harness live with the client
+    // (client-apps/<client>/platform-suite/server) and leave with it (#1570).
+    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)', '../../client-apps/*/platform-suite/server/**/*.test.ts'],
     fileParallelism: false,
     // The mock OAuth provider is opt-in (it mints a session for any typed
     // email). The suite drives it deliberately, so it opts in here; the

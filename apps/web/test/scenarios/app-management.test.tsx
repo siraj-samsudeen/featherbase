@@ -25,7 +25,8 @@ type App = { name: string; title: string; version: string; platformVersion: stri
 const scenario = scenarioFor(test, 'app-management')
 const REPO = resolve('../..')
 const TASKER = join(REPO, 'example-apps/tasker')
-const DASH = join(REPO, 'client-apps/jeyarama/dash')
+// A made-up client app named dash: two settings and a required secret (test-apps/fixtures).
+const DASH = join(REPO, 'test-apps/fixtures/client-dash-stand-in')
 const APPS = '/featherbase/admin/apps'
 const LONG = { timeout: 15_000 }
 const pathOf = (r: Rendered) => (r.router as unknown as { state: { location: { pathname: string; href: string } } }).state.location
@@ -50,9 +51,10 @@ async function sourceCheckout(broken = false) {
   // the test runner loads modules only from inside the checkout.
   scratch = await mkdtemp(resolve('test/.app-management-'))
   await mkdir(join(scratch, '.git'))
-  for (const [from, to] of [[TASKER, 'example-apps/tasker'], [DASH, 'client-apps/jeyarama/dash']] as const)
+  // The client app arrives as source: its built server module is left out.
+  for (const [from, to] of [[TASKER, 'example-apps/tasker'], [DASH, 'client-apps/acme/dash']] as const)
     await cp(from, join(scratch, to), { recursive: true, preserveTimestamps: true,
-      filter: (f) => !['node_modules', 'dist', 'coverage'].includes(basename(f)) })
+      filter: (f) => !['node_modules', 'dist', 'coverage', 'server.mjs'].includes(basename(f)) })
   // The workspace packages Tasker reads, beside it as in the checkout (only read).
   await symlink(join(REPO, 'packages'), join(scratch, 'packages'), 'dir')
   // Tasker's installed dependencies, copied: a build that reinstalls them must

@@ -77,7 +77,7 @@ async function health(admin: Client) {
 }
 
 async function install(admin: Client, name: 'tasker' | 'dash') {
-  await discoverAppLibrary([resolve(REPO, name === 'tasker' ? 'example-apps/tasker' : 'client-apps/jeyarama/dash')])
+  await discoverAppLibrary([resolve(REPO, name === 'tasker' ? 'example-apps/tasker' : 'test-apps/fixtures/client-dash-stand-in')])
   await admin.post('/api/install_app', { name })
   // Installing grants nobody access to private work: the scenario's System Manager is admitted.
   if (name === 'tasker') await admitTasker(admin)

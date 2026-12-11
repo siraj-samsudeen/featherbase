@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 1,
+  "platformVersion": "2026-10",
+  "name": "dash",
+  "title": "Dash",
+  "entryTable": "dash.note",
+  "server": "server.mjs",
+  "client": "client",
+  "settings": [
+    {
+      "name": "embed_service_account",
+      "required": false
+    },
+    {
+      "name": "linked_tables",
+      "required": false
+    }
+  ],
+  "secrets": [
+    "MOTHERDUCK_TOKEN"
+  ],
+  "tables": [
+    {
+      "name": "dash.note",
+      "label": "note",
+      "id_pattern": "prompt",
+      "columns": [
+        {
+          "column_name": "body",
+          "column_type": "Data"
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "table": "dash.note",
+      "role": "All",
+      "can_read": true
+    }
+  ]
+}

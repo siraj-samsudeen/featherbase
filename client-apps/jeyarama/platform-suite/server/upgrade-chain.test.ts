@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { checkUpgradeDeclarations, parseManifest, upgradeMayGrant, type DeclaredVersion } from '../src/runtime-packages'
-import { migrationLedger } from '../src/runtime-migrations'
+import { checkUpgradeDeclarations, parseManifest, upgradeMayGrant, type DeclaredVersion } from '../../../../apps/server/src/runtime-packages'
+import { migrationLedger } from '../../../../apps/server/src/runtime-migrations'
 
-const ROOT = resolve(__dirname, '../../..')
+const ROOT = resolve(__dirname, '../../../..')
 const RELEASE = 'release/jeyarama-dash-prod'
 const REF = `refs/remotes/origin/${RELEASE}`
 const APPS = readdirSync(resolve(ROOT, 'client-apps/jeyarama'), { withFileTypes: true })

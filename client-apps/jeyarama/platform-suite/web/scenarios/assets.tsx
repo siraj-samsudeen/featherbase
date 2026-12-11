@@ -15,10 +15,10 @@ import { getDoc, saveDoc } from 'server/src/document'
 import { issueSession } from 'server/src/auth'
 import { sandboxRequest } from 'server/test/pg-test-shared'
 import { sql } from 'server/src/db'
-import { AssetsApp } from '../../../../client-apps/jeyarama/equipment/src/AssetsApp'
-import { version } from '../../../../client-apps/jeyarama/equipment/package.json'
-import { setSession } from '../../src/lib/api'
-import { expect, screenSession } from '../pg-test'
+import { AssetsApp } from '../../../equipment/src/AssetsApp'
+import { version } from '../../../equipment/package.json'
+import { setSession } from '../../../../../apps/web/src/lib/api'
+import { expect, screenSession } from '../../../../../apps/web/test/pg-test'
 
 export type Row = { row_id: string; updated_at: string; [field: string]: unknown }
 type CreateUser = (options: { roles: string[]; fullName: string }) => Promise<TestClient>

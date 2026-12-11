@@ -21,15 +21,15 @@ import { discoverPackages } from 'server/src/runtime-packages'
 import { installApp, isInstalled, uninstallApp } from 'server/src/apps'
 import { admitTasker, taskerClient } from 'server/test/tasker-client'
 import { scenarioFor } from 'server/test/scenario'
-import { setSession } from '../../src/lib/api'
-import { mountBar } from '../../src/bar/mount'
-import { FeatherbaseSidebar } from '../../src/bar/sidebar'
-import { TaskManagementPage } from '../../../../example-apps/tasker/src/TaskManagement'
-import { Dash } from '../../../../client-apps/jeyarama/dash/src/app'
+import { setSession } from '../../../../../apps/web/src/lib/api'
+import { mountBar } from '../../../../../apps/web/src/bar/mount'
+import { FeatherbaseSidebar } from '../../../../../apps/web/src/bar/sidebar'
+import { TaskManagementPage } from '../../../../../example-apps/tasker/src/TaskManagement'
+import { Dash } from '../../../dash/src/app'
 // @ts-expect-error a plain .mjs module of Dash's own platform tests
-import { ACCESS_ROWS, BASE_TABLES, LINKED_TABLES, REPORT_ROWS } from '../../../../client-apps/jeyarama/dash/platform-test/base-tables.mjs'
-import { test, expect, renderApp } from '../pg-test'
-import { appChoices, chooseApp, currentApp, switcherButton } from '../app-switcher'
+import { ACCESS_ROWS, BASE_TABLES, LINKED_TABLES, REPORT_ROWS } from '../../../dash/platform-test/base-tables.mjs'
+import { test, expect, renderApp } from '../../../../../apps/web/test/pg-test'
+import { appChoices, chooseApp, currentApp, switcherButton } from '../../../../../apps/web/test/app-switcher'
 
 const scenario = scenarioFor(test, 'app-navigation')
 const WAIT = { timeout: 15_000 }

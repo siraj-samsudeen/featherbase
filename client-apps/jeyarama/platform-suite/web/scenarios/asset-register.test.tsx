@@ -5,7 +5,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe } from 'vitest'
 import { scenarioFor } from 'server/test/scenario'
-import { test, expect, onScreen } from '../pg-test'
+import { test, expect, onScreen } from '../../../../../apps/web/test/pg-test'
 import { Assets, istLabel, realTime } from './assets'
 
 const scenario = scenarioFor(test, 'asset-register')

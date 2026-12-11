@@ -6,7 +6,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe } from 'vitest'
 import { scenarioFor } from 'server/test/scenario'
-import { test, expect, screenSession } from '../pg-test'
+import { test, expect, screenSession } from '../../../../../apps/web/test/pg-test'
 import { Assets, type Row, realTime } from './assets'
 
 const scenario = scenarioFor(test, 'asset-custody-and-transfers')
