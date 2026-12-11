@@ -3,7 +3,7 @@
 import { describe, expect } from 'vitest'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
-import { reportsFor, type ReportFilterSpec, type ReportFilters, type ReportPlace } from '../../src/report-filters'
+import { reportsFor, type ReportFilterSpec, type ReportFilters, type ReportPlace } from 'shared'
 
 const scenario = scenarioFor(test, 'embedded-reports')
 
