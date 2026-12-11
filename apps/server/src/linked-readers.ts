@@ -4,6 +4,7 @@
 // reads the Tables it names. Who owns a Table never decides either.
 import { sql } from './db'
 import { STANDARD_COLUMNS } from './table-engine'
+import { linkedTables } from './runtime-actions'
 
 type Manifest = { baseTables?: { read?: Record<string, string[]> }; scopeProvider?: { tables?: string[] } }
 
@@ -12,12 +13,8 @@ async function installedWithLinks(): Promise<{ app: string; manifest: Manifest; 
   const rows = await sql`select a.name, a.manifest, s.value from installed_app a
     left join app_setting s on s.app = a.name and s.setting = 'linked_tables'
     where a.runtime_package order by a.name`
-  return rows.map((row) => {
-    let linked: unknown = []
-    try { linked = JSON.parse(String(row.value ?? '[]')) } catch { linked = [] }
-    return { app: String(row.name), manifest: (row.manifest ?? {}) as Manifest,
-      linked: Array.isArray(linked) ? linked.filter((t): t is string => typeof t === 'string' && !!t) : [] }
-  })
+  return rows.map((row) => ({ app: String(row.name), manifest: (row.manifest ?? {}) as Manifest,
+    linked: linkedTables(row.value == null ? {} : { linked_tables: String(row.value) }) }))
 }
 
 /** The installed apps other than `except` that read `table`. */
@@ -36,15 +33,15 @@ export async function unreadableLinkedTables(): Promise<{ app: string; problems:
     const columns = await sql`select parent, column_name, column_type from column_def where parent in ${sql(linked)}`
     const problems = linked.map((table) => {
       const def = defs.get(table)
-      if (!def) return `${table} is not on this instance`
-      if (def.system) return `${table} is one of Featherbase's own Tables`
-      if (def.data_source) return `${table} is read from an outside source`
-      if (def.kind !== 'table') return `${table} is not a plain Table`
       const own = columns.filter((c) => c.parent === table)
-      if (own.some((c) => c.column_type === 'Sub-table')) return `${table} has Sub-tables`
       const lacking = (manifest.baseTables?.read?.[table] ?? []).filter((column) =>
         !(STANDARD_COLUMNS as readonly string[]).includes(column) && !own.some((c) => c.column_name === column))
-      return lacking.length ? `${table} lacks ${lacking.join(', ')}` : null
+      // As a base-Table read refuses them (change-proposals.ts reachable()).
+      return !def ? `${table} is not on this instance`
+        : def.system || def.data_source || def.kind !== 'table' || own.some((c) => c.column_type === 'Sub-table')
+          ? `${table} is not supported as a base Table`
+        : lacking.length ? `${table} lacks ${lacking.join(', ')}`
+        : null
     }).filter((problem): problem is string => problem !== null)
     found.push({ app, problems })
   }

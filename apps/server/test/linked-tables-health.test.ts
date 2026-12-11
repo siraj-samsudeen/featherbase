@@ -43,3 +43,14 @@ describe('instance health: every Table an app links can be read by it', () => {
     })
   })
 })
+
+test('a linked Table the instance lacks, or one a base Table read refuses, is named too', async ({ admin }) => {
+  await placementReadByProposalproof(admin)
+  const [setting] = await sql`select updated_at from app_setting where row_id = 'proposalproof.linked_tables'`
+  await admin.post('/api/save_row', { table: 'App Setting', row: { row_id: 'proposalproof.linked_tables', updated_at: setting.updated_at,
+    value: JSON.stringify(['Placement', 'Nowhere', 'Role']) } })
+  const { checks } = await admin.get<{ checks: { key: string; ok: boolean; message: string }[] }>('/api/instance-health')
+  expect(checks.find((c) => c.key === 'linked-tables-readable:proposalproof')).toMatchObject({
+    ok: false, message: 'Nowhere is not on this instance; Role is not supported as a base Table.',
+  })
+})
