@@ -64,6 +64,20 @@ describe('a person_scope operation', () => {
     ] } })
   })
 
+  test('hands a read the reader\'s reach as a report\'s filters, from their places and no one else\'s (#1555)', async ({ admin, createUser }) => {
+    const { user } = await setup(admin, createUser)
+    await position(admin, user.user!, 'North / Kids', 'N1', 'kids')
+    await position(admin, user.user!, 'South / Mens', 'S1', 'mens')
+    await position(admin, 'someone-else', 'East / Baby', 'E1', 'baby')
+    const spec = { reach: { outer: 'store', inner: 'section' }, shape: 'each', outerKey: 'reach', innerKey: null, wholeKey: null, periodKey: null, originKey: null, ownPickers: null }
+    expect(await user.post(read + 'places', { payload: { report: { spec, opening: { periodEnd: '2026-11-30', origin: null } } } }))
+      .toEqual({ result: { filters: { state: { reach: { N1: ['kids'], S1: ['mens'] } } }, reached: ['N1', 'S1'] } })
+    // A store that is someone else's is refused, whatever the read asks for.
+    const one = { ...spec, shape: 'one', outerKey: 'store', innerKey: 'sections', wholeKey: 'whole' }
+    expect(await user.post(read + 'places', { payload: { report: { spec: one, opening: { outer: 'E1', periodEnd: '2026-11-30', origin: null } } } }))
+      .toMatchObject({ result: { filters: { refused: 'not_in_reach' } } })
+  })
+
   test('a request naming a filter value inside the scope gets only the places that cover it', async ({ admin, createUser }) => {
     const { user } = await setup(admin, createUser)
     await position(admin, user.user!, 'North / Kids', 'N1', 'kids')
