@@ -239,8 +239,10 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
   manifest.permissions = manifest.permissions.filter(p => p.role !== TEAM_MANAGER)
 }
 
-/** 0.13.54 taken out of a manifest: Waiting for access names no opener role for Dash's grants. */
+/** 0.13.54 taken out of a manifest: Waiting for access names no opener role for Dash's grants. #1536's 0.13.55
+ *  (Shop Floor's app client, code only) changes nothing declared and comes off with it, first. */
 export function revertReportOpener(manifest: { migrations: { id: string }[]; access?: { grant?: { opener?: string } } }) {
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'shared_app_client', fromVersion: '0.13.54', operations: [] })
   expect(manifest.migrations.pop()).toMatchObject({ id: 'report_opener', fromVersion: '0.13.53', operations: [] })
   delete manifest.access?.grant?.opener
 }

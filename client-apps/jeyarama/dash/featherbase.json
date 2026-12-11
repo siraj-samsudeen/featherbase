@@ -3729,6 +3729,12 @@
       "fromVersion": "0.13.53",
       "toVersion": "0.13.54",
       "operations": []
+    },
+    {
+      "id": "shared_app_client",
+      "fromVersion": "0.13.54",
+      "toVersion": "0.13.55",
+      "operations": []
     }
   ],
   "baseTables": {
