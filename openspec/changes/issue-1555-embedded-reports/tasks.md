@@ -6,29 +6,30 @@
 - [x] 1.4 Dash's reads use it; `dive-filters.ts` keeps only the row's words; a version step, code only
 - [x] 1.5 Dash's unit tests and platform tests pass with what they expect unchanged
 
-## 2. Slice 2: report rows and the reads that list and open them
+## 2. Slice 2: the report engine
 
-- [ ] 2.1 The manifest declares an app's reports: its Table, the column map, the two scope keys, the engine (D2, D3)
-- [ ] 2.2 The engine interface and the Dive engine: open, what a report reads, what can be added (D4)
-- [ ] 2.3 The platform's reads: a reader's reports, the choices one takes, open one, with the Access Log row
-- [ ] 2.4 Dash declares its reports; its report reads are deleted
+- [x] 2.1 Scenario tests: a report opens through its engine; a failure never shows a secret; no answer in time
+- [x] 2.2 The engine interface and the Dive engine in `shared`; `reports.open` on the read's helper, with the read's secrets bound
+- [x] 2.3 Dash's `openDive` uses it; its MotherDuck call, time limit and secret blanking are deleted; a version step, code only
 
-## 3. Slice 3: the report page
+## 3. Slice 3: giving reports
 
-- [ ] 3.1 UI route: mockups with the look kit, a numbered checklist in the issue
-- [ ] 3.2 The page in Shop Floor: the report, its choices, a plain reason when it cannot open, one retry of a slow report
-- [ ] 3.3 Dash's page is the platform's; its page code is deleted
+- [ ] 3.1 The owner decides D7, and where Business Roles go
+- [ ] 3.2 Give to a person, a role, a job, a bundle; who has what and why
+- [ ] 3.3 Dash's Report access server rules are deleted
 
-## 4. Slice 4: giving reports
+## 4. Slice 4: report rows and the reads that list and open them
 
-- [ ] 4.1 The owner decides D7
-- [ ] 4.2 Give to a person, a role, a job, a bundle; who has what and why
-- [ ] 4.3 Dash's Report access page and its server rules are deleted
+- [ ] 4.1 The manifest declares an app's reports: its Table, the column map, the two scope keys, the engine (D2, D3)
+- [ ] 4.2 The platform's reads: a reader's reports, the choices one takes, open one, with the Access Log row
+- [ ] 4.3 Dash declares its reports; its report reads and `dive-filters.ts` are deleted
 
-## 5. Slice 5: adding a report
+## 5. Slice 5: the report page, then adding a report
 
-- [ ] 5.1 Pick one from the engine, see what each person will see, add it
-- [ ] 5.2 Dash's Add a Dive is deleted
+- [ ] 5.1 UI route: mockups with the look kit, a numbered checklist in the issue
+- [ ] 5.2 The page in Shop Floor: the report, its choices, a plain reason when it cannot open, one retry of a slow report
+- [ ] 5.3 The engine's other two verbs; pick a report from the engine, see what each person will see, add it
+- [ ] 5.4 Dash's page, Report access page and Add a Dive are deleted
 
 ## 6. Ship
 

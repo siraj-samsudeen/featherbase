@@ -61,6 +61,8 @@ An engine can: open a report for a reader with a set of filters; say which filte
 
 Rejected: build the feature around Dives and generalise later. The Dive's own words (its state keys, its ready message, its session) would spread through the page and the reads, which is how the client app's code got its shape.
 
+**As built (slice 2):** `reports.open({ engine, id, account, token, state })` answers the frame to show, or why not. The engine owns the address it calls, its time limit, what counts as a failure and where its frames are served. The read's secrets are bound to the helper, so the engine blanks them from any answer it keeps. The other two verbs (what a report reads, what can be added) come with Add a report.
+
 ### D5. A long reach is shortened by code prefixes the app declares
 
 Where inner values are codes in levels (two digits a line, four a group), the app declares the prefix lengths. The platform sends the shortest prefix the reader wholly holds, and the report matches by "starts with". A prefix is sent only when the reader holds every known code under it.
@@ -87,6 +89,17 @@ Reports are given to a person, a role, a job or through a bundle. Two ways to ho
 - **The platform's row access** (#1459: every Table says who reads which of its rows). For: one system. Against: it has no bundles and no "given by", and it is not merged.
 
 No recommendation yet: it depends on where #1459 lands. Slices 1 to 3 do not need it.
+
+### D8. The slices are reordered: the engine before the reads, grants before the list
+
+> Decided in the owner's absence (11-Dec-2026, by the author, as the manager session asked). Changes nothing a person sees.
+
+"The platform lists a reader's reports" needs the rule for who was given which report. That rule is the grants slice, and in the client app it is tied to Business Roles, which the owner has yet to place. So the order becomes: reach to filters (done), **the engine** (slice 2), grants, the reads that list and open, the page, Add a report.
+
+- **For:** every slice moves something whole; no hook is added that a later slice removes.
+- **Against:** the visible prize (an app with no report reads of its own) comes later.
+
+Rejected: the platform's read asks the app "may this person open this report?" through a hook. It unblocks the reads now, but the hook is exactly what the grants slice deletes.
 
 ## Risks
 
