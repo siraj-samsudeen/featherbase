@@ -519,14 +519,14 @@ async function emailSystemManagers(actor: string, message: Readonly<{ subject: s
 
 export type JobPlanStep =
   | { add: { name: string; title?: string; cadence: string; description: string; grants: AppJobGrant[]; documents?: JobDeclaration['documents']; readsAllRows?: string[] } }
-  | { change: { name: string; title?: string; cadence?: string; description?: string; grants?: AppJobGrant[]; documents?: JobDeclaration['documents'] | null } }
+  | { change: { name: string; title?: string; cadence?: string; description?: string; grants?: AppJobGrant[]; documents?: JobDeclaration['documents'] | null; gains?: string[] } }
   | { remove: { name: string } }
 type JobPlanChange = Extract<JobPlanStep, { change: unknown }>['change']
 
-/** What an upgrade does to the app's jobs. A job the upgrade keeps may lose
- *  grants or identifier systems, never gain one: like a widened table grant
- *  (#437), that needs a reviewed install. A job the upgrade adds arrives with
- *  the grants its version declares, listed in the preview. */
+/** What an upgrade does to the app's jobs. #1523: a job the upgrade keeps may
+ *  gain or lose access as its version declares; each gain is listed in the
+ *  preview (`gains`) and recorded in the activity log when applied. A job the
+ *  upgrade adds arrives with the grants its version declares, listed too. */
 export function planJobChanges(app: string, prior: JobDeclaration[], target: JobDeclaration[]): JobPlanStep[] {
   const steps: JobPlanStep[] = []
   for (const job of target) {
@@ -535,8 +535,7 @@ export function planJobChanges(app: string, prior: JobDeclaration[], target: Job
       steps.push({ add: { name: job.name, ...(job.title ? { title: job.title } : {}), cadence: job.cadence, description: job.description, grants: [...jobGrants(job)], ...(job.documents ? { documents: job.documents } : {}), ...(job.readsAllRows ? { readsAllRows: job.readsAllRows } : {}) } })
       continue
     }
-    // Grants, identifier systems, datasets and optional secrets are all
-    // access: a kept job may only lose them.
+    // Grants, identifier systems, datasets and optional secrets are all access.
     const gained = (now: readonly string[] | undefined, had: readonly string[] | undefined) =>
       (now ?? []).filter((item) => !(had ?? []).includes(item))
     const wider = [
@@ -548,15 +547,13 @@ export function planJobChanges(app: string, prior: JobDeclaration[], target: Job
       ...gained(job.readsAllRows, before.readsAllRows).map(name => `every row of ${name}`),
       ...(job.documents && job.documents.owner_table !== before.documents?.owner_table ? ['a different document owner Table'] : []),
     ]
-    if (wider.length)
-      throw new AppError('ValidationError', `The job ${appJobMethod(app, job.name)} would gain ${wider.join(', ')}; ` +
-        'a job cannot gain access in an upgrade')
     const change: JobPlanChange = { name: job.name }
     if (declaredJobTitle(job) !== declaredJobTitle(before)) change.title = declaredJobTitle(job)
     if (job.cadence !== before.cadence) change.cadence = job.cadence
     if (job.description !== before.description) change.description = job.description
-    if (jobGrants(before).size !== jobGrants(job).size) change.grants = [...jobGrants(job)]
+    if (JSON.stringify([...jobGrants(before)].sort()) !== JSON.stringify([...jobGrants(job)].sort())) change.grants = [...jobGrants(job)]
     if (JSON.stringify(before.documents ?? null) !== JSON.stringify(job.documents ?? null)) change.documents = job.documents ?? null
+    if (wider.length) change.gains = wider
     if (Object.keys(change).length > 1) steps.push({ change })
   }
   for (const job of prior)
@@ -588,7 +585,7 @@ export async function jobClaimRefusal(app: string, method: string): Promise<stri
  *  a row only where the row still holds the old default and the instance
  *  settings file does not manage that field: an administrator's or the file's
  *  choice is never overwritten. */
-export async function applyJobPlan(app: string, steps: JobPlanStep[], prior: JobDeclaration[], actor: string): Promise<void> {
+export async function applyJobPlan(app: string, version: string, steps: JobPlanStep[], prior: JobDeclaration[], actor: string): Promise<void> {
   const { managedFieldsOf } = await import('./managed-settings')
   for (const step of steps) {
     if ('add' in step) {
@@ -606,6 +603,9 @@ export async function applyJobPlan(app: string, steps: JobPlanStep[], prior: Job
     } else {
       const method = appJobMethod(app, step.change.name)
       const before = prior.find((p) => p.name === step.change.name)!
+      // #1523: what the job gains reaches it when the version is turned on; the log says so now, with the upgrade.
+      if (step.change.gains?.length)
+        await logActivity(actor, `app_job_access_added ${app}@${version}: ${method} gains ${step.change.gains.join(', ')}`.slice(0, 140))
       const [row] = await sql`select row_id, title, cadence, description from scheduled_job where method = ${method} and owner_app = ${app}`
       if (!row) continue
       const locked = await managedFieldsOf('Scheduled Job', String(row.row_id))

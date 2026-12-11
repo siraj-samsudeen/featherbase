@@ -323,7 +323,8 @@ describe('Tickets: changing who raised a ticket (#963)', () => {
     expect(await enabledPeople([w.next.user, left.user], w.colleague.user)).toEqual([])
   })
 
-  test('handOver is refused unless the caller is a System Manager and the Table is the app\'s own', async ({ admin, createUser }) => {
+  // #1523: a declared Table the app does not own is handed over the same way.
+  test('handOver is refused unless the caller is a System Manager', async ({ admin, createUser }) => {
     const w = await world(admin, createUser, 'private')
     const ticket = await w.raise()
     const creator = async () => (await sql`select created_by from tickets.request where row_id = ${ticket.row_id}`)[0].created_by
@@ -334,7 +335,8 @@ describe('Tickets: changing who raised a ticket (#963)', () => {
     await expect(manager().handOver('tickets.request', ticket.row_id, 'psn_nope')).rejects.toThrow(/enabled person/)
     await makeTable(admin, { name: 'Example Elsewhere', columns: ['label'] })
     const other = await save(admin, 'Example Elsewhere', { label: 'x' })
-    await expect(manager().handOver('Example Elsewhere', other.row_id, w.next.user)).rejects.toThrow(/own/)
+    await manager().handOver('Example Elsewhere', other.row_id, w.next.user)
+    expect(await admin.get(`/api/table/${encodeURIComponent('Example Elsewhere')}/${other.row_id}`)).toMatchObject({ created_by: w.next.user })
     await manager().handOver('tickets.request', ticket.row_id, w.next.user)
     expect(await creator()).toBe(w.next.user)
   })

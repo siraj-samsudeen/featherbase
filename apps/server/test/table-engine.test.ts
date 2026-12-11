@@ -234,27 +234,12 @@ describe('Exported Table APIs enforce app and type boundaries', () => {
     expect(await sql`select column_type from column_def where parent = 'Person' and column_name = 'email'`).toEqual([{ column_type: 'Data' }])
   })
 
-  test('rejects another app name and foreign app links before renaming storage', async () => {
+  test("rejects another app's name before renaming storage", async () => {
     await provisionApp('engineguard', async () => {
       await createTable({ name: 'engineguard.item', columns: [{ column_name: 'title', column_type: 'Data' }] }, 'engineguard')
-      await expect(renameTable('engineguard.item', 'anotherapp.item', 'engineguard'))
+      await expect(renameTable('engineguard.item', 'anotherapp.item'))
         .rejects.toMatchObject({ type: 'ValidationError', message: "anotherapp.item is not a name for one of engineguard's Tables" })
-      await provisionApp('engineother', () => createTable({ name: 'engineother.link', columns: [
-        { column_name: 'item', column_type: 'Reference', reference_table: 'engineguard.item' },
-      ] }, 'engineother'))
-      await expect(renameTable('engineguard.item', 'engineguard.renamed', 'engineguard'))
-        .rejects.toMatchObject({ type: 'ValidationError', message: "engineguard.item is linked from another app's engineother.link.item" })
       expect(await sql`select name, physical_relation from table_def where owner_app = 'engineguard'`).toEqual([{ name: 'engineguard.item', physical_relation: 'item' }])
-      expect(await sql`select to_regclass('engineguard.item') as original, to_regclass('engineguard.renamed') as renamed`)
-        .toEqual([{ original: 'engineguard.item', renamed: null }])
     })
-  })
-
-  test('refuses an app-scoped drop of a platform Table and keeps its data', async ({ admin }) => {
-    const table = await makeTable(admin, { name: 'Engine Owner Guard', columns: ['title'] })
-    const row = await admin.post<{ row_id: string }>(table.url, { title: 'kept' })
-    await expect(deleteTable(table.name, 'Administrator', { ownerApp: 'engineguard' }))
-      .rejects.toMatchObject({ type: 'ValidationError', message: 'Engine Owner Guard belongs to the platform; only its own app drops it' })
-    expect(await admin.get(table.rowUrl(row.row_id))).toMatchObject({ title: 'kept' })
   })
 })

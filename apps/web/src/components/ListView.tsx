@@ -856,8 +856,8 @@ export function ListView({
               {/* DEL-J1/DEL-R1 (docs/specs/0003-table-deletion.md): the
                   affordance is generic and metadata-gated — never rendered
                   for system tables, never per-table code. */}
-              {/* #871: a custom Table only; app and platform Tables are named elsewhere. */}
-              {meta.data && !meta.data.system && !meta.data.owner_app && !meta.data.data_source && meta.data.kind !== 'settings' && !isSystemWritten(meta.data) && (
+              {/* #871, #1523: a custom or an app's Table; platform Tables are named elsewhere. */}
+              {meta.data && !meta.data.system && !meta.data.data_source && meta.data.kind !== 'settings' && !isSystemWritten(meta.data) && (
                 <RenameTable table={table} noun={isView(meta.data) ? 'view' : 'Table'} />
               )}
               {/* #905: archive a custom Table something replaced; deleting stays separate. */}

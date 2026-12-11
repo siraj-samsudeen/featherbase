@@ -41,7 +41,7 @@ describe('renameTable', () => {
   shopTest('#855: the renamed Table carries on its row count', async () => {
     await shop()
     await sql`insert into series (name, current) values ('table:shop.supplier:', 41), ('table:shop.supplier:SUP-', 7)`
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select name, current from series where name like 'table:shop.%' order by name`).toEqual([
       { name: 'table:shop.vendor:', current: 41 },
       { name: 'table:shop.vendor:SUP-', current: 7 },
@@ -51,7 +51,7 @@ describe('renameTable', () => {
   shopTest('#855: a rename onto the name of a deleted Table takes over its counts', async () => {
     await shop()
     await sql`insert into series (name, current) values ('table:shop.supplier:', 41), ('table:shop.vendor:', 9)`
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select name, current from series where name like 'table:shop.%' order by name`).toEqual([
       { name: 'table:shop.vendor:', current: 41 },
     ])
@@ -59,19 +59,19 @@ describe('renameTable', () => {
 
   shopTest('rows are kept under the new name', async () => {
     await shop()
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select row_id, code, rating from shop.vendor`).toEqual([{ row_id: 's1', code: 'ACME', rating: 4 }])
   })
 
   shopTest('links from other Tables follow the rename', async () => {
     await shop()
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select reference_table from column_def where parent = 'shop.order' and column_name = 'supplier'`).toEqual([{ reference_table: 'shop.vendor' }])
   })
 
   shopTest('child rows stay attached to their renamed parent', async () => {
     await shop()
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select parenttype from shop.line where row_id = 'l1'`).toEqual([{ parenttype: 'shop.vendor' }])
   })
 
@@ -80,15 +80,15 @@ describe('renameTable', () => {
     await sql`insert into comment (row_id, ref_table, ref_name, content) values ('c651', 'shop.supplier', 's1', 'checked')`
     await sql`insert into role (row_id) values ('Buyer') on conflict do nothing`
     await sql`insert into permission (row_id, ref_table, role, operation, scope_mode) values ('p651', 'shop.supplier', 'Buyer', 'read', 'all')`
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select ref_table from comment where row_id = 'c651'`).toEqual([{ ref_table: 'shop.vendor' }])
     expect(await sql`select ref_table from permission where row_id = 'p651'`).toEqual([{ ref_table: 'shop.vendor' }])
   })
 
   shopTest('constraints, indexes and the read policy carry the new name', async () => {
     await shop()
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
-    await renameTable('shop.line', 'shop.item_line', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
+    await renameTable('shop.line', 'shop.item_line')
     expect((await sql`select conname from pg_constraint where conrelid = 'shop.vendor'::regclass and contype = 'u'`).map(r => r.conname))
       .toEqual(['shop.vendor_code_uq'])
     expect((await sql`select indexname from pg_indexes where schemaname = 'shop' and tablename = 'item_line' and indexname like '%parent_idx'`).map(r => r.indexname))
@@ -99,38 +99,33 @@ describe('renameTable', () => {
 
   shopTest('the scope mark stays on the renamed Table', async () => {
     await createTable({ ...supplier, decides_scope: true }, 'shop')
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select decides_scope from table_def where name = 'shop.vendor'`).toEqual([{ decides_scope: true }])
   })
 
   shopTest('a Table holding links to Tables can be renamed while empty', async () => {
     await createTable({ name: 'shop.audit', label: 'Audit', columns: [{ column_name: 'about', label: 'About', column_type: 'Reference', reference_table: 'Table' }] }, 'shop')
-    await renameTable('shop.audit', 'shop.trail', 'shop')
+    await renameTable('shop.audit', 'shop.trail')
     expect(await sql`select to_regclass('shop.trail') is not null as renamed`).toEqual([{ renamed: true }])
   })
 
   shopTest('a Table holding links to Tables keeps its rows, and a link to itself follows the rename', async () => {
     await createTable({ name: 'shop.audit', label: 'Audit', columns: [{ column_name: 'about', label: 'About', column_type: 'Reference', reference_table: 'Table' }] }, 'shop')
     await sql`insert into shop.audit (row_id, about) values ('a1', 'shop.audit'), ('a2', 'Person')`
-    await renameTable('shop.audit', 'shop.trail', 'shop')
+    await renameTable('shop.audit', 'shop.trail')
     expect(await sql`select row_id, about from shop.trail order by row_id`).toEqual([{ row_id: 'a1', about: 'shop.trail' }, { row_id: 'a2', about: 'Person' }])
   })
 
   shopTest('another app being disabled does not stop a rename, and its links to the Table follow', async () => {
     await shop()
     await ledgerOff()
-    await renameTable('shop.supplier', 'shop.vendor', 'shop')
+    await renameTable('shop.supplier', 'shop.vendor')
     expect(await sql`select about from ledger.log`).toEqual([{ about: 'shop.vendor' }])
-  })
-
-  shopTest('a Table the app does not own is refused', async () => {
-    await shop()
-    await expect(renameTable('shop.supplier', 'shop.vendor', 'other')).rejects.toThrow(/belongs to shop/)
   })
 
   shopTest('an existing target name is refused', async () => {
     await shop()
-    await expect(renameTable('shop.supplier', 'shop.order', 'shop')).rejects.toThrow(/already exists/)
+    await expect(renameTable('shop.supplier', 'shop.order')).rejects.toThrow(/already exists/)
   })
 })
 
@@ -527,14 +522,8 @@ describe('deleteTable for the owning app', () => {
     await sql`delete from column_def where parent = 'shop.order'`
     await sql`delete from table_def where name = 'shop.order'`
     await sql`drop table shop."order"`
-    await deleteTable('shop.supplier', 'Administrator', { ownerApp: 'shop' })
+    await deleteTable('shop.supplier', 'Administrator')
     expect(await sql`select to_regclass('shop.supplier') as relation`).toEqual([{ relation: null }])
-  })
-
-  shopTest('another app still may not drop it', async () => {
-    await shop()
-    await sql`insert into installed_app (name, tables) values ('shop', ${sql.json(['shop.supplier', 'shop.line', 'shop.order'])})`
-    await expect(deleteTable('shop.order', 'Administrator', { ownerApp: 'other' })).rejects.toThrow(/belongs to shop/)
   })
 })
 

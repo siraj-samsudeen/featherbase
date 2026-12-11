@@ -6,7 +6,6 @@ import { renameColumnInSyncRules, renameTableInSyncRules } from './master-sync-n
 import { type TableMeta, getMeta, invalidateMeta } from './meta'
 import { policyColumns } from './access-policy'
 import { logAccess } from './audit'
-import { asNameList } from './installed-app-ledger'
 import { COLUMN_NAME_RE, quoteIdent } from './sql-identifier'
 import { PLATFORM_SCHEMA, resolvedRelation, tableName } from './platform-schema'
 import { RESERVED_COLUMNS, STANDARD_COLUMNS, assertNotCopyMarker, assertNotViewFilterColumn, assertTableAddressAvailable, pgType, quoteRelation, seriesKey, storedRelation, tableDefSchema, tableRelation } from './table-engine'
@@ -185,38 +184,27 @@ const TABLE_NAME_COLUMNS: readonly [string, string][] = [
   [`${PLATFORM_SCHEMA}.import_source`, 'ref_table'], [`${PLATFORM_SCHEMA}.import_conflict`, 'ref_table'],
 ]
 
-// #651: rename one of an app's Tables, keeping its rows, its history, the
-// links to it and its grants. Only the owning app's upgrade renames a Table:
-// Admin customization never changes what an app's Table is.
-export async function renameTable(from: string, to: string, ownerApp: string, user = 'Administrator'): Promise<TableMeta> {
+// #871, #651, #1523: rename a Table, keeping its rows, its history, the
+// links to it (another app's included) and its grants. An app's upgrade and
+// an Admin rename the same way. An app's Table stays the app's: a prefixed
+// one's new name takes the app's prefix and its rows stay in the app's schema;
+// a plainly named one (#1524, taken over) keeps a plain name. Platform,
+// settings and data-source Tables keep their names: each is named by
+// something outside this instance's Admin.
+export async function renameTable(from: string, input: string, user = 'Administrator'): Promise<TableMeta> {
   const meta = await getMeta(from)
-  if (meta.owner_app !== ownerApp || !meta.physical_schema || !meta.physical_relation)
-    throw new AppError('ValidationError', `${from} belongs to ${meta.owner_app ?? 'the platform'}; only its own app renames it`)
-  if (!to.startsWith(`${ownerApp}.`) || !tableDefSchema.shape.name.safeParse(to).success)
-    throw new AppError('ValidationError', `${to} is not a name for one of ${ownerApp}'s Tables`)
-  const foreign = await sql<{ parent: string; column_name: string }[]>`
-    select cd.parent, cd.column_name from column_def cd join table_def td on td.name = cd.parent
-    where (cd.reference_table = ${from} or cd.row_table = ${from}) and td.owner_app is not null and td.owner_app <> ${ownerApp}
-    order by 1, 2`
-  if (foreign.length)
-    throw new AppError('ValidationError', `${from} is linked from another app's ${foreign.map((f) => `${f.parent}.${f.column_name}`).join(', ')}`)
-  return moveTable(meta, to, to.split('.')[1], user)
-}
-
-// #871: a System Manager renames a Table made in the builder or by an import.
-// Platform Tables, app Tables and Tables bound to a data source keep their
-// names: each is named by something outside this instance's Admin.
-export async function renameCustomTable(from: string, input: string, user: string): Promise<TableMeta> {
-  const meta = await getMeta(from)
-  const to = input.trim()
+  const owner = meta.name.includes('.') ? meta.owner_app : null
+  const asked = input.trim()
+  const to = owner && !asked.includes('.') ? `${owner}.${asked}` : asked
   if (to === meta.name) return meta
   assertNotSystemWritten(meta, 'renamed or changed')
-  if (meta.system || meta.owner_app || meta.data_source || meta.kind === 'settings')
+  if (meta.system || meta.data_source || meta.kind === 'settings')
     throw new AppError('ValidationError', `${meta.name} is not a custom Table; it cannot be renamed here`)
-  // An installed app's ledger names its Tables; uninstalling acts on those names.
-  const apps = await sql<{ name: string; tables: unknown }[]>`select name, tables from installed_app order by name`
-  const owner = apps.find((app) => asNameList(app.tables).includes(meta.name))
-  if (owner) throw new AppError('ValidationError', `${meta.name} belongs to the installed app ${owner.name}; it cannot be renamed here`)
+  if (owner) {
+    if (!to.startsWith(`${owner}.`) || !tableDefSchema.shape.name.safeParse(to).success)
+      throw new AppError('ValidationError', `${to} is not a name for one of ${owner}'s Tables`)
+    return moveTable(meta, to, to.split('.')[1], user)
+  }
   if (to.includes('.') || !tableDefSchema.shape.name.safeParse(to).success)
     throw new AppError('ValidationError', 'A Table name starts with a letter and has only letters, digits and spaces, up to 61 characters', {
       name: 'letters, digits and spaces',
@@ -319,11 +307,11 @@ async function moveTable(meta: TableMeta, to: string, relationName: string, user
     const [oldPath, newPath] = [`/featherbase/admin/table/${tableSlug(from)}`, `/featherbase/admin/table/${tableSlug(to)}`]
     await tx`update user_event set path = ${newPath} || substr(path, ${oldPath.length + 1})
              where path = ${oldPath} or starts_with(path, ${oldPath + '/'}) or starts_with(path, ${oldPath + '?'})`
-    if (meta.owner_app)
-      await tx`update installed_app set tables = (
-          select jsonb_agg(case when value = to_jsonb(${from}::text) then to_jsonb(${to}::text) else value end order by ordinality)
-          from jsonb_array_elements(tables) with ordinality)
-        where name = ${meta.owner_app} and jsonb_typeof(tables) = 'array' and tables ? ${from}`
+    // Every installed app's ledger that names the Table follows it: uninstalling acts on those names.
+    await tx`update installed_app set tables = (
+        select jsonb_agg(case when value = to_jsonb(${from}::text) then to_jsonb(${to}::text) else value end order by ordinality)
+        from jsonb_array_elements(tables) with ordinality)
+      where jsonb_typeof(tables) = 'array' and tables ? ${from}`
     // The old name's testimony, read back by getMeta: written last, so the
     // sweep above never moves it to the new name.
     await logAccess(user, 'rename_table', { table: from, row_id: to, required: true }, tx)
