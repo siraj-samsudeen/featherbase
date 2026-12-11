@@ -217,6 +217,44 @@ describe('references between apps', () => {
   })
 })
 
+describe('what loading an app checks of its declaration alone', () => {
+  test('a record page for a Table that is not the app\'s own is an error', async () => {
+    const { root } = repo((edit) => edit(SHELF, (m) => { m.recordPages = { 'stock.bin': '/shelf/?item={row}' } }))
+    const report = await validate({ paths: [root] })
+    expect(report.errors).toEqual([{ where: 'apps/shelf', message: "The app's record page for stock.bin is for a Table that is not one of the app's" }])
+  })
+
+  test('an org chart role that is not the app\'s own is an error', async () => {
+    const { root } = repo((edit) => edit(SHELF, (m) => { m.orgChartRoles = ['Stock Keeper'] }))
+    const report = await validate({ paths: [root] })
+    expect(report.errors).toEqual([{ where: 'apps/shelf', message: "orgChartRoles names Stock Keeper, which is not one of the app's own roles" }])
+  })
+})
+
+describe('where no history is at hand: measured from each app as it was', () => {
+  test('an installed app is compared with what is installed; one that is not is a new app', async () => {
+    const { root } = repo()
+    const shelf = JSON.parse(readFileSync(join(root, SHELF), 'utf8'))
+    shelf.permissions.pop()
+    const report = await validate({
+      paths: [root],
+      earlier: { label: 'what is installed', manifest: (app) => (app === 'shelf' ? shelf : undefined) },
+    })
+    expect(report.since).toBe('what is installed')
+    expect(report.needsOwner).toEqual([
+      expect.objectContaining({ kind: 'grant', app: 'shelf', change: 'added', role: 'Shelf Clerk', table: 'stock.bin' }),
+      expect.objectContaining({ kind: 'new-app', app: 'stock', role: 'Stock Keeper' }),
+    ])
+  })
+
+  test('an image holds its apps where it built them: the instance takes those folders', async () => {
+    const { root } = repo((edit) => edit('instances/main/instance.json', (i) => { i.apps = ['client-apps/elsewhere/one', 'client-apps/elsewhere/two'] }))
+    const report = await validate({ paths: [join(root, 'instances')], instanceApps: [join(root, 'apps/shelf'), join(root, 'apps/stock')] })
+    expect(report.errors).toEqual([])
+    expect(report.instances[0].apps).toEqual(['shelf', 'stock'])
+  })
+})
+
 describe('what needs an owner, since a commit', () => {
   test('nothing changed: nothing needs an owner', async () => {
     const { root } = committed()
@@ -322,16 +360,28 @@ describe('what needs an owner, since a commit', () => {
     expect(report.needsOwner).toEqual([expect.objectContaining({ kind: 'access', app: 'shelf', message: expect.stringContaining('roles') })])
   })
 
-  test('an app that is new since the commit lists every grant it brings', async () => {
-    const { root } = committed()
+  test('an app that is new since the commit has its grants summed up by role and operation', async () => {
+    const { root, edit } = committed()
     cpSync(join(root, 'apps/stock'), join(root, 'apps/store'), { recursive: true })
     const made = JSON.parse(readFileSync(join(root, 'apps/store/featherbase.json'), 'utf8'))
     const renamed = JSON.parse(JSON.stringify(made).replaceAll('stock', 'store').replaceAll('Stock', 'Store'))
     renamed.tables = renamed.tables.filter((t: Json) => t.name !== 'Site')
     writeFileSync(join(root, 'apps/store/featherbase.json'), JSON.stringify(renamed))
+    edit('apps/store/featherbase.json', (m) => {
+      for (const name of ['aisle', 'shelf', 'rack', 'bay']) {
+        m.tables.push({ name: `store.${name}`, label: name, id_pattern: 'prompt', columns: [{ column_name: 'title', label: 'Title', column_type: 'Data' }] })
+        m.permissions.push({ table: `store.${name}`, role: 'Store Keeper', operations: { read: '*' } })
+      }
+    })
     const report = await validate({ paths: [root], since: 'HEAD' })
     expect(report.errors).toEqual([])
-    expect(report.needsOwner).toEqual([expect.objectContaining({ kind: 'grant', app: 'store', change: 'added' })])
+    // Five grants, two lines: what the role may do, and on how many Tables.
+    expect(report.needsOwner).toEqual([
+      { kind: 'new-app', app: 'store', where: 'apps/store', role: 'Store Keeper', operations: 'read, create, update', tables: ['store.bin'],
+        message: 'new app: Store Keeper may read, create, update on store.bin' },
+      { kind: 'new-app', app: 'store', where: 'apps/store', role: 'Store Keeper', operations: 'read', tables: ['store.aisle', 'store.shelf', 'store.rack', 'store.bay'],
+        message: 'new app: Store Keeper may read on 4 Tables (store.aisle, store.shelf, store.rack, …)' },
+    ])
   })
 
   test('a changed way of signing in on an instance is listed', async () => {

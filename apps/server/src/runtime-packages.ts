@@ -512,25 +512,10 @@ export async function installedPackageDeclarations() {
   })
 }
 
-// One app directory, validated and loaded: its manifest, fingerprint and
-// server module. Registers nothing.
-async function loadArtifact(directory: string): Promise<RuntimePackage> {
-  const { root, pkg, manifest } = await readPackageDeclaration(directory)
-  const digest = await artifactDigest(root)
+/** What an app's declaration must satisfy beyond its shape, checked from the
+ *  manifest alone as its files are loaded: no file read, no code run. */
+export function checkDeclaration(manifest: z.infer<typeof manifestSchema>) {
   const names = new Set(manifest.tables.map(t => t.name))
-  let clientRoot: string | undefined
-  if (manifest.client) {
-    clientRoot = await contained(root, manifest.client)
-    if (!(await stat(clientRoot)).isDirectory()) throw new Error('Client root is not a directory')
-    await contained(clientRoot, 'index.html')
-  }
-  const doc_events: AppManifest['doc_events'] = {}
-  let handlers = new Map<string, RuntimeActionHandler>()
-  let readHandlers = new Map<string, RuntimeReadHandler>()
-  let resolvers = new Map<string, AppScopeResolver>()
-  let authorizers = new Map<string, AppProductAuthorizer>()
-  let providers = new Map<string, AppScopeProvider>()
-  let jobHandlers = new Map<string, RuntimeJobHandler>()
   const provider = manifest.scopeProvider
   // #1453: the app that says who has a place cannot also take a role from having one (it would keep itself in)
   if (manifest.orgChartRoles?.length && provider) throw new Error("The app that provides people's scope cannot declare orgChartRoles")
@@ -650,6 +635,32 @@ async function loadArtifact(directory: string): Promise<RuntimePackage> {
         throw new Error('Shared action Tables require declared permissions; other apps are not allowed')
     }
   }
+}
+
+// One app directory, validated and loaded: its manifest, fingerprint and
+// server module. Registers nothing.
+async function loadArtifact(directory: string): Promise<RuntimePackage> {
+  const { root, pkg, manifest } = await readPackageDeclaration(directory)
+  const digest = await artifactDigest(root)
+  const names = new Set(manifest.tables.map(t => t.name))
+  let clientRoot: string | undefined
+  if (manifest.client) {
+    clientRoot = await contained(root, manifest.client)
+    if (!(await stat(clientRoot)).isDirectory()) throw new Error('Client root is not a directory')
+    await contained(clientRoot, 'index.html')
+  }
+  const doc_events: AppManifest['doc_events'] = {}
+  let handlers = new Map<string, RuntimeActionHandler>()
+  let readHandlers = new Map<string, RuntimeReadHandler>()
+  let resolvers = new Map<string, AppScopeResolver>()
+  let authorizers = new Map<string, AppProductAuthorizer>()
+  let providers = new Map<string, AppScopeProvider>()
+  let jobHandlers = new Map<string, RuntimeJobHandler>()
+  const provider = manifest.scopeProvider
+  checkDeclaration(manifest)
+  const actionOperations = manifest.actions?.version === 2 ? manifest.actions.operations : {}
+  const readOperations = manifest.reads?.operations ?? {}
+  const allOperations = [...Object.values(actionOperations), ...Object.values(readOperations)]
   if (manifest.server) {
     const modulePath = await contained(root, manifest.server)
     if (!/\.(mjs|js)$/.test(modulePath)) throw new Error('Server module must be compiled JavaScript')
