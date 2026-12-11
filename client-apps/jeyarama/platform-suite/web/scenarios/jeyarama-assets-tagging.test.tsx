@@ -5,7 +5,7 @@
 import { within } from '@testing-library/react'
 import { afterEach, describe } from 'vitest'
 import { scenarioFor } from 'server/test/scenario'
-import { test, expect } from '../pg-test'
+import { test, expect } from '../../../../../apps/web/test/pg-test'
 import { AssetCounts, Assets, type Row, realTime } from './assets'
 
 const scenario = scenarioFor(test, 'jeyarama-assets-tagging')

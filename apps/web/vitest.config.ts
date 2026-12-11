@@ -1,12 +1,15 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { clientSuite } from '../../tools/client-suite.mjs'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), clientSuite(import.meta.dirname)],
   test: {
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts'],
-    include: ['test/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
+    // A client's own tests that need this suite's harness live with the client
+    // (client-apps/<client>/platform-suite/web) and leave with it (#1570).
+    include: ['test/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}', '../../client-apps/*/platform-suite/web/**/*.test.{ts,tsx}'],
     // Component tests import the server in-process and share one Postgres
     // database. Each TEST is transaction-isolated (feather-testing-postgres
     // sandbox), but parallel FILES would contend on shared row locks (naming

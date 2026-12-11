@@ -4,12 +4,16 @@
 // alignment set by hand on a th, td, thead or tr — a text-left/right/center class or textAlign in a .tsx, a
 // text-align rule on th/td/tr in a .css. The counts below may only go down, and no other file may gain one.
 // A cell spanning the table (colSpan: an empty-state message) is not a column's cell and is not counted.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 const ROOT = join(__dirname, '../../..')
+
+/** A client's apps may have left for their own repository (#1570): its files are then neither listed nor expected. */
+const here = (file: string) => existsSync(join(ROOT, file))
+const clientHere = (file: string) => !file.startsWith('client-apps/') || existsSync(join(ROOT, ...file.split('/').slice(0, 2)))
 const ALIGN = /\btext-(left|right|center)\b|textAlign/g
 
 /** The one shared rule (a th starts where text does) lives here. */
@@ -56,7 +60,7 @@ export function cssCount(src: string): number {
 function counts(): Map<string, number> {
   const listed = execFileSync('git', ['ls-files', 'apps/web/src', 'client-apps', 'packages/shop-floor/src'], { cwd: ROOT, encoding: 'utf8' })
   const found = new Map<string, number>()
-  for (const file of listed.split('\n')) {
+  for (const file of listed.split('\n').filter(here)) {
     if (file === HOME || /\.(test|stories)\.tsx?$/.test(file)) continue
     const count = file.endsWith('.tsx') ? tsxCount(readFileSync(join(ROOT, file), 'utf8'))
       : file.endsWith('.css') ? cssCount(readFileSync(join(ROOT, file), 'utf8')) : 0
@@ -81,7 +85,7 @@ test('no screen sets a table cell’s alignment by hand: columns declare a kind 
 
 test('a file converted to column kinds has its allowance lowered, so the count only goes down', () => {
   const found = counts()
-  const stale = Object.entries(ALLOWED).filter(([file, allowed]) => (found.get(file) ?? 0) < allowed)
+  const stale = Object.entries(ALLOWED).filter(([file]) => clientHere(file)).filter(([file, allowed]) => (found.get(file) ?? 0) < allowed)
     .map(([file, allowed]) => `${file}: ${found.get(file) ?? 0} now, ${allowed} allowed — lower it`)
   expect(stale).toEqual([])
 })

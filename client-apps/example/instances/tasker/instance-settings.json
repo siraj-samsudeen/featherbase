@@ -1,0 +1,9 @@
+{
+  "settings": {},
+  "environments": {
+    "local": { "settings": {} },
+    "dev": { "settings": {} },
+    "staging": { "settings": {} },
+    "prod": { "settings": {} }
+  }
+}

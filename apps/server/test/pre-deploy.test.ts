@@ -56,7 +56,7 @@ describe('the deploy config runs one pre-deploy command', () => {
 
 describe('pre-deploy for a client instance', () => {
   it('refuses a development server before the release changes anything', async () => {
-    vi.stubEnv('FEATHERBASE_INSTANCE', 'jeyarama/dash')
+    vi.stubEnv('FEATHERBASE_INSTANCE', 'example/tasker')
     vi.stubEnv('FEATHERBASE_ENV', 'development')
     const r = await runMain(main, [])
     expect(r.code).toBe(1)
@@ -76,7 +76,7 @@ describe('pre-deploy for a client instance', () => {
 
 describe('pre-deploy for a client instance, past the release', () => {
   it('a problem in the instance step fails the deploy', async () => {
-    vi.stubEnv('FEATHERBASE_INSTANCE', 'jeyarama/dash')
+    vi.stubEnv('FEATHERBASE_INSTANCE', 'example/tasker')
     vi.stubEnv('FEATHERBASE_ENV', 'staging')
     vi.stubEnv('FEATHERBASE_APP_PATHS', '[]')
     const r = await runMain(main, [])

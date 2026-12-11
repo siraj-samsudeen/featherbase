@@ -12,6 +12,7 @@
 // npm reads its settings from .npmrc and its defaults, as it does from a
 // shell. An npm setting meant for these installs belongs in .npmrc.
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -24,10 +25,10 @@ const steps = [
   ['ci', '--prefix', 'example-apps/tickets', '--ignore-scripts'],
   ['run', 'build', '--prefix', 'example-apps/tickets'],
   ['run', 'build', '--prefix', 'test-apps/scope-proof'],
-  ['ci', '--prefix', 'client-apps/jeyarama/dash', '--ignore-scripts'],
-  ['run', 'build', '--prefix', 'client-apps/jeyarama/dash'],
-  ['ci', '--prefix', 'client-apps/jeyarama/equipment', '--ignore-scripts'],
-  ['run', 'build', '--prefix', 'client-apps/jeyarama/equipment'],
+  // A client's apps that its own tests in this checkout install (client-apps/<client>/platform-suite):
+  // built only while the client's folder is here (#1570).
+  ...['client-apps/jeyarama/dash', 'client-apps/jeyarama/equipment'].filter((app) => existsSync(resolve(root, app, 'package.json')))
+    .flatMap((app) => [['ci', '--prefix', app, '--ignore-scripts'], ['run', 'build', '--prefix', app]]),
 ]
 for (const args of steps) {
   // npm is a .cmd file on Windows, which Node runs only through a shell. These

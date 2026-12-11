@@ -1,11 +1,11 @@
 import { resolve } from 'node:path'
 import { expect } from 'vitest'
 import { makeClient, type TestClient } from 'feather-testing-postgres'
-import { test } from './pg-test'
-import { installApp } from '../src/apps'
-import { discoverPackages } from '../src/runtime-packages'
-import { version } from '../../../client-apps/jeyarama/equipment/package.json'
-import { expectRefused } from './fixtures'
+import { test } from '../../../../apps/server/test/pg-test'
+import { installApp } from '../../../../apps/server/src/apps'
+import { discoverPackages } from '../../../../apps/server/src/runtime-packages'
+import { version } from '../../equipment/package.json'
+import { expectRefused } from '../../../../apps/server/test/fixtures'
 
 type Row = { row_id: string; updated_at: string; [field: string]: unknown }
 

@@ -112,3 +112,21 @@ test('the report runs every file that binds a scenario, wherever it lives under 
   assert.deepEqual(boundFiles(bindings, 'server'), ['test/permissions.test.ts', 'test/scenarios/naming.test.ts']);
   assert.deepEqual(boundFiles(bindings, 'web'), ['test/admin/roles.test.tsx']);
 });
+
+// #1570: a client's own capabilities are tested from the client's folder
+// (client-apps/<client>/platform-suite). When that folder is not in the checkout,
+// their scenarios are tested elsewhere: not a problem here.
+test('a capability tested from a client folder that is absent needs no test here', () => {
+  const { rows, problems } = check({ scenarios: [s('asset-register', 'One'), s('naming', 'Two')], bound: { bindings: [b('naming', 'Two')], problems: [] }, elsewhere: new Set(['asset-register']) });
+  assert.deepEqual(rows.map((r) => r.runner), ['elsewhere', 'vitest']);
+  assert.deepEqual(problems, []);
+});
+
+test('the capabilities tested elsewhere are those of the client folders that are absent', () => {
+  const { absentClientCapabilities } = require('./check.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'client-caps-'));
+  fs.mkdirSync(path.join(root, 'client-apps/here'), { recursive: true });
+  const owned = { 'client-apps/here': ['kept'], 'client-apps/gone': ['asset-register', 'asset-labels'] };
+  assert.deepEqual([...absentClientCapabilities(owned, root)].sort(), ['asset-labels', 'asset-register']);
+  fs.rmSync(root, { recursive: true, force: true });
+});

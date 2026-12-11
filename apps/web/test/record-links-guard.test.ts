@@ -6,12 +6,16 @@
 // Converting a file to RecordLink lowers its count here in the same commit.
 // A plain-text name cannot be found by reading source reliably; the UI verifier
 // checks that one (AGENTS.md § UI rules).
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 const ROOT = join(__dirname, '../../..')
+
+/** A client's apps may have left for their own repository (#1570): its files are then neither listed nor expected. */
+const here = (file: string) => existsSync(join(ROOT, file))
+const clientHere = (file: string) => !file.startsWith('client-apps/') || existsSync(join(ROOT, ...file.split('/').slice(0, 2)))
 const HAND_BUILT = /table\/\$table\/row\/\$name|rowHref\(/g
 
 /** The hand-built record links on 16-Nov-2026, when RecordLink arrived. */
@@ -45,7 +49,7 @@ const ALLOWED: Record<string, number> = {
 
 function screens(): string[] {
   const listed = execFileSync('git', ['ls-files', 'apps/web/src', 'client-apps', 'example-apps', 'packages/shop-floor/src'], { cwd: ROOT, encoding: 'utf8' })
-  return listed.split('\n').filter((file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file) && !file.endsWith('/RecordLink.tsx'))
+  return listed.split('\n').filter(here).filter((file) => file.endsWith('.tsx') && !/\.(test|stories)\.tsx$/.test(file) && !file.endsWith('/RecordLink.tsx'))
 }
 
 test('no screen builds a record link by hand beyond what was there when RecordLink arrived', () => {
@@ -59,7 +63,7 @@ test('no screen builds a record link by hand beyond what was there when RecordLi
 
 test('a file converted to RecordLink has its allowance lowered, so the count only goes down', () => {
   const stale: string[] = []
-  for (const [file, allowed] of Object.entries(ALLOWED)) {
+  for (const [file, allowed] of Object.entries(ALLOWED).filter(([file]) => clientHere(file))) {
     let found = 0
     try { found = readFileSync(join(ROOT, file), 'utf8').match(HAND_BUILT)?.length ?? 0 } catch { /* the file is gone */ }
     if (found < allowed) stale.push(`${file}: ${found} now, ${allowed} allowed — lower it to ${found}`)

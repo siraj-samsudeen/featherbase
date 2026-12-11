@@ -723,11 +723,13 @@ jobs:
         run: pnpm apps:prove-alone example-apps/tasker
 
       - name: Run Feather Dash's tests with backend coverage
-        if: ${{ needs.changes.outputs.client_apps != 'false' }}
+        # Skipped once the client's apps have left for their own repository (#1570).
+        if: ${{ needs.changes.outputs.client_apps != 'false' && hashFiles('client-apps/jeyarama/dash/package.json') != '' }}
         run: npm run test:coverage:backend --prefix client-apps/jeyarama/dash
 
       - name: Run Feather Dash's platform tests with backend coverage
-        if: ${{ needs.changes.outputs.client_apps != 'false' }}
+        # Skipped once the client's apps have left for their own repository (#1570).
+        if: ${{ needs.changes.outputs.client_apps != 'false' && hashFiles('client-apps/jeyarama/dash/package.json') != '' }}
         env:
           NODE_ENV: test
         run: npm run test:coverage:backend:platform --prefix client-apps/jeyarama/dash
@@ -778,7 +780,8 @@ jobs:
         run: pnpm apps:prove
 
       - name: Merge and enforce Dash backend coverage
-        if: ${{ needs.changes.outputs.client_apps != 'false' }}
+        # Skipped once the client's apps have left for their own repository (#1570).
+        if: ${{ needs.changes.outputs.client_apps != 'false' && hashFiles('client-apps/jeyarama/dash/package.json') != '' }}
         run: npm run coverage:backend:merged --prefix client-apps/jeyarama/dash
 
       - name: Upload Dash backend coverage

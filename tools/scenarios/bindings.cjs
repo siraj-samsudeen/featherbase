@@ -9,8 +9,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT } = require('./spec-index.cjs');
 
-/** Where scenario tests may live. */
-const TEST_DIRS = ['apps/server/test', 'apps/web/test'];
+/** Where scenario tests may live: the two suites, and a client's own tests that run in them (#1570). */
+const clientSuites = () => {
+  const clients = path.join(ROOT, 'client-apps');
+  return fs.existsSync(clients) ? fs.readdirSync(clients).map((client) => `client-apps/${client}/platform-suite`) : [];
+};
+const TEST_DIRS = ['apps/server/test', 'apps/web/test', ...clientSuites()];
 const FILE_RE = /\.test\.tsx?$/;
 const CAPABILITY_RE = /scenarioFor\(\s*\w+\s*,\s*(['"`])([^'"`]+)\1\s*\)/g;
 const SCENARIO_RE = /\bscenario\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g;

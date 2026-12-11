@@ -143,8 +143,8 @@ export default defineConfig({
             DATABASE_URL: e2eDatabaseUrl(),
             FEATHERBASE_APP_PATHS: JSON.stringify([
               resolve('../../example-apps/tasker'), resolve('../../test-apps/other'),
-              // Jeyarama's Assets app.
-              resolve('../../client-apps/jeyarama/equipment'),
+              // Jeyarama's Assets app, while its folder is in this checkout (#1570).
+              ...[resolve('../../client-apps/jeyarama/equipment')].filter((app) => existsSync(app)),
             ]),
             // FEATHERBASE_ENV rather than NODE_ENV: the migrator must stamp this
             // database for the 'test' environment (which is what lets the reset
