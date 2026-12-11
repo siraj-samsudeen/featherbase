@@ -29,6 +29,9 @@ export interface AppClient {
    *  instance and, if so, what instance health says the app lacks. Anything unreadable leaves a reader, or a manager
    *  with nothing known to be missing. */
   accessFacts(): Promise<{ manages: boolean; missing?: string[]; fix?: string | null }>
+  /** A platform route this client has no name for (a row's PATCH, a person's saved settings): the same header,
+   *  refusals and View as reload. Prefer `table(name)` where it has the call (#1572). */
+  request<T>(path: string, options?: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT'; body?: unknown }): Promise<T>
   /** Who is signed in, as the platform says (row_id, roles, theme and so on): an app's first read (#1561). A lapsed
    *  sign-in is thrown with its status, which AppStart turns into signing in again. */
   signedIn<T = { row_id: string; roles: string[] }>(): Promise<T>
@@ -56,8 +59,9 @@ export interface AppTable {
   people<Person = unknown>(rows: string[], columns: string[]): Promise<RowPeople<Person>>
   /** The people who may be named on this Table's rows (its members), for a person picker (#1561). */
   members<Person = unknown>(): Promise<Person[]>
-  /** Uploads a private file for this Table, before or after its row exists; answers where the file is kept (#1561). */
-  uploadPrivate(file: File): Promise<string>
+  /** Uploads a private file for this Table, onto `row` when it is named (whoever can open the row can open the
+   *  file) or before its row exists; answers where the file is kept (#1561, #1572). */
+  uploadPrivate(file: File, row?: string): Promise<string>
   /** How many rows hold each value of `field`, among the rows the person may read: one call, however many rows. */
   countBy(field: string, filters?: RowFilter[]): Promise<{ label: string; value: number }[]>
 }
@@ -97,8 +101,8 @@ export function appClient(app: string, version: string, { storedSignIn = false }
     return answer.result as T
   }
   /** A platform route called for one of the app's Tables: the same header, refusals and View as reload. */
-  async function platform<T>(path: string, body?: unknown): Promise<T> {
-    const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
+  async function platform<T>(path: string, body?: unknown, method: string = body === undefined ? 'GET' : 'POST'): Promise<T> {
+    const response = await fetch(path, { method, credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', ...sent() }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const answer = await response.json().catch(() => ({})) as Refusal
     reloadIfViewAsEnded(response.status, answer)
@@ -131,11 +135,12 @@ export function appClient(app: string, version: string, { storedSignIn = false }
         return out
       },
       members: async <Person>() => (await platform<{ data: Person[] }>(`/api/table_members/${encodeURIComponent(name)}`)).data,
-      async uploadPrivate(file) {
+      async uploadPrivate(file, row) {
         const form = new FormData()
         form.set('file', file)
         form.set('is_private', '1')
         form.set('ref_table', name)
+        if (row) form.set('ref_name', row)
         // no Content-Type: the browser writes the form's own, with its boundary
         const response = await fetch('/api/upload_file', { method: 'POST', credentials: 'same-origin', headers: sent(), body: form })
         const answer = await response.json().catch(() => ({})) as Refusal & { file_url?: string }
@@ -148,6 +153,7 @@ export function appClient(app: string, version: string, { storedSignIn = false }
   return {
     headers,
     table,
+    request: (path, { method, body } = {}) => platform(path, body, method),
     signedIn: () => platform('/api/whoami'),
     read: (name, payload = {}) => post('app_reads', name, { payload }, 'Request failed'),
     async act(name, payload, { key = crypto.randomUUID() } = {}) {

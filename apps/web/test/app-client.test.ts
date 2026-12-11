@@ -206,6 +206,26 @@ describe("a Table's rows, from an app's page", () => {
     expect(calls[0].query.fields).toBe(JSON.stringify(['row_id', 'qty']))
   })
 
+  it('calls a platform route it has no name for, with the same header, refusals and words (#1572)', async () => {
+    serve(call => (call.method === 'PATCH' ? { status: 200, body: { row_id: 'O-1', note: 'late' } } : { status: 403, body: { error: { message: 'Not yours to change' } } }))
+    expect(await orders.request('/api/table/orders.order/O-1', { method: 'PATCH', body: { note: 'late' } })).toEqual({ row_id: 'O-1', note: 'late' })
+    expect(calls[0]).toMatchObject({ path: '/api/table/orders.order/O-1', method: 'PATCH', body: { note: 'late' }, headers: { 'X-Featherbase-App-Version': 'orders@1.2.0' } })
+    expect(await orders.request('/api/user_settings/orders.seen', { method: 'PUT', body: {} }).catch(e => e)).toMatchObject({ message: 'Not yours to change', status: 403 })
+    expect(calls[1].method).toBe('PUT')
+    await orders.request('/api/user_settings/orders.seen').catch(() => undefined)
+    expect(calls[2]).toMatchObject({ method: 'GET', body: undefined })
+  })
+
+  it('uploads a private file onto a row of the Table (#1572)', async () => {
+    let form: FormData | undefined
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      form = init?.body as FormData
+      return new Response(JSON.stringify({ file_url: '/private/files/b.png' }), { status: 200 })
+    }))
+    expect(await lines.uploadPrivate(new File(['x'], 'b.png'), 'L7')).toBe('/private/files/b.png')
+    expect([form!.get('ref_table'), form!.get('ref_name')]).toEqual(['orders.order line', 'L7'])
+  })
+
   it('lists the people who may be named on the Table (#1561)', async () => {
     serve(() => ({ status: 200, body: { data: [{ row_id: 'P1', full_name: 'Asha Made-Up' }] } }))
     expect(await lines.members<{ row_id: string; full_name: string }>()).toEqual([{ row_id: 'P1', full_name: 'Asha Made-Up' }])
