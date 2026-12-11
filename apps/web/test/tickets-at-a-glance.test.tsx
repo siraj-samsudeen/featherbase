@@ -140,7 +140,7 @@ describe('the ticket page reads at a glance (#1233)', () => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await open(t, 'Support')
-    expect(within(header()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Raised By', 'Assigned To', 'Raised', 'Updated'])
+    expect(within(header()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Raised By', 'Assigned To', 'Raised', 'Updated', 'Priority', 'In This State', 'Waiting On', 'First Reply', 'Resolve By'])
     expect(screen.getByRole('heading', { name: 'Original Message' })).toBeInTheDocument()
     expect(screen.getByText(/^(Shown to everyone who can see the ticket|Private · requester and support)$/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
