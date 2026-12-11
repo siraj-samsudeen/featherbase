@@ -1,4 +1,5 @@
 import type { AppAuthorizationContext } from './app-access'
+import type { ReportsHelper } from './report-filters'
 
 export type ActionRow = Record<string, unknown>
 export interface ActionListArgs {
@@ -225,6 +226,8 @@ export interface RuntimeReadContext extends Omit<RuntimeActionContext, 'document
   /** #1482: the row of one of the app's own Tables this read is about, for
    *  the Request Log. The first one named is the read's. */
   noteRecord(table: string, row: string): void
+  /** #1555: the reader's reach as the filters of a report built elsewhere, bound to their places. */
+  readonly reports: ReportsHelper
 }
 export type RuntimeReadHandler = ((context: RuntimeReadContext) => unknown | Promise<unknown>) & {
   /** #967: an outbound read's first step, run in its transaction, where documents can be read.

@@ -12,6 +12,7 @@ import { AppError } from './errors'
 import { noteTarget } from './request-context'
 import { PLATFORM_ROLES, assertSystemManager, getRoles, getRolesMany } from './permissions'
 import { getMeta } from './meta'
+import { reportsFor } from 'shared'
 import { tableRelation } from './table-engine'
 import { assertUserPermissions, deleteDoc, getDoc, saveDoc } from './document'
 import { NOT_WHILE_ACTING, actingAs } from './view-as-context'
@@ -409,7 +410,7 @@ async function runRead(app: string, name: string, user: string, handler: Runtime
     places: authorization.places, outbound: !inAppTransaction(), deferWrite, provenance })
   const json = await withSecretsKept(kept, async () => {
     try {
-      return canonicalJson(await handler(Object.freeze({ user, userName: await ownDisplayName(user), roles: await callerRoles(user), people: callerPeople(user, app, settings), payload, prepared, authorization, settings, secrets, reject, documents, baseTables, changeProposals, datasets, recordView, noteRecord: recordNoter(app) })))
+      return canonicalJson(await handler(Object.freeze({ user, userName: await ownDisplayName(user), roles: await callerRoles(user), people: callerPeople(user, app, settings), payload, prepared, authorization, settings, secrets, reject, documents, baseTables, changeProposals, datasets, recordView, noteRecord: recordNoter(app), reports: reportsFor(authorization.places) })))
     } finally { await close() }
   })
   assertNoSecret(kept, JSON.parse(json))

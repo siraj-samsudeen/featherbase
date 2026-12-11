@@ -51,6 +51,8 @@ export const reads = {
   product: result,
   places(context) {
     calls.handler++
+    // #1555: the reader's reach as a report's filters, from the helper the platform binds to these places.
+    if (context.payload.report) return { filters: context.reports.filters(context.payload.report.spec, context.payload.report.opening), reached: context.reports.reached(context.payload.report.spec.reach) }
     return { places: context.authorization.places }
   },
 }

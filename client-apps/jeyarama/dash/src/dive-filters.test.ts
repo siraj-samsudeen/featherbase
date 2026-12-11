@@ -1,8 +1,13 @@
 // What a Dive receives for a reader: only filters, worked out from the report's row and the
 // reader's places. Made-up stores 9901 and 9902, made-up subcategories.
 import { describe, expect, it } from 'vitest'
-import { diveFilters, storesOfReport, type ReportRecord } from './dive-filters'
+import { diveFilters as filtersFrom, storesOfReport as storesFrom, type Opening, type ReportRecord } from './dive-filters'
+import { reportsFor } from './platform-reports.test-support'
 import type { Place } from './provider'
+
+// #1555: the platform works the filters out; these are the same cases, through its helper bound to the places.
+const diveFilters = (report: ReportRecord, places: Place[], opening: Opening) => filtersFrom(report, reportsFor(places), opening)
+const storesOfReport = (report: ReportRecord, places: Place[]) => storesFrom(report, reportsFor(places))
 
 const report = (over: Partial<ReportRecord>): ReportRecord => ({
   report_key: 'r', report_name: 'R', dive_id: 'd', filter_shape: 'No filter',

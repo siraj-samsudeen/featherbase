@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMBED_API_TIMEOUT_MS, appOrigin, reads, setEmbedFetch } from './server'
 import type { Place } from './provider.ts'
+import { reportsFor } from './platform-reports.test-support.ts'
 
 const AT = '2026-10-15T00:19:00.000Z'
 const place = (label: string, store: string, subcategory?: string[]): Place =>
@@ -67,6 +68,8 @@ function context({ places = [place('9901 / Section: Sarees', '9901', ['010101001
     ctx: {
       user: 'psn_103', payload, settings, secrets,
       authorization: { places },
+      // #1555: the platform's helper, bound to the places the read holds when it asks.
+      get reports() { return reportsFor((this.authorization as { places?: Place[] }).places ?? []) },
       roles: ['Dash Reader'],
       documents: reader({ 'dash.report': reports }),
       // #1046: every report given to everyone holding Dash Reader, unless a test says otherwise.
