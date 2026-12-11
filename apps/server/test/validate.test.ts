@@ -1,4 +1,4 @@
-// `featherbase validate` (#1537; spec validating-configuration): apps and
+// `featherbase validate` (#1537; spec running-an-instance): apps and
 // instances are checked from their files alone, with the reader install uses.
 // Every test works on a copy of the made-up repository in
 // test-apps/fixtures/validate. No test here touches the database.
@@ -149,6 +149,18 @@ describe('references between apps', () => {
     }))
     const report = await validate({ paths: [root] })
     expect(report.errors.filter((e) => e.message.includes('stock.shed'))).toHaveLength(2)
+  })
+
+  test('an app\'s read-only copy is one of its Tables: a grant on it is no error', async () => {
+    const { root } = repo((edit) => {
+      edit('apps/stock/featherbase.json', (m) => {
+        m.datasets = [{ name: 'count', source: 'warehouse', query: 'select bin, counted from counts', keys: ['bin'], rowKey: ['bin'], unscoped: true,
+          columns: [{ name: 'bin', type: 'text' }, { name: 'counted', type: 'integer' }] }]
+      })
+      edit(SHELF, (m) => { m.permissions.push({ table: 'stock.count', role: 'Shelf Clerk', operations: { read: '*' } }) })
+    })
+    const report = await validate({ paths: [root] })
+    expect(report.errors).toEqual([])
   })
 
   test('what cannot be known from the files is listed, not refused', async () => {

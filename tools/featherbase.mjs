@@ -23,6 +23,8 @@ const help = {
           featherbase health [--json]
   reset   Start clean: preview deletion; --yes confirms it.
           featherbase reset [<client>/<instance>] [--yes]
+  validate  Check apps and instances from their files: no database.
+          featherbase validate [path…] [--since <commit>] [--json]
 
 Start here: setup, then start, then sign in as Administrator / admin (local development only).
 Next: featherbase <command> --help
@@ -50,6 +52,16 @@ exit 1. Stop connected servers first; reset never kills them or runs setup.
 Refuses remote targets, non-development database stamps and custom/shared storage.
 Legacy shared uploads are never deleted. Uses setup/start's DATABASE_URL selection.
 Next: featherbase setup`,
+  validate: `featherbase validate [path…] [--since <commit>] [--json]
+Check every app (package.json + featherbase.json) and instance (instance.json)
+under the paths, from their files alone: no database, no browser, no app code.
+Each app is read as install reads it, so its upgrade steps replay to its
+declaration. Each instance's apps, settings file and linked Tables are checked,
+and what one app says of another. What the files cannot settle is listed.
+--since <commit> also lists what changed since then that needs an owner: grants
+and other access declarations, steps that destroy data, ways of signing in.
+--json prints the report for a program. No path means the current folder.
+Exit 0 means valid, also when something needs an owner; exit 1 means errors.`,
 }
 
 function advancedHelp(group) {
@@ -66,7 +78,7 @@ console requires an interactive terminal. Apps are installed only by explicit na
 async function main(argv) {
   const [action, ...args] = argv.filter((arg) => arg !== '--')
   if (!action || action === '--help' || action === 'help') return console.log(help.root)
-  if (!['setup', 'start', 'health', 'reset', 'advanced'].includes(action)) throw new DevError(`Unknown command "${action}". Run featherbase --help`)
+  if (!['setup', 'start', 'health', 'reset', 'validate', 'advanced'].includes(action)) throw new DevError(`Unknown command "${action}". Run featherbase --help`)
   if (action === 'advanced') {
     const [group, operation, ...rest] = args
     if (!group || group === '--help') return console.log(advancedHelp())
@@ -78,6 +90,7 @@ async function main(argv) {
   }
   if (args.includes('--help')) return console.log(help[action])
   if (action === 'start') return start(args)
+  if (action === 'validate') return validate(args)
   if (action === 'reset') {
     let name
     for (const arg of args) {
@@ -92,6 +105,15 @@ async function main(argv) {
   for (const arg of args) if (action !== 'health' || arg !== '--json') throw new DevError(`Unknown option ${arg}. Run featherbase ${action} --help`)
   if (action === 'health') return delegate(['health', ...args])
   await prepareInstance(resolveInstance(), { ...instanceEnvironment(), ALLOW_MOCK_OAUTH: '1' })
+}
+
+/** No instance and no database: only the caller's folder, for its paths. */
+function validate(args) {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/validate-cli.ts', ...args], {
+    cwd: join(root, 'apps/server'), env: { ...process.env, FEATHERBASE_CALLER_CWD: process.cwd() }, stdio: 'inherit',
+  })
+  if (result.error) throw new DevError('Could not start Featherbase. Run pnpm install, then try again.')
+  process.exitCode = result.status ?? 1
 }
 
 function delegate(args, mutation = false) {

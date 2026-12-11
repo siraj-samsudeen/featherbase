@@ -1,4 +1,4 @@
-// `featherbase validate` (#1537; spec validating-configuration). Apps and
+// `featherbase validate` (#1537; spec running-an-instance). Apps and
 // instances checked from their files alone: no database, no browser, no app
 // code run. An app is read by readPackageDeclaration, the reader install uses,
 // so "valid here" and "installs" cannot drift apart; a settings file by the
@@ -14,7 +14,8 @@ import { INSTANCE_SETTINGS_FILE } from 'shared'
 import { checkSettingsFile, type InstanceSettingsFile } from './instance-settings'
 import { PLATFORM_ROLES } from './permissions'
 import { canonical } from './runtime-migrations'
-import { readPackageDeclaration } from './runtime-packages'
+import { parseManifest, readPackageDeclaration } from './runtime-packages'
+import { copyTarget } from './read-only-copy'
 import { errorMessage } from './errors'
 
 type Declaration = Awaited<ReturnType<typeof readPackageDeclaration>>
@@ -77,13 +78,24 @@ function baseCommit(folder: string, since: string): string | null {
     try { return git(folder, 'merge-base', commit, 'HEAD') } catch { return commit }
   } catch { return null }
 }
+/** An app's Tables: the ones it declares, and its read-only copies (#1418). */
+const tablesOf = (manifest: Manifest) => [
+  ...manifest.tables.map((table) => table.name),
+  ...(manifest.datasets ?? []).flatMap((dataset) => (dataset.store === 'table' ? [copyTarget(manifest.name, dataset.name)] : [])),
+]
+/** A manifest as it was, read as today's reader reads it (an older way of
+ *  writing a grant included); as written when today's reader refuses it. */
+function earlierManifest(json: unknown): Record<string, any> | undefined {
+  if (!json || typeof json !== 'object') return undefined
+  try { return parseManifest(json) } catch { return json as Record<string, any> }
+}
 /** A JSON file of `folder` as it was at `commit`; undefined when it was not there. */
 function before(folder: string, commit: string, file: string): unknown {
   try { return JSON.parse(git(folder, 'show', `${commit}:./${file}`)) } catch { return undefined }
 }
 
-const grantWords = (p: { role: string; table: string; operations: Record<string, unknown> }) =>
-  `${p.role} on ${p.table} (${Object.entries(p.operations).map(([op, columns]) => (Array.isArray(columns) ? `${op}: ${columns.join(', ')}` : op)).join(', ')}${'scope_mode' in p && p.scope_mode ? `; ${p.scope_mode}` : ''})`
+const grantWords = (p: { role: string; table: string; operations?: Record<string, unknown> }) =>
+  `${p.role} on ${p.table} (${Object.entries(p.operations ?? {}).map(([op, columns]) => (Array.isArray(columns) ? `${op}: ${columns.join(', ')}` : op)).join(', ')}${'scope_mode' in p && p.scope_mode ? `; ${p.scope_mode}` : ''})`
 
 function ownerItemsOfApp(where: string, manifest: Manifest, was: Record<string, any> | undefined): OwnerItem[] {
   const app = manifest.name
@@ -187,7 +199,7 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
         const declaration = await declare(appFolder)
         if (!declaration) { complete = false; continue }
         instance.apps.push(declaration.manifest.name)
-        for (const table of declaration.manifest.tables) tables.add(table.name)
+        for (const table of tablesOf(declaration.manifest)) tables.add(table)
       }
     } catch (error) { fail(`instance.json: ${errorMessage(error)}`) }
     const settingsFile = join(folder, INSTANCE_SETTINGS_FILE)
@@ -209,9 +221,9 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
 
   // 3. What one app says about another: Tables it links or grants, roles it grants to.
   const every = [...read.values()].filter((declaration) => declaration !== null).map((declaration) => declaration.manifest)
-  const tablesOf = new Map<string, Set<string>>()
-  for (const manifest of every) tablesOf.set(manifest.name, new Set([...(tablesOf.get(manifest.name) ?? []), ...manifest.tables.map((t) => t.name)]))
-  const anyTable = new Set([...tablesOf.values()].flatMap((names) => [...names]))
+  const tablesByApp = new Map<string, Set<string>>()
+  for (const manifest of every) tablesByApp.set(manifest.name, new Set([...(tablesByApp.get(manifest.name) ?? []), ...tablesOf(manifest)]))
+  const anyTable = new Set([...tablesByApp.values()].flatMap((names) => [...names]))
   const roles = new Set([...PLATFORM_ROLES, ...every.flatMap((manifest) => manifest.roles ?? [])])
   for (const { folder, manifest } of apps) {
     const where = name(folder)
@@ -226,7 +238,7 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
     for (const use of uses) {
       const owner = appOf(use.table)
       if (!owner) plain.push(use.table)
-      else if (tablesOf.has(owner)) errors.push({ where, message: `${use.by} ${use.table}, which the app ${owner} does not declare` })
+      else if (tablesByApp.has(owner)) errors.push({ where, message: `${use.by} ${use.table}, which the app ${owner} does not declare` })
       else elsewhere.push(use.table)
     }
     if (elsewhere.length) listed.push({ where, message: `uses ${and(elsewhere)}: Tables of an app that is not here` })
@@ -253,7 +265,7 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
     }
     for (const { folder, manifest } of apps) {
       const base = baseOf(folder)
-      if (base) needsOwner.push(...ownerItemsOfApp(name(folder), manifest, before(folder, base, 'featherbase.json') as Record<string, any> | undefined))
+      if (base) needsOwner.push(...ownerItemsOfApp(name(folder), manifest, earlierManifest(before(folder, base, 'featherbase.json'))))
     }
     for (const instance of instances) {
       const base = instance.file && baseOf(instance.folder)

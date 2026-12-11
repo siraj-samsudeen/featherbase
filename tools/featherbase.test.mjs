@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -85,4 +85,33 @@ test('base startup reaches database preparation without building apps', () => {
   assert.match(result.stdout, /Preparing Featherbase: database base_start_test/)
   assert.match(result.stderr, /Can't reach Postgres/)
   assert.doesNotMatch(result.stdout + result.stderr, /Building|Installing apps|npm ci|do-not-print-this/)
+})
+
+test('validate checks apps and instances with no database, and says so in its exit code', () => {
+  const valid = command('validate', 'test-apps/fixtures/validate')
+  assert.equal(valid.status, 0, valid.stderr + valid.stdout)
+  assert.match(valid.stdout, /✓ shelf 0\.2\.0 +test-apps\/fixtures\/validate\/apps\/shelf/)
+  assert.match(valid.stdout, /Valid: 2 apps, 1 instance\./)
+
+  const json = command('validate', 'test-apps/fixtures/validate', '--json', '--since', 'HEAD')
+  assert.equal(json.status, 0, json.stderr)
+  const report = JSON.parse(json.stdout)
+  assert.equal(report.ok, true)
+  assert.equal(typeof report.seconds, 'number')
+  assert.ok(Array.isArray(report.needsOwner))
+
+  const copy = mkdtempSync(join(tmpdir(), 'featherbase-validate-cli-'))
+  try {
+    cpSync('test-apps/fixtures/validate', copy, { recursive: true })
+    writeFileSync(join(copy, 'apps/stock/featherbase.json'), '{}')
+    const broken = command('validate', copy)
+    assert.equal(broken.status, 1, broken.stderr)
+    assert.match(broken.stdout, /✗ apps\/stock/)
+    assert.match(broken.stdout, /Not valid: 1 error\./)
+  } finally { rmSync(copy, { recursive: true, force: true }) }
+
+  const unknown = command('validate', '--frobnicate')
+  assert.equal(unknown.status, 2)
+  assert.match(unknown.stderr, /Unknown option --frobnicate/)
+  assert.match(command('validate', '--help').stdout, /no database/)
 })
