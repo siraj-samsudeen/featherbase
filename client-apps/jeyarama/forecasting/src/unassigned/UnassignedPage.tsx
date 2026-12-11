@@ -63,7 +63,7 @@ export function UnassignedPage({ store, href }: { store: string; href: (line: st
     history.replaceState(null, '', `?${q}`)
   }
   // the hover says which section is suggested and why, or that the form leaves Section for the person to pick
-  const assign = (l: Line) => <a data-fc-write="" className="fr-link ml-2" href={assignHref(section.header.store, l)} target="_blank" rel="noopener"
+  const assign = (l: Line) => <a data-writes="" className="fr-link ml-2" href={assignHref(section.header.store, l)} target="_blank" rel="noopener"
     title={l.suggestedSectionNote ?? `Nothing on the org chart suggests a section for ${l.name}: pick one on the form.`} onClick={e => e.stopPropagation()}>Assign section</a>
   return (
     <RecordPagesProvider pageFor={(table, rowId) => (table === 'forecasting.forecast_line_month' && byRow.has(rowId) ? href(byRow.get(rowId)!) : undefined)}>

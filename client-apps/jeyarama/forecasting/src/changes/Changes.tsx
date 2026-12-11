@@ -15,7 +15,7 @@ import { LINE_TABLE } from '../shared/ReviewTree'
 import { FILTERS, STANDING_WORDS, entriesOf, filtered, type Entry, type FeedChange, type FeedQuestion, type Filter, type Standing } from './feed'
 import '../shared/forecasting.css'
 import './changes.css'
-import { Writes } from '../shared/LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 const TONE: Record<Standing, 'caution' | 'positive' | 'neutral'> = { waiting: 'caution', final: 'positive', approved: 'positive', replaced: 'neutral', sent_back: 'neutral' }
 /** "26-Nov-2026, 11:20" in India. */

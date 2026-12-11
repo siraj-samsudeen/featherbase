@@ -16,7 +16,7 @@ import { decidesSomewhere, seesChanges } from './can'
 import { personOf } from './seat'
 import { MadeUpChanges } from '../changes/ChangesPage'
 import { madeUpChain } from './madeUpChain'
-import { LookOnly } from './LookOnly'
+import { LookOnly } from '@featherbase/shop-floor'
 import '../style.css'
 
 paintTheme('light')

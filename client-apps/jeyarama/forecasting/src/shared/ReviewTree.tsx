@@ -14,7 +14,7 @@ import type { Header } from './review'
 import type { ViewChoices } from './ReviewToolbar'
 import { TotalChangeForm, type TotalChange } from './TotalChangeForm'
 import { TOTAL_LEVELS, parseBatch, type TotalLevel, type TotalPath } from './totals'
-import { Writes } from './LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 /** #1509: changing a total on this tree: who may, the viewer's batches, and the saves. */
 export interface TreeTotals {
