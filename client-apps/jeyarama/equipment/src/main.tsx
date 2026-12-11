@@ -1,8 +1,8 @@
 import { THEMES, followBarTheme, paintTheme, type Theme } from '@featherbase/shop-floor/theme'
 import { AppStart } from '@featherbase/shop-floor/app-start'
-import { signedIn } from '@featherbase/shop-floor/app-client'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { whoAmI } from './api'
 import './style.css'
 
 followBarTheme()
@@ -13,7 +13,7 @@ let roles: string[] = []
 createRoot(document.getElementById('root')!).render(
   <AppStart
     ready={async () => {
-      const user = await signedIn<{ row_id: string; theme: Theme; roles: string[] }>()
+      const user = await whoAmI<{ row_id: string; theme: Theme; roles: string[] }>()
       paintTheme(THEMES.includes(user.theme) ? user.theme : 'device')
       localStorage.setItem('fc_user', JSON.stringify(user))
       roles = user.roles ?? []

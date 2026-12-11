@@ -6,7 +6,10 @@ import { version } from '../package.json'
 
 export { ApiError } from '@featherbase/shop-floor/app-client'
 
-const equipment = appClient('equipment', version)
+const equipment = appClient('equipment', version, { storedSignIn: true })
+
+/** Who is signed in, as the platform says: the page's first read (main.tsx). */
+export const whoAmI = <T>(): Promise<T> => equipment.signedIn<T>()
 
 /** Every row of a Table the person may read, in the Table's own order unless `order_by` says otherwise. */
 export const listAll = <T>(table: string, params: { fields: string[]; filters?: unknown[]; order_by?: string }): Promise<T[]> =>
