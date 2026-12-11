@@ -11,17 +11,13 @@ import { test } from './pg-test'
 import { scenarioFor } from './scenario'
 import { sql } from '../src/db'
 import { discoverPackages } from '../src/runtime-packages'
-import { tableDefSchema, updateTable, type TableDef } from '../src/table-engine'
+import { READER, placementReadByProposalproof } from './placement-reader'
 import { resolvePersonScope, type ScopeProviderBinding } from '../src/person-scope'
 
-const packages = scenarioFor(test, 'trusted-runtime-packages')
-const health = scenarioFor(test, 'instance-health')
+const scenario = scenarioFor(test, 'trusted-runtime-packages')
 
 const dirs: string[] = []
 afterAll(async () => { for (const d of dirs) await rm(d, { recursive: true, force: true }) })
-
-/** The made-up app that reads Placement as a linked base Table. */
-const READER = resolve('../..', 'test-apps/proposal-proof')
 
 /** A packaged app with no code that declares one plainly named Table. */
 async function declaring(name: string, table: string, columns: string[]) {
@@ -36,19 +32,6 @@ async function declaring(name: string, table: string, columns: string[]) {
   return directory
 }
 
-/** A hand-made Placement with one row, read by proposalproof as a linked base Table. */
-async function placementReadByProposalproof(admin: TestClient) {
-  expect(await discoverPackages([READER])).toEqual([])
-  await admin.post('/api/install_app', { name: 'proposalproof' })
-  await admin.post('/api/table_def', { name: 'Placement', id_pattern: 'field:placement_id', columns: [
-    { column_name: 'placement_id', column_type: 'Data', reqd: true },
-    { column_name: 'label', column_type: 'Data' }, { column_name: 'site', column_type: 'Data' },
-    { column_name: 'starts_on', column_type: 'Date' }, { column_name: 'ends_on', column_type: 'Date' },
-  ] })
-  await admin.post('/api/save_row', { table: 'App Setting', row: { row_id: 'proposalproof.linked_tables', value: JSON.stringify(['Placement']) } })
-  await admin.post('/api/save_row', { table: 'Placement', row: { placement_id: 'P-1', label: 'Sarees', site: 'North' } })
-}
-
 /** A read sends the version of the app its page was loaded from. */
 const readPlacement = async (client: TestClient) =>
   (await makeClient({ request: (path, init) => client.fetch(String(path), {
@@ -56,7 +39,7 @@ const readPlacement = async (client: TestClient) =>
   }) }, client.token, client.user).post<{ result: { rows: unknown[] } }>('/api/app_reads/proposalproof/look', { payload: { table: 'Placement', args: { fields: ['label', 'site'] } } })).result.rows
 
 describe('other apps keep reading a Table an app takes over', () => {
-  packages('A base-Table read answers the same after another app takes the Table over', async ({ admin, createUser }, step) => {
+  scenario('A base-Table read answers the same after another app takes the Table over', async ({ admin, createUser }, step) => {
     let before: unknown[] = []
     let person!: TestClient
     await step('a hand-made Placement Table with one row, which an installed app reads as a linked base Table', async () => {
@@ -77,7 +60,7 @@ describe('other apps keep reading a Table an app takes over', () => {
     })
   })
 
-  packages("A scope provider's unmarked Table stays available after another app takes it over", async ({ admin, createUser }, step) => {
+  scenario("A scope provider's unmarked Table stays available after another app takes it over", async ({ admin, createUser }, step) => {
     const { user } = await createUser({})
     await admin.post('/api/table_def', { name: 'Buyer Desk', id_pattern: 'prompt', columns: [{ column_name: 'store', column_type: 'Data' }] })
     await admin.post('/api/save_row', { table: 'Buyer Desk', row: { row_id: 'D1', store: 'N2' } })
@@ -119,7 +102,7 @@ describe('other apps keep reading a Table an app takes over', () => {
     expect(seen).toEqual([false])
   })
 
-  packages('The preview names the apps that read a Table it would take over', async ({ admin }, step) => {
+  scenario('The preview names the apps that read a Table it would take over', async ({ admin }, step) => {
     await step('an installed app that reads Placement as a linked base Table', () => placementReadByProposalproof(admin))
     await step('the catalog lists an app not yet installed that declares Placement', async () => {
       await discoverPackages([READER, await declaring('places', 'Placement', ['label'])])
@@ -129,40 +112,6 @@ describe('other apps keep reading a Table an app takes over', () => {
       expect(catalog.find((entry) => entry.name === 'places')!.adoption).toEqual([
         expect.objectContaining({ table: 'Placement', readBy: ['proposalproof'] }),
       ])
-    })
-  })
-})
-
-describe('instance health: every Table an app links can be read by it', () => {
-  type Check = { key: string; ok: boolean; title: string; message: string; severity: string }
-  const linkedCheck = async (admin: TestClient) =>
-    (await admin.get<{ checks: Check[] }>('/api/instance-health')).checks.find((c) => c.key === 'linked-tables-readable:proposalproof')
-
-  /** Placement's columns changed as the Admin changes them. */
-  async function setPlacementColumns(change: (columns: TableDef['columns']) => TableDef['columns'], remove: string[] = []) {
-    const [table] = await sql`select * from table_def where name = 'Placement'`
-    const columns = await sql`select * from column_def where parent = 'Placement' order by position`
-    const current = tableDefSchema.parse({ ...table, access_policy: table.access_policy ?? undefined, columns })
-    await updateTable('Placement', { ...current, columns: change(current.columns) }, { remove_columns: remove })
-  }
-
-  health('A linked Table that lost a column the app reads', async ({ admin }, step) => {
-    await step('an app that reads Placement\'s "label" as a linked base Table', async () => {
-      await placementReadByProposalproof(admin)
-      expect(await linkedCheck(admin)).toMatchObject({ ok: true, severity: 'warning', title: 'Linked Tables can be read: proposalproof' })
-    })
-    await step('the instance removes that column', async () => {
-      await setPlacementColumns((columns) => columns.filter((c) => c.column_name !== 'label'), ['label'])
-    })
-    await step('the app\'s "Linked Tables can be read" check warns, naming Placement and "label"', async () => {
-      const check = await linkedCheck(admin)
-      expect(check).toMatchObject({ ok: false, severity: 'warning' })
-      expect(check!.message).toContain('Placement')
-      expect(check!.message).toContain('label')
-    })
-    await step('once the column is back the check passes', async () => {
-      await setPlacementColumns((columns) => [...columns, { column_name: 'label', column_type: 'Data' }])
-      expect(await linkedCheck(admin)).toMatchObject({ ok: true })
     })
   })
 })
