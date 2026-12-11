@@ -3747,6 +3747,12 @@
       "fromVersion": "0.13.56",
       "toVersion": "0.13.57",
       "operations": []
+    },
+    {
+      "id": "platform_report_engine",
+      "fromVersion": "0.13.57",
+      "toVersion": "0.13.58",
+      "operations": []
     }
   ],
   "baseTables": {

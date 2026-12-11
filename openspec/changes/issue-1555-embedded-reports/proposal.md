@@ -13,7 +13,7 @@ An app that shows reports built elsewhere (a dashboard in a warehouse tool, embe
 - **Adding a report.** Pick one from the engine, see what each person will see in it, add it. (Slice 5.)
 - **Report engines.** What builds and serves a report sits behind a small interface. The first engine embeds MotherDuck Dives.
 
-Each slice is its own PR. The client app that has this code today is switched over and its code deleted per slice, with no change in what its readers see.
+The slices are built in the order of `design.md` D8: filters, the engine, giving, the reads, the page and adding. Each slice is its own PR. The client app that has this code today is switched over and its code deleted per slice, with no change in what its readers see.
 
 ## Capabilities
 

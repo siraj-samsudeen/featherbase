@@ -60,3 +60,32 @@ And Asha covers product lines "1001" and "1002" of branch "B2"
 When a report that takes each branch's reach is opened for her
 Then branch "B2" is sent as "1001" and "1002"
 ```
+
+### Requirement: A report opens through its engine, and a failure never shows a secret
+A report SHALL be opened by its engine, the tool that built it, with the reader's filters and nothing else. When the engine refuses, does not answer in time or cannot be reached, the report SHALL not open, and whoever runs the system gets the engine's reason with every secret removed.
+
+#### Scenario: Asha's report opens in a frame
+
+```gherkin
+Given a report built in an engine that answers
+When the report is opened for Asha with branch "B2"
+Then the engine is asked once, with branch "B2" and the account the report opens as
+And the report comes back as a frame to show
+```
+
+#### Scenario: The engine refuses, and its answer names a secret
+
+```gherkin
+Given a report built in an engine that refuses and repeats the token it was sent
+When the report is opened for Asha with branch "B2"
+Then the report does not open
+And the reason kept for whoever runs the system holds the engine's answer without the token
+```
+
+#### Scenario: The engine does not answer in time
+
+```gherkin
+Given a report built in an engine that never answers
+When the report is opened for Asha with branch "B2"
+Then after the time allowed the report does not open, and the reason says the engine gave no answer
+```

@@ -2,9 +2,13 @@
 // datasets, the report rows, the core Tables, settings, secrets, recordView), and a stand-in
 // for MotherDuck's embed API (the network boundary). Made-up stores, people and figures.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { EMBED_API_TIMEOUT_MS, appOrigin, reads, setEmbedFetch } from './server'
+import { appOrigin, reads } from './server'
 import type { Place } from './provider.ts'
-import { reportsFor } from './platform-reports.test-support.ts'
+import { EMBED_API_TIMEOUT_MS, reportsFor } from './platform-reports.test-support.ts'
+
+// #1555: the platform's Dive engine reaches MotherDuck through the read's helper; a test gives it this fetch.
+let embedFetch: typeof fetch | null = null
+const setEmbedFetch = (f: typeof fetch | null) => { embedFetch = f }
 
 const AT = '2026-10-15T00:19:00.000Z'
 const place = (label: string, store: string, subcategory?: string[]): Place =>
@@ -69,7 +73,7 @@ function context({ places = [place('9901 / Section: Sarees', '9901', ['010101001
       user: 'psn_103', payload, settings, secrets,
       authorization: { places },
       // #1555: the platform's helper, bound to the places the read holds when it asks.
-      get reports() { return reportsFor((this.authorization as { places?: Place[] }).places ?? []) },
+      get reports() { return reportsFor((this.authorization as { places?: Place[] }).places ?? [], { secrets: this.secrets, fetch: (url, init) => (embedFetch ?? fetch)(url, init) }) },
       roles: ['Dash Reader'],
       documents: reader({ 'dash.report': reports }),
       // #1046: every report given to everyone holding Dash Reader, unless a test says otherwise.

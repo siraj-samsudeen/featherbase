@@ -1,9 +1,9 @@
 // embedded-reports' scenarios (#1555, slice 1): a reader's places become a report's filters, never wider.
 // Each test is one fenced scenario of the spec, step by step. Made-up branches and product lines.
-import { describe, expect } from 'vitest'
+import { describe, expect, vi } from 'vitest'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
-import { reportsFor, type ReportFilterSpec, type ReportFilters, type ReportPlace } from 'shared'
+import { REPORT_OPEN_TIMEOUT_MS, reportsFor, type ReportFilterSpec, type ReportFilters, type ReportOpened, type ReportPlace } from 'shared'
 
 const scenario = scenarioFor(test, 'embedded-reports')
 
@@ -70,5 +70,54 @@ describe('embedded-reports', () => {
     await step('Asha covers product lines "1001" and "1002" of branch "B2"', () => { places = [part('B2', '1001', '1002')] })
     await step('a report that takes each branch\'s reach is opened for her', () => { sent = reportsFor(places).filters(EACH_BRANCH, opening({ everyInner: every })) })
     await step('branch "B2" is sent as "1001" and "1002"', () => expect(sent).toEqual({ state: { reach: { B2: ['1001', '1002'] } } }))
+  })
+})
+
+describe('embedded-reports: the engine', () => {
+  const ASK = { engine: 'motherduck_dive', id: 'made-up-dive', account: 'svc-made-up', token: 'token-made-up', state: { branch: 'B2' } }
+  type Call = { url: string; init: RequestInit }
+
+  scenario('Asha\'s report opens in a frame', async ({}, step) => {
+    const calls: Call[] = []
+    let answer: ReportOpened | undefined
+    let reports = reportsFor([])
+    await step('a report built in an engine that answers', () => {
+      reports = reportsFor([], { fetch: async (url, init) => { calls.push({ url: String(url), init: init! }); return new Response(JSON.stringify({ session: 'made up/session' }), { status: 200 }) } })
+    })
+    await step('the report is opened for Asha with branch "B2"', async () => { answer = await reports.open(ASK) })
+    await step('the engine is asked once, with branch "B2" and the account the report opens as', () => {
+      expect(calls.map(call => [call.url, JSON.parse(String(call.init.body)), (call.init.headers as Record<string, string>).authorization]))
+        .toEqual([['https://api.motherduck.com/v1/dives/made-up-dive/embed-session', { username: 'svc-made-up', initial_state: { branch: 'B2' } }, 'Bearer token-made-up']])
+    })
+    await step('the report comes back as a frame to show', () =>
+      expect(answer).toEqual({ frame: 'https://embed-motherduck.com/sandbox/#session=made%20up%2Fsession', bytes: 58 }))
+  })
+
+  scenario('The engine refuses, and its answer names a secret', async ({}, step) => {
+    let answer: ReportOpened | undefined
+    let reports = reportsFor([])
+    await step('a report built in an engine that refuses and repeats the token it was sent', () => {
+      reports = reportsFor([], { secrets: { EMBED: 'token-made-up' }, fetch: async () => new Response('no session for token-made-up', { status: 403 }) })
+    })
+    await step('the report is opened for Asha with branch "B2"', async () => { answer = await reports.open(ASK) })
+    await step('the report does not open', () => expect(answer).not.toHaveProperty('frame'))
+    await step('the reason kept for whoever runs the system holds the engine\'s answer without the token', () =>
+      expect(answer).toEqual({ failed: 'embed API answered HTTP 403', answer: 'no session for [secret]', tooLarge: false, bytes: 58 }))
+  })
+
+  scenario('The engine does not answer in time', async ({}, step) => {
+    let opening: Promise<ReportOpened> | undefined
+    let reports = reportsFor([])
+    await step('a report built in an engine that never answers', () => {
+      reports = reportsFor([], { fetch: (_url, init) => new Promise<Response>((_resolve, reject) =>
+        init!.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))) })
+    })
+    await step('the report is opened for Asha with branch "B2"', () => { vi.useFakeTimers(); opening = reports.open(ASK) })
+    await step('after the time allowed the report does not open, and the reason says the engine gave no answer', async () => {
+      try {
+        await vi.advanceTimersByTimeAsync(REPORT_OPEN_TIMEOUT_MS)
+        expect(await opening).toEqual({ failed: `embed API gave no answer in ${REPORT_OPEN_TIMEOUT_MS} ms`, tooLarge: false, bytes: 58 })
+      } finally { vi.useRealTimers() }
+    })
   })
 })

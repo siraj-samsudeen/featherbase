@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import manifest from '../featherbase.json' with { type: 'json' }
 import pkg from '../package.json' with { type: 'json' }
-import { DASH_ROLES, EMBED_ORIGIN, reads } from './server.ts'
+import { DASH_ROLES, reads } from './server.ts'
+import { EMBED_ORIGIN } from './platform-reports.test-support.ts'
 import { PROVIDER_FIELDS, PROVIDER_TABLES } from './provider.ts'
 import { BASE_TABLES } from './my-sections.ts'
 import { BUYER_TABLES } from './buyers.ts'
@@ -322,13 +323,15 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['shared_area_loader', '0.13.55', '0.13.56', 0],
       // #1555: a Dive's filters come from the platform's reports helper; code only, no Table change.
       ['platform_report_filters', '0.13.56', '0.13.57', 0],
+      // #1555: a Dive is opened by the platform's engine; code only, no Table change.
+      ['platform_report_engine', '0.13.57', '0.13.58', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.57')
+    expect(pkg.version).toBe('0.13.58')
     expect(manifest.access.grant.opener).toBe('Dash Reader')
   })
 })

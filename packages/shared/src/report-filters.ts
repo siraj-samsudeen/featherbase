@@ -1,8 +1,9 @@
 // #1555: a reader's reach as the filters of a report built elsewhere (embedded reports, slice 1).
 // A report applies what it is sent, so a filter must never widen the reader's reach: when a shape
 // can't express a reach, the answer is a refusal, never a wider view. Nothing here knows an engine
-// or an app: the app names its scope keys and the report's keys. This file imports nothing, so an
+// or an app: the app names its scope keys and the report's keys. This file and report-engines import nothing else, so an
 // app's tests can stand it in for the helper the platform hands a read.
+import { REPORT_ENGINES, type ReportOpenAsk, type ReportOpened } from './report-engines'
 
 /** Which of a place's scope keys narrow a report: where (outer) and, sometimes, which part of it (inner). */
 export interface ReportReach {
@@ -54,6 +55,8 @@ export interface ReportsHelper {
   filters(spec: ReportFilterSpec, opening: ReportOpening): ReportFilters
   /** Every outer value the reader reaches, in order. */
   reached(reach: ReportReach): string[]
+  /** Ask the report's engine to open it. A failure comes back as an answer, with no secret in it. */
+  open(ask: ReportOpenAsk): Promise<ReportOpened>
 }
 
 /** A place, as far as reports read it: the values of its scope keys. */
@@ -155,9 +158,17 @@ function filtersOf(places: readonly ReportPlace[], spec: ReportFilterSpec, openi
   return { state: { ...state, ...origin } }
 }
 
+/** What a read holds besides the reader's places: its secrets, and how it reaches an engine (the tests give their own). */
+export interface ReportsIo { readonly secrets?: Readonly<Record<string, string>>; readonly fetch?: typeof fetch }
+
 /** The reports helper of one reader: every answer is worked out from these places and no others. */
-export function reportsFor(places: readonly ReportPlace[] = []): ReportsHelper {
+export function reportsFor(places: readonly ReportPlace[] = [], io: ReportsIo = {}): ReportsHelper {
   return Object.freeze({
+    async open(ask: ReportOpenAsk): Promise<ReportOpened> {
+      const engine = REPORT_ENGINES[ask.engine]
+      if (!engine) return { failed: `no report engine "${ask.engine}"`, tooLarge: false, bytes: 0 }
+      return engine.open(ask, { fetch: io.fetch ?? fetch, secrets: io.secrets ?? {} })
+    },
     filters: (spec: ReportFilterSpec, opening: ReportOpening) => filtersOf(places, spec, opening),
     reached: (reach: ReportReach) => sorted(reachOf(places, reach).keys()),
   })
