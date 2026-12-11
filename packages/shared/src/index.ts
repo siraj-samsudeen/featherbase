@@ -67,3 +67,4 @@ export { SIDEBAR_ICONS, SIDEBAR_LABEL_MAX, SIDEBAR_DEFAULT_PIECES, SIDEBAR_ROWS_
 export { STARTED_FROM_HEADER, PAGE_HEADER, STARTED_BY_HEADER, STARTED_LABEL_HEADER, STARTED_BY, REQUEST_TRAIL_PATH, type StartedBy, type TrailClick } from './request-trail'
 export { collapseCodes, reportsFor, type ReportFilterSpec, type ReportFilters, type ReportOpening, type ReportPlace, type ReportReach, type ReportRefusal, type ReportsHelper, type ReportsIo } from './report-filters'
 export { REPORT_ANSWER_CHARS, REPORT_ENGINES, REPORT_OPEN_TIMEOUT_MS, type ReportEngine, type ReportOpenAsk, type ReportOpened } from './report-engines'
+export { reportsGiven, type EveryReport, type GrantHolder, type GrantReceiver, type GrantRoute, type ReportBundleMember, type ReportGrant } from './report-grants'

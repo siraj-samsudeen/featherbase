@@ -3,7 +3,7 @@
 import { describe, expect, vi } from 'vitest'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
-import { REPORT_OPEN_TIMEOUT_MS, reportsFor, type ReportFilterSpec, type ReportFilters, type ReportOpened, type ReportPlace } from 'shared'
+import { REPORT_OPEN_TIMEOUT_MS, reportsFor, type ReportFilterSpec, type ReportFilters, reportsGiven, type GrantHolder, type ReportBundleMember, type ReportGrant, type ReportOpened, type ReportPlace } from 'shared'
 
 const scenario = scenarioFor(test, 'embedded-reports')
 
@@ -118,6 +118,77 @@ describe('embedded-reports: the engine', () => {
         await vi.advanceTimersByTimeAsync(REPORT_OPEN_TIMEOUT_MS)
         expect(await opening).toEqual({ failed: `embed API gave no answer in ${REPORT_OPEN_TIMEOUT_MS} ms`, tooLarge: false, bytes: 58 })
       } finally { vi.useRealTimers() }
+    })
+  })
+})
+
+describe('embedded-reports: giving', () => {
+  const SALES = 'Sales by branch'
+  const person = { kind: 'person', name: 'asha' } as const
+  const analyst = { kind: 'role', name: 'Analyst' } as const
+  const team = (name: string) => ({ kind: 'group', of: 'team', name }) as const
+  const asha = (groups: string[] = []): GrantHolder => ({ person: 'asha', roles: ['Analyst'], groups: { team: groups } })
+  const worked = (given: Map<string, unknown>) => Object.fromEntries(given)
+
+  scenario('Given to Asha herself', async ({}, step) => {
+    let grants: ReportGrant[] = []
+    let given = new Map<string, unknown>()
+    await step('the report "Sales by branch" is given to Asha', () => { grants = [{ report: SALES, bundle: null, to: [person] }] })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(asha(), grants, []) })
+    await step('"Sales by branch" reaches her, because it was given to her', () => expect(worked(given)).toEqual({ [SALES]: [{ ...person, bundle: null }] }))
+  })
+
+  scenario('Given to a group the app says Asha is in', async ({}, step) => {
+    let grants: ReportGrant[] = []
+    let who = asha()
+    let given = new Map<string, unknown>()
+    await step('the report "Sales by branch" is given to the team "Night shift"', () => { grants = [{ report: SALES, bundle: null, to: [team('Night shift')] }] })
+    await step('the app says Asha is in the team "Night shift"', () => { who = asha(['Night shift']) })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(who, grants, []) })
+    await step('"Sales by branch" reaches her, because of the team "Night shift"', () => expect(worked(given)).toEqual({ [SALES]: [{ ...team('Night shift'), bundle: null }] }))
+  })
+
+  scenario('Given to a group Asha is not in', async ({}, step) => {
+    let grants: ReportGrant[] = []
+    let who = asha(['Night shift'])
+    let given = new Map<string, unknown>([['not yet', 1]])
+    await step('the report "Sales by branch" is given to the team "Night shift"', () => { grants = [{ report: SALES, bundle: null, to: [team('Night shift')] }] })
+    await step('the app says Asha is in no team', () => { who = asha([]) })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(who, grants, []) })
+    await step('no report reaches her', () => expect(worked(given)).toEqual({}))
+  })
+
+  scenario('Asha\'s role is given a bundle', async ({}, step) => {
+    let members: ReportBundleMember[] = []
+    let grants: ReportGrant[] = []
+    let given = new Map<string, unknown>()
+    await step('the bundle "Month end" holds the reports "Sales by branch" and "Stock cover"', () => {
+      members = [{ bundle: 'Month end', report: SALES }, { bundle: 'Month end', report: 'Stock cover' }, { bundle: 'Year end', report: 'Audit' }]
+    })
+    await step('the bundle "Month end" is given to the role "Analyst", which Asha holds', () => { grants = [{ report: null, bundle: 'Month end', to: [analyst] }] })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(asha(), grants, members) })
+    await step('"Sales by branch" and "Stock cover" reach her, because of the role "Analyst" through the bundle "Month end"', () =>
+      expect(worked(given)).toEqual({ [SALES]: [{ ...analyst, bundle: 'Month end' }], 'Stock cover': [{ ...analyst, bundle: 'Month end' }] }))
+  })
+
+  scenario('A grant naming Asha and a role', async ({}, step) => {
+    let grants: ReportGrant[] = []
+    let given = new Map<string, unknown>([['not yet', 1]])
+    await step('a grant of "Sales by branch" that names both Asha and the role "Analyst"', () => { grants = [{ report: SALES, bundle: null, to: [person, analyst] }] })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(asha(), grants, []) })
+    await step('no report reaches her', () => expect(worked(given)).toEqual({}))
+  })
+
+  scenario('Asha is in a group that sees every report', async ({}, step) => {
+    let reports: string[] = []
+    let who = asha()
+    let given = new Map<string, unknown>()
+    await step('the reports are "Sales by branch" and "Stock cover", and nothing was given to anyone', () => { reports = [SALES, 'Stock cover'] })
+    await step('the app says the team "Directors" sees every report, and Asha is in it', () => { who = asha(['Directors']) })
+    await step('Asha\'s reports are worked out', () => { given = reportsGiven(who, [], [], { of: 'team', groups: ['Directors', 'Owners'], reports }) })
+    await step('"Sales by branch" and "Stock cover" reach her, because the team "Directors" sees every report', () => {
+      const route = { ...team('Directors'), every: true, bundle: null }
+      expect(worked(given)).toEqual({ [SALES]: [route], 'Stock cover': [route] })
     })
   })
 })

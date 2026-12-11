@@ -14,9 +14,12 @@
 
 ## 3. Slice 3: giving reports
 
-- [ ] 3.1 The owner decides D7, and where Business Roles go
-- [ ] 3.2 Give to a person, a role, a job, a bundle; who has what and why
-- [ ] 3.3 Dash's Report access server rules are deleted
+- [x] 3.1 Scenario tests: given to a person, a role, a group the app answers for; a bundle; an unclear grant; a group that sees every report
+- [x] 3.2 The rule in `shared` (`reportsGiven`), and a test in Dash holding it equal to Dash's two rules on every row shape
+- [ ] 3.3 After #1538 (the app SDK): Dash's server imports the rule; `report-access.ts`'s two rules are deleted; a version step
+- [ ] 3.4 The manifest declares the grant Tables and the read that answers a person's groups (D7); Dash's Business Roles answer it
+- [ ] 3.5 Give to a person, a role, a group, a bundle; remove; who has what and why; Dash's Report access server rules are deleted
+- [ ] 3.6 The owner places Business Roles: platform or Master Data
 
 ## 4. Slice 4: report rows and the reads that list and open them
 
