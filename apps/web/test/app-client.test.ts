@@ -238,6 +238,9 @@ describe("a Table's rows, from an app's page", () => {
     expect(await lines.uploadPrivate(file)).toBe('/private/files/a.png')
     expect([forms[0].get('is_private'), forms[0].get('ref_table'), (forms[0].get('file') as File).name]).toEqual(['1', 'orders.order line', 'a.png'])
     expect(await lines.uploadPrivate(file).catch(e => e)).toMatchObject({ message: 'That file is too large', status: 413 })
+    // a refusal that is not JSON (a gateway's own page) still gets words
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Request Entity Too Large</html>', { status: 413 })))
+    expect(await lines.uploadPrivate(file).catch(e => e)).toMatchObject({ message: 'Could not upload the file', status: 413 })
   })
 
   it('reads many pages a few at a time, never all at once', async () => {
@@ -297,6 +300,12 @@ describe("a Table's rows, from an app's page", () => {
     serve(() => ({ status: 409, body: { error: { message: 'View as has ended. Reload the page.' } } }))
     await lines.save({}).catch(() => {})
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal that is not JSON (a gateway\'s own page) is still an ApiError, with plain words', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad Gateway</html>', { status: 502 })))
+    expect(await lines.rows(['qty']).catch(e => e)).toMatchObject({ message: 'Request failed', status: 502 })
+    expect(await lines.rows(['qty']).catch(e => e)).toBeInstanceOf(ApiError)
   })
 })
 
