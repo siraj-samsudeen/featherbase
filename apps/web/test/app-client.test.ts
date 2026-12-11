@@ -37,6 +37,13 @@ describe("an app's own reads and actions", () => {
     expect(await orders.act('ship', {}).catch(e => e)).toMatchObject({ message: 'That did not go through. Try again.', status: 404 })
   })
 
+  it("a refusal that is not JSON (a gateway's own page) still gets the call's plain words", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad Gateway</html>', { status: 502 })))
+    expect(await orders.read('open_orders').catch(e => e)).toMatchObject({ message: 'Request failed', status: 502 })
+    expect(await orders.act('ship', {}).catch(e => e)).toMatchObject({ message: 'That did not go through. Try again.', status: 502 })
+    expect(await startViewAs('psn_x', 'Asha Rao').catch(e => e)).toMatchObject({ message: 'Could not view as them. Try again.', status: 502 })
+  })
+
   it('an action carries a fresh key each time, or the key the page keeps for a retry', async () => {
     stub({ '/api/app_actions/orders/ship': { status: 200, body: { result: 'shipped' } } })
     expect(await orders.act('ship', { order: 'O-1' })).toBe('shipped')
