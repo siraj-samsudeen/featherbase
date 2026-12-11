@@ -61,8 +61,6 @@ type ScopedContext = Required<ReadContext>
 
 export const platformVersion = '2026-10'
 
-const placesOf = (ctx: ScopedContext) => ctx.authorization.places ?? []
-
 /** #1277: what decides Dash access for this request. */
 const sourceOf = (ctx: ScopedContext) => accessSource(ctx.baseTables as Base)
 
@@ -525,7 +523,8 @@ export const reads = {
     // #1159: the page draws no heading over a Dive with its own pickers.
     const marked = report.pickers_in_dive ? { pickers_in_dive: true } : {}
     const names = await storeNames(ctx, store ? [store] : [])
-    const plain: Plain = { state: 'ready', heading: store ? headingOf(placesOf(ctx), store, names.get(store) ?? null) : { name: null, sections: [], reasons: [] },
+    // A store is only ever one of the reader's places, so with a store there are places.
+    const plain: Plain = { state: 'ready', heading: store ? headingOf(ctx.authorization.places!, store, names.get(store) ?? null) : { name: null, sections: [], reasons: [] },
       ...(report.month_key ? { period_start: period.period_start, period_end: period.period_end } : {}) }
     return { ...plain, ...marked }
   },
