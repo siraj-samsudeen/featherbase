@@ -74,17 +74,21 @@ jobs:
           node --test tools/reset.test.mjs
 
       - name: From nothing to a ready server with its apps installed
+        if: ${{ hashFiles('client-apps/jeyarama/instances/dash/instance.json') != '' }}
         run: pnpm dev jeyarama/dash --check
 
       - name: Running it again is safe
+        if: ${{ hashFiles('client-apps/jeyarama/instances/dash/instance.json') != '' }}
         run: pnpm dev jeyarama/dash --check
 
       # What the README's last step runs. The script reads a figure back as a
       # made-up reader, and a second run proves it is safe to repeat.
       - name: Made-up data, and a reader sees figures
+        if: ${{ hashFiles('client-apps/jeyarama/instances/dash/instance.json') != '' }}
         run: pnpm dev jeyarama/dash --check --made-up-data
 
       - name: Made-up data again is safe
+        if: ${{ hashFiles('client-apps/jeyarama/instances/dash/instance.json') != '' }}
         run: pnpm dev jeyarama/dash --check --made-up-data
 
       - name: With no instance named, only Featherbase starts
@@ -102,7 +106,7 @@ jobs:
         run: |
           $out = node tools/dev.mjs no/such 2>&1 | Out-String
           if ($LASTEXITCODE -eq 0) { throw 'an unknown instance should fail' }
-          if ($out -notmatch 'jeyarama/dash') { throw "the failure did not name the instances: $out" }
+          if ($out -notmatch 'example/tasker') { throw "the failure did not name the instances: $out" }
           exit 0
 
       - name: Nothing is left listening

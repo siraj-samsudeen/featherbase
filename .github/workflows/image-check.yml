@@ -160,6 +160,8 @@ jobs:
             featherbase-client:ci pnpm --filter server exec tsx /app/discover-check.mts
 
       - name: The image for a client instance deploys its apps and settings
+        # Skipped once the client's apps have left for their own repository (#1570).
+        if: ${{ hashFiles('client-apps/jeyarama/instances/dash/instance.json') != '' }}
         run: |
           docker buildx build --builder default --load -f apps/server/Dockerfile --build-arg FEATHERBASE_INSTANCE=jeyarama/dash -t featherbase-instance:ci .
           docker run --rm featherbase-instance:ci sh -c 'test -e /app/client-apps/jeyarama/instances/dash/instance-settings.json && ls -d /app/instance-apps/dash-* /app/instance-apps/tasker-* /app/instance-apps/tickets-*'
