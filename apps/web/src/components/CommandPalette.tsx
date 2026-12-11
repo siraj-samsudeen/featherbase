@@ -79,8 +79,8 @@ export function CommandPalette({ open: barFocused, onOpenChange: setBarFocused, 
     setWasOpen(barFocused)
     setSelection(null)
   }
-  // Remembered visits are Admin destinations: someone who cannot use the Admin neither reads nor is offered them.
-  const historyReady = useNavigationHistory(useCapabilities()?.admin === true ? user?.row_id : undefined, true)
+  // #1549: remembered visits hold app pages and records too, so everyone signed in reads their own.
+  const historyReady = useNavigationHistory(user?.row_id, true)
 
   const destinations = useQuery({
     queryKey: ['command-destinations', user?.row_id],

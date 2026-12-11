@@ -4,7 +4,7 @@
 // the way an app's served document mounts the bar and its sidebar
 // (app-sidebar-defaults.test.tsx).
 import { resolve } from 'node:path'
-import { act, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { rowHref } from 'shared'
 import { discoverPackages } from 'server/src/runtime-packages'
@@ -12,7 +12,8 @@ import type { TestClient } from 'feather-testing-postgres'
 import { setSession } from '../src/lib/api'
 import { mountBar } from '../src/bar/mount'
 import { FeatherbaseSidebar } from '../src/bar/sidebar'
-import { test, expect } from './pg-test'
+import { test, expect, renderApp } from './pg-test'
+import { pageLoad } from '../src/components/go-to'
 import { setSidebarRows } from '@featherbase/shop-floor/sidebar'
 
 if (!customElements.get('featherbase-sidebar')) customElements.define('featherbase-sidebar', FeatherbaseSidebar)
@@ -93,8 +94,10 @@ test('A record opened inside an app', async ({ admin }) => {
   const leave = vi.fn()
   const { inside } = openAppPage(admin, { leave })
   await inside.findByTestId('sidebar-recents', {}, WAIT)
-  fireEvent.click(recordLinkOnPage('Person', 'Administrator', '/barproof/?person=Administrator'))
   const recents = inside.getByTestId('sidebar-recents')
+  fireEvent.click(recordLinkOnPage('Person', 'Administrator', '/barproof/?person=Administrator'))
+  // The places already listed stay while the record's title arrives.
+  expect(within(recents).getByRole('link', { name: /Notes/ })).toBeInTheDocument()
   const entry = await within(recents).findByRole('link', { name: /Administrator/ }, WAIT)
   expect(entry).toHaveAttribute('href', '/barproof/?person=Administrator')
   fireEvent.click(entry)
@@ -146,4 +149,14 @@ test('Recently Opened without the Admin', async ({ admin, createUser }) => {
   const { inside } = openAppPage(reader)
   const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
   expect(await within(recents).findByRole('link', { name: /Notes/ }, WAIT)).toHaveAttribute('href', '/barproof/')
+})
+
+test("an app's page opens from the Admin's sidebar with a full page load", async ({ admin }) => {
+  await installBarProof(admin)
+  await admin.post('/api/events', { events: [openedAt('page:/barproof/', 'page', 'Notes', '/barproof/', Date.now() - 60_000, 'Bar proof')] })
+  const assign = vi.spyOn(pageLoad, 'assign').mockImplementation(() => {})
+  await renderApp('/featherbase/admin', admin)
+  const recents = await screen.findByTestId('sidebar-recents', {}, WAIT)
+  fireEvent.click(await within(recents).findByRole('link', { name: /Notes/ }, WAIT))
+  expect(assign).toHaveBeenCalledWith('/barproof/')
 })

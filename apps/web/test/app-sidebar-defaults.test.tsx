@@ -140,25 +140,25 @@ function recordCalls(): string[] {
   return urls
 }
 
-test("someone who cannot use the Admin gets no bell, recall or saved views on an app's page", async ({ admin, createUser }) => {
+// #1549: Recently Opened and Frequent are everyone's (app-recents.test.tsx); the bell and Saved Views are the Admin's.
+test("someone who cannot use the Admin gets no bell or saved views on an app's page", async ({ admin, createUser }) => {
   await installBarProof(admin)
   const reader = await createUser({ roles: ['Bar Reader'] })
-  await reader.post('/api/events', { events: [openedTable('barproof.note')] })
   const { inside } = openAppPage(reader)
   // The page is drawn: its Search or Command field is there.
   await inside.findByTestId('command-field', {}, WAIT)
   await new Promise((done) => setTimeout(done, 300))
-  for (const id of ['notif-bell', 'sidebar-recents', 'sidebar-saved-views']) expect(inside.queryByTestId(id)).not.toBeInTheDocument()
+  for (const id of ['notif-bell', 'sidebar-saved-views']) expect(inside.queryByTestId(id)).not.toBeInTheDocument()
 })
 
-test("an app's page asks nothing for the defaults of someone who cannot use the Admin", async ({ admin, createUser }) => {
+test("an app's page asks nothing for the bell or saved views of someone who cannot use the Admin", async ({ admin, createUser }) => {
   await installBarProof(admin)
   const reader = await createUser({ roles: ['Bar Reader'] })
   const urls = recordCalls()
   const { inside } = openAppPage(reader)
   await inside.findByTestId('command-field', {}, WAIT)
   await new Promise((done) => setTimeout(done, 300))
-  expect(urls.filter((u) => /\/api\/(saved_views\/sidebar|events\/summary|unread_count)/.test(u))).toEqual([])
+  expect(urls.filter((u) => /\/api\/(saved_views\/sidebar|unread_count)/.test(u))).toEqual([])
 })
 
 // On an app's own address the Admin is another address (app-command-bar.test.tsx): a sidebar row opens through
@@ -192,8 +192,13 @@ test("a record in an app's Recently Opened is a RecordLink", async ({ admin }) =
   const path = `/featherbase/admin/table/person/row/${encodeURIComponent(admin.user!)}`
   await admin.post('/api/events', { events: [{ kind: 'row', key: `row:Person/${admin.user}`, label: admin.user, sub: 'Person', path, at: Date.now() }] })
   const { inside } = openAppPage(admin)
-  const row = await within(await inside.findByTestId('sidebar-recents', {}, WAIT)).findByTestId('sidebar-recent', {}, WAIT)
-  expect(row).toHaveAttribute('href', path)
+  // #1549: the app's own page is listed too; the record is the row that goes to it.
+  const recents = await inside.findByTestId('sidebar-recents', {}, WAIT)
+  const row = await waitFor(() => {
+    const found = within(recents).getAllByTestId('sidebar-recent').find((entry) => entry.getAttribute('href') === path)
+    expect(found).toBeDefined()
+    return found!
+  }, WAIT)
   const record = row.querySelector('[data-record-link]')
   expect(record).toHaveAttribute('data-table', 'Person')
   expect(record).toHaveAttribute('data-row', admin.user)
@@ -237,7 +242,8 @@ test("the arrow keys move through a rail menu's items on an app's page", async (
   const menu = inside.getByRole('menu', { name: 'Recently Opened' })
   const [first, second] = await waitFor(() => {
     const all = within(menu).getAllByRole('menuitem')
-    expect(all).toHaveLength(2)
+    // The app's own page (#1549), then the two Tables opened before it.
+    expect(all).toHaveLength(3)
     return all
   }, WAIT)
   const shadow = fold.getRootNode() as ShadowRoot

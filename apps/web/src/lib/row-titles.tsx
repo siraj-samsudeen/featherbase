@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { ShownName } from './people'
@@ -82,9 +83,16 @@ export function useLiveDestinations(entries: Destination[]): Set<string> | null 
   const titles = useQueries({
     queries: rows.map((r) => rowTitleQuery(r.table, r.rowId)),
   })
-  if (titles.some((q) => q.data === undefined)) return null
+  // #1549: a row recorded while the list is on screen (a record link clicked on an app's page) waits for
+  // its title alone; the places already offered stay, so the list never blinks away.
+  const offered = useRef<Set<string> | null>(null)
+  if (titles.some((q) => q.data === undefined)) {
+    const before = offered.current
+    return before && new Set(entries.map((e) => e.key).filter((key) => before.has(key)))
+  }
   const gone = new Set(rows.filter((_, i) => titles[i].data === null).map((r) => r.key))
-  return new Set(entries.map((e) => e.key).filter((key) => !gone.has(key)))
+  offered.current = new Set(entries.map((e) => e.key).filter((key) => !gone.has(key)))
+  return offered.current
 }
 
 /** A row as a person reads it; until a title arrives (or if none can be
