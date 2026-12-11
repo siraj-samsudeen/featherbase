@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { AppStart } from '@featherbase/shop-floor/app-start'
 import { followBarTheme } from '@featherbase/shop-floor/theme'
-import { listCopy, readOp } from './api'
-import { NO_PLACES } from './scoped'
+import { myPlaces } from '@featherbase/shop-floor/app-client'
+import { listCopy } from './api'
 import './style.css'
 
 // The page takes the theme the person chose in the shared top bar; before it paints, the device's.
@@ -14,9 +14,8 @@ followBarTheme()
 // data: a lapsed sign-in signs in again, anything else asks to try again.
 createRoot(document.getElementById('root')!).render(
   <AppStart
-    ready={async () => { await readOp('my_places'); return (await listCopy<{ run_id: string }>('forecasting.forecast_run', ['run_id'], [])).length ? 'open' : 'no-data' }}
+    ready={async () => (!(await myPlaces()) ? 'no-access' : (await listCopy<{ run_id: string }>('forecasting.forecast_run', ['run_id'], [])).length ? 'open' : 'no-data')}
     app={async () => (await import('./App')).ForecastingApp}
-    refused={e => e instanceof Error && e.message.includes(NO_PLACES)}
     opening="Opening the month under review…"
     noData={{ title: 'No Run is loaded yet', body: "The forecast team loads each month's engine Run and who reviews it; the month opens here once it is loaded." }}
     noAccess={{ title: "You don't have access to forecasting data", body: 'Forecasting opens for the stores, sections and subcategories the org chart gives you, as Dash does. If your job on the org chart is missing or wrong, ask your Store Manager or HR to correct it.' }}

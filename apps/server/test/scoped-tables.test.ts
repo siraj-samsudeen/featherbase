@@ -15,6 +15,15 @@ import { ANSWER, APP, NORTH_AND_SOUTH_KIDS, REASON, ids, installed, list, notSet
 
 afterEach(removeScopedFolders)
 describe('a Table about places', () => {
+  test('how many places a person has is the platform\'s to answer: none on an instance with no org chart (#1559)', async ({ admin, createUser }) => {
+    const reader = await createUser({ roles: [] })
+    // no app installed: no provider, so no one has a place, and nothing is refused
+    expect(await reader.get('/api/my_places')).toEqual({ places: 0 })
+    expect(await admin.get('/api/my_places')).toEqual({ places: 0 })
+    await installed(admin)
+    await withPlaces(NORTH_AND_SOUTH_KIDS, async () => expect(await reader.get('/api/my_places')).toEqual({ places: 2 }))
+  })
+
   test('lists only the rows the reader’s places reach, on the ordinary Table read', async ({ admin, createUser }) => {
     await installed(admin)
     const reader = await createUser({ roles: ['Answer Reader'] })
