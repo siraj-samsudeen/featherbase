@@ -651,11 +651,9 @@ Then the deploy is refused and asks for a new version
 
 A developer SHALL be able to check every app and every instance under a folder with one
 command that needs no database and runs no app code. An app SHALL be read exactly as installing
-reads it, so its upgrade steps replay to what it declares. An instance SHALL be checked for the
-apps it lists, its settings file and the Tables that file links. What one app says about
-another app's Tables SHALL be checked. What the files alone cannot settle, such as a role or a
-Table that may be the instance's own, SHALL be listed and SHALL NOT fail the check. The command
-SHALL fail only when it found an error.
+reads it. An instance's apps, settings file and linked Tables SHALL be checked, and so SHALL
+what one app says about another's Tables. What the files alone cannot settle SHALL be listed
+and SHALL NOT fail the check.
 
 #### Scenario: A valid repository of apps
 

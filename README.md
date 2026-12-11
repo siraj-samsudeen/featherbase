@@ -195,6 +195,16 @@ variables win; blank values use defaults. Default database: `featherbase` on
 Setup, start and reset are local-development operations, not production deployment.
 Health can inspect the environment selected by the operator without mutating it.
 
+### Check apps and instances without a database
+
+`featherbase validate [path…] [--since <commit>] [--json]` checks every app
+(`package.json` + `featherbase.json`) and instance (`instance.json`) under the
+paths from their files alone: no database, no browser, no app code. Each app is
+read as install reads it, so its upgrade steps replay to its declaration; each
+instance's apps, settings file and linked Tables are checked. `--since` also
+lists what changed since that commit and needs an owner: grants, steps that
+destroy data, ways of signing in. Exit `0` means valid, `1` means errors.
+
 ### Reset only the selected local instance
 
 `featherbase reset [<client>/<instance>] [--yes]` uses the same database selection
