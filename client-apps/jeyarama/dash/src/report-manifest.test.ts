@@ -318,13 +318,15 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['report_opener', '0.13.53', '0.13.54', 0],
       // #1536: the page talks to the platform through Shop Floor's app client; code only, no Table change.
       ['shared_app_client', '0.13.54', '0.13.55', 0],
+      // #1541: the area picker's columns are read by Shop Floor's loader; code only, no Table change.
+      ['shared_area_loader', '0.13.55', '0.13.56', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.55')
+    expect(pkg.version).toBe('0.13.56')
     expect(manifest.access.grant.opener).toBe('Dash Reader')
   })
 })
