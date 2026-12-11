@@ -14,7 +14,7 @@ import { INSTANCE_SETTINGS_FILE } from 'shared'
 import { checkSettingsFile, type InstanceSettingsFile } from './instance-settings'
 import { PLATFORM_ROLES } from './permissions'
 import { canonical } from './runtime-migrations'
-import { parseManifest, readPackageDeclaration } from './runtime-packages'
+import { checkDeclaration, parseManifest, readPackageDeclaration } from './runtime-packages'
 import { copyTarget } from './read-only-copy'
 import { errorMessage } from './errors'
 
@@ -24,6 +24,8 @@ type Manifest = Declaration['manifest']
 export interface Finding { where: string; message: string }
 export type OwnerItem =
   | { kind: 'grant'; app: string; where: string; change: 'added' | 'changed' | 'removed'; role: string; table: string; message: string }
+  /** A new app's grants, together: what one role may do, and on which Tables. */
+  | { kind: 'new-app'; app: string; where: string; role: string; operations: string; tables: string[]; message: string }
   | { kind: 'destructive'; app: string; where: string; step: string; message: string }
   | { kind: 'access'; app: string; where: string; message: string }
   | { kind: 'sign-in'; instance: string; where: string; message: string }
@@ -94,14 +96,34 @@ function before(folder: string, commit: string, file: string): unknown {
   try { return JSON.parse(git(folder, 'show', `${commit}:./${file}`)) } catch { return undefined }
 }
 
-const grantWords = (p: { role: string; table: string; operations?: Record<string, unknown> }) =>
-  `${p.role} on ${p.table} (${Object.entries(p.operations ?? {}).map(([op, columns]) => (Array.isArray(columns) ? `${op}: ${columns.join(', ')}` : op)).join(', ')}${'scope_mode' in p && p.scope_mode ? `; ${p.scope_mode}` : ''})`
+const operationWords = (p: { operations?: Record<string, unknown>; scope_mode?: string }) =>
+  `${Object.entries(p.operations ?? {}).map(([op, columns]) => (Array.isArray(columns) ? `${op}: ${columns.join(', ')}` : op)).join(', ')}${p.scope_mode ? `; ${p.scope_mode}` : ''}`
+const grantWords = (p: { role: string; table: string; operations?: Record<string, unknown> }) => `${p.role} on ${p.table} (${operationWords(p)})`
+
+/** A new app opens everything it grants at once. One line per grant is noise
+ *  (an app of fifty Tables brings a hundred and fifty), so they are grouped:
+ *  what each role may do, and on which Tables. */
+function newAppItems(where: string, manifest: Manifest): OwnerItem[] {
+  const groups = new Map<string, { role: string; operations: string; tables: string[] }>()
+  for (const grant of manifest.permissions) {
+    const operations = operationWords(grant)
+    const group = groups.get(`${grant.role}\n${operations}`) ?? { role: grant.role, operations, tables: [] }
+    group.tables.push(grant.table)
+    groups.set(`${grant.role}\n${operations}`, group)
+  }
+  return [...groups.values()].map(({ role, operations, tables }) => ({
+    kind: 'new-app' as const, app: manifest.name, where, role, operations, tables,
+    message: `new app: ${role} may ${operations} on ${tables.length === 1 ? tables[0] : `${tables.length} Tables (${tables.slice(0, 3).join(', ')}${tables.length > 3 ? ', …' : ''})`}`,
+  }))
+}
 
 function ownerItemsOfApp(where: string, manifest: Manifest, was: Record<string, any> | undefined): OwnerItem[] {
+  // A new app's roles and steps are all new: its grants say what it opens.
+  if (!was) return newAppItems(where, manifest)
   const app = manifest.name
   const key = (p: { role: string; table: string }) => `${p.role}\n${p.table}`
   const items: OwnerItem[] = []
-  const earlier = new Map<string, any>((was?.permissions ?? []).map((p: any) => [key(p), p]))
+  const earlier = new Map<string, any>((was.permissions ?? []).map((p: any) => [key(p), p]))
   for (const grant of manifest.permissions) {
     const old = earlier.get(key(grant))
     earlier.delete(key(grant))
@@ -112,8 +134,6 @@ function ownerItemsOfApp(where: string, manifest: Manifest, was: Record<string, 
   }
   for (const old of earlier.values())
     items.push({ kind: 'grant', app, where, change: 'removed', role: old.role, table: old.table, message: `grant removed: ${grantWords(old)}` })
-  // A new app's roles and steps are all new: its grants say what it opens.
-  if (!was) return items
   for (const name of ACCESS_KEYS)
     if (canonical(manifest[name] ?? null) !== canonical(was[name] ?? null))
       items.push({ kind: 'access', app, where, message: `${name} changed: it says who may see or do what` })
@@ -148,7 +168,20 @@ function linkedTables(file: InstanceSettingsFile): string[] {
   return names
 }
 
-export async function validate(options: { paths: string[]; since?: string; cwd?: string }): Promise<ValidateReport> {
+export interface ValidateOptions {
+  paths: string[]
+  /** A commit: what changed since it and needs an owner is listed. */
+  since?: string
+  cwd?: string
+  /** In place of a commit, where no history is at hand (a deploy): each app as
+   *  it was, by name, and what to call that state in the report. */
+  earlier?: { label: string; manifest: (app: string) => unknown }
+  /** The folders of every instance's apps, in place of the paths its
+   *  instance.json lists: an image holds its apps where it built them. */
+  instanceApps?: string[]
+}
+
+export async function validate(options: ValidateOptions): Promise<ValidateReport> {
   const cwd = options.cwd ?? process.cwd()
   const roots = (options.paths.length ? options.paths : ['.']).map((path) => resolve(cwd, path))
   const errors: Finding[] = []
@@ -168,7 +201,11 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
   // 1. Each app, by the reader install uses.
   const read = new Map<string, Declaration | null>()
   const declare = async (folder: string) => {
-    if (!read.has(folder)) read.set(folder, await readPackageDeclaration(folder).catch((error) => {
+    // As install reads it, then what loading its files checks of the declaration alone.
+    if (!read.has(folder)) read.set(folder, await readPackageDeclaration(folder).then((declaration) => {
+      checkDeclaration(declaration.manifest)
+      return declaration
+    }).catch((error) => {
       errors.push({ where: name(folder), message: problem(error) })
       return null
     }))
@@ -191,8 +228,8 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
     let complete = true
     try {
       const declared = readJson(join(folder, 'instance.json')) as { apps?: unknown }
-      if (!Array.isArray(declared.apps) || !declared.apps.length) fail('instance.json lists no apps')
-      for (const path of Array.isArray(declared.apps) ? declared.apps.map(String) : []) {
+      if (!options.instanceApps && (!Array.isArray(declared.apps) || !declared.apps.length)) fail('instance.json lists no apps')
+      for (const path of options.instanceApps ?? (Array.isArray(declared.apps) ? declared.apps.map(String) : [])) {
         const appFolder = appFolderNamed(path, [cwd, platformRoot], roots)
         if (!appFolder) { complete = false; fail(`instance.json lists ${path}, which has no featherbase.json`); continue }
         // An app that is not valid is reported once, under its own folder.
@@ -250,7 +287,10 @@ export async function validate(options: { paths: string[]; since?: string; cwd?:
   // 4. Since a commit: what waits for an owner.
   let needsOwner: OwnerItem[] | null = null
   let since: string | null = null
-  if (options.since !== undefined) {
+  if (options.earlier) {
+    since = options.earlier.label
+    needsOwner = apps.flatMap(({ folder, manifest }) => ownerItemsOfApp(name(folder), manifest, earlierManifest(options.earlier!.manifest(manifest.name))))
+  } else if (options.since !== undefined) {
     needsOwner = []
     since = options.since
     const bases = new Map<string, string | null>()
@@ -302,6 +342,19 @@ function appFolderNamed(path: string, bases: string[], roots: string[]): string 
 
 // -------------------------------------------------------------------- report
 
+/** The changes that need an owner, as the report people read lists them: a
+ *  folder's first few, then the count. --json lists all. */
+export function ownerLines(report: Pick<ValidateReport, 'needsOwner'>): string[] {
+  const lines: string[] = []
+  for (const where of new Set((report.needsOwner ?? []).map((item) => item.where))) {
+    const items = report.needsOwner!.filter((item) => item.where === where)
+    const shown = items.length > OWNER_LINES + 1 ? items.slice(0, OWNER_LINES) : items
+    lines.push(...shown.map((item) => `  - ${where}: ${item.message}`))
+    if (shown.length < items.length) lines.push(`  - ${where}: and ${items.length - shown.length} more (--json lists them all)`)
+  }
+  return lines
+}
+
 /** How many of one folder's changes the report people read spells out. */
 const OWNER_LINES = 12
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -332,14 +385,7 @@ export function formatReport(report: ValidateReport): string {
   }
   if (report.listed.length) lines.push('Listed, not errors', ...report.listed.map((entry) => `  - ${entry.where}: ${entry.message}`))
   if (report.needsOwner?.length) {
-    lines.push(`Needs an owner (changed since ${report.since})`)
-    // A new app brings every grant at once: the first few of a folder, then the count. --json lists all.
-    for (const where of new Set(report.needsOwner.map((item) => item.where))) {
-      const items = report.needsOwner.filter((item) => item.where === where)
-      const shown = items.length > OWNER_LINES + 1 ? items.slice(0, OWNER_LINES) : items
-      lines.push(...shown.map((item) => `  - ${where}: ${item.message}`))
-      if (shown.length < items.length) lines.push(`  - ${where}: and ${items.length - shown.length} more (--json lists them all)`)
-    }
+    lines.push(`Needs an owner (changed since ${report.since})`, ...ownerLines(report))
   }
   const totals = `${count(report.apps.length, 'app')}, ${count(report.instances.length, 'instance')}`
   const owner = report.needsOwner === null ? '' : report.needsOwner.length
