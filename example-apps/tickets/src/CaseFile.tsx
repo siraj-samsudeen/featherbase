@@ -109,8 +109,17 @@ type Mutate = (name: string, payload: RecordData) => Promise<boolean>
 // #1535: one entry of the ticket's updates, whatever table it came from.
 type Update = { key: string; at: string; by: unknown; title: string; privacy: string; text?: unknown; rest: RecordData }
 const UPDATE_KEYS = ['row_id', 'ticket', 'kind', 'operation', 'action', 'text', 'actor', 'by', 'owner', 'at', 'created_at', 'creation']
+// An edit that left the request as it was (an assignment, a public update) records the same details
+// before and after; it says nothing the thread does not already say.
+function unchangedEdit(event: RecordData) {
+  if (event.operation !== 'edit' || typeof event.text !== 'string') return false
+  try {
+    const { before, details } = JSON.parse(event.text) as RecordData
+    return before !== undefined && JSON.stringify(before) === JSON.stringify(details)
+  } catch { return false }
+}
 const updatesFrom = (events: RecordData[] | undefined, privacy: string, title?: string): Update[] =>
-  (events ?? []).map((event, i) => ({
+  (events ?? []).filter((event) => !unchangedEdit(event)).map((event, i) => ({
     key: String(event.row_id ?? `${privacy}-${i}`),
     at: String(event.at ?? event.created_at ?? event.creation ?? ''),
     by: event.actor ?? event.by ?? event.owner,
@@ -631,7 +640,7 @@ export function CaseFile({
   const seen = new Set<string>()
   const updates = [
     ...(typeof ticket.created_at === 'string'
-      ? [{ key: 'raised', at: ticket.created_at, by: ticket.owner, title: 'Ticket raised', privacy: 'Everyone who can see this ticket', rest: {} } as Update]
+      ? [{ key: 'raised', at: ticket.created_at, by: ticket.owner, title: 'Ticket raised', privacy: 'Public', rest: {} } as Update]
       : []),
     ...updatesFrom(detail.events, 'Public', 'Public update'),
     ...updatesFrom(detail.privateEvents, support ? notePrivacy : 'Everyone who can see this ticket'),
@@ -679,7 +688,10 @@ export function CaseFile({
   useEffect(() => {
     if (!focus) return
     const target = document.getElementById(focus.target)
-    target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // The ticket pane scrolls, never the page under it: scrollIntoView would move both.
+    const pane = target?.closest('.detail')
+    if (pane && target && pane.scrollTo) pane.scrollTo({ top: pane.scrollTop + target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12, behavior: 'smooth' })
+    else target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     target
       ?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button')
       ?.focus({ preventScroll: true })

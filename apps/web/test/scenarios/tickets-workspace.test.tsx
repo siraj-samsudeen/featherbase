@@ -358,6 +358,8 @@ describe('tickets-workspace', () => {
     await step('the update joins the thread, marked as public', async () => {
       await waitFor(() => expect(entry('Refresh is running')).toBeTruthy(), { timeout: 8000 })
       expect(entry('Refresh is running')!.querySelector('.privacy')).toHaveTextContent('Public')
+      // Posting changed nothing of the request, so no record of an edit sits beside the update.
+      expect(thread().map(item => item.querySelector('h4')?.textContent)).toEqual(['Ticket raised', 'Public update'])
       // The box is ready for the next update.
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'Public update' })).toHaveValue(''))
     })

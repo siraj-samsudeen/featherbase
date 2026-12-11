@@ -271,10 +271,10 @@ function App() {
   useEffect(() => {
     if (state && state !== OPEN && state !== DONE && !stateOptions.includes(state)) setState(OPEN)
   }, [kind])
-  // Who holds this view's open work, for the Assigned to filter: the most loaded first.
+  // Who holds the tickets of this view and state, for the Assigned to filter: the most loaded first.
   const holders = new Map<string, number>()
   for (const ticket of everything)
-    if (inView(ticket, view) && !isDone(ticket)) holders.set(ticket.assigned_to ?? 'none', (holders.get(ticket.assigned_to ?? 'none') ?? 0) + 1)
+    if (inView(ticket, view) && inState(ticket)) holders.set(ticket.assigned_to ?? 'none', (holders.get(ticket.assigned_to ?? 'none') ?? 0) + 1)
   const holderOptions = [...holders.entries()].filter(([id]) => id !== 'none')
     .map(([id, count]) => ({ id, count, name: person(id) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
   // The two views that are already one person's (or nobody's) need no such filter.
