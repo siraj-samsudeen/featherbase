@@ -1,7 +1,7 @@
 // #1240: "Report an issue" on a report. The reader says what is wrong; this file turns that and
 // where they came from into the ticket Tickets keeps ("Feedback on a report"). The ticket's shape
 // (quick picks, fields, limits) is Tickets' own, imported from it, so the two never disagree.
-import { PROBLEMS, REPORT_FEEDBACK, REPORT_FEEDBACK_FIELDS } from '../../../../example-apps/tickets/src/report-feedback.ts'
+import { PROBLEMS, REPORT_FEEDBACK, REPORT_FEEDBACK_FIELDS } from 'tickets/report-feedback'
 
 export { PROBLEMS }
 export type Problem = typeof PROBLEMS[number]

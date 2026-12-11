@@ -1,4 +1,4 @@
-// Your department (#1195) and the reviewer's set-up cards, rendered in a DOM (jsdom from apps/web), with
+// Your department (#1195) and the reviewer's set-up cards, rendered in a DOM (jsdom), with
 // the platform's answers played by a stand-in `fetch`. The rules are proved in department-setup.test.ts
 // and on the real platform. Made-up people and stores.
 import { createRequire } from 'node:module'
@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 // Shop Floor's icons come with the workspace's copy of React; the real page bundles one. An icon
 // says nothing these tests read, so here each draws nothing.
-vi.mock('../../../../packages/shop-floor/node_modules/lucide-react', async importOriginal =>
+vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
   Object.fromEntries(Object.keys(await importOriginal<object>()).map(name => [name, () => null])))
 
 type Call = { kind: 'reads' | 'actions'; name: string; payload: Record<string, unknown> }
@@ -16,8 +16,7 @@ let answers: Record<string, unknown> = {}
 let teardown: () => void = () => {}
 
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?view=department' })
   const added: string[] = []

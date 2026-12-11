@@ -3,12 +3,12 @@
 // roles and gives a role by hand, and a reader's reports and front door stay as they were.
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
-import { discoverPackages } from '../../src/runtime-packages'
-import { loadInstalledApps } from '../../src/apps'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { discoverPackages } from '@featherbase/app-test-kit'
+import { loadInstalledApps } from '@featherbase/app-test-kit'
 import { APP_DIR, SHADOW_TABLES, VERSION, createCoreTables, pinned, revertBusinessRoles, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({
@@ -68,7 +68,7 @@ describe('business roles in shadow', () => {
       expect(await discoverPackages([previous, APP_DIR])).toEqual([])
       await loadInstalledApps()
       const plan = await admin.post<{ planId: string; migrations: { id: string }[] }>('/api/preview_app_upgrade', { name: 'dash', version: VERSION })
-      expect(plan.migrations.map(m => m.id)).toEqual(['business_roles_shadow', 'reach_prefixes', 'business_roles_live', 'old_grants_one_receiver', 'every_report_and_bulk_comparison', 'site_kind', 'division_head_and_visual_merchandising', 'why_on_the_map', 'why_app_levels_merged', 'report_access_days_in_india', 'area_picker', 'permission_grid', 'worked_out_sections', 'every_report_own_read', 'person_label', 'people_sections', 'no_sales_copies', 'business_roles_in_featherbase', 'dive_failure_detail', 'report_refusals_explained', 'datasets_kept_as_json', 'declared_sidebar', 'top_jobs_own_region', 'jobs_highest_first', 'act_as', 'dive_retry', 'report_opener', 'shared_app_client', 'shared_area_loader', 'platform_report_filters', 'platform_report_engine'])
+      expect(plan.migrations.map(m => m.id)).toEqual(['business_roles_shadow', 'reach_prefixes', 'business_roles_live', 'old_grants_one_receiver', 'every_report_and_bulk_comparison', 'site_kind', 'division_head_and_visual_merchandising', 'why_on_the_map', 'why_app_levels_merged', 'report_access_days_in_india', 'area_picker', 'permission_grid', 'worked_out_sections', 'every_report_own_read', 'person_label', 'people_sections', 'no_sales_copies', 'business_roles_in_featherbase', 'dive_failure_detail', 'report_refusals_explained', 'datasets_kept_as_json', 'declared_sidebar', 'top_jobs_own_region', 'jobs_highest_first', 'act_as', 'dive_retry', 'report_opener', 'shared_app_client', 'shared_area_loader', 'platform_report_filters', 'platform_report_engine', 'platform_grant_rule'])
       await admin.post('/api/upgrade_app', { name: 'dash', version: VERSION, planId: plan.planId })
       await discoverPackages([previous, APP_DIR])
       await loadInstalledApps()

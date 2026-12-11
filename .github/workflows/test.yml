@@ -205,6 +205,13 @@ jobs:
       - name: Platform source imports no app code
         run: pnpm check:platform-imports
 
+      # The other direction (#1538): an app reaches nothing outside its own folder
+      # by a relative path. It names what it uses as a package, so it can be built
+      # in a repository of its own. The test-harness references that remain are
+      # counted in tools/check-app-imports.baseline.json and may only go down.
+      - name: App files import nothing outside their app by path
+        run: pnpm check:app-imports
+
       # #1408: the look kit (packages/shop-floor/look-kit) draws an HTML
       # prototype in Featherbase's look. Its stylesheet is built from the
       # components' tokens, icons and font; this fails when the committed file
@@ -709,6 +716,12 @@ jobs:
           NODE_ENV: test
         run: pnpm --filter server migrate
 
+      # #1538: an app builds in a repository of its own. Tasker is copied to a
+      # folder outside this checkout and installed, typechecked, built and tested
+      # against the packed packages alone (tools/pack-app-packages.mjs).
+      - name: Tasker builds with no platform checkout
+        run: pnpm apps:prove-alone example-apps/tasker
+
       - name: Run Feather Dash's tests with backend coverage
         if: ${{ needs.changes.outputs.client_apps != 'false' }}
         run: npm run test:coverage:backend --prefix client-apps/jeyarama/dash
@@ -742,7 +755,7 @@ jobs:
         if: ${{ needs.changes.outputs.tasker_tests == 'true' }}
         run: |
           VITE_COVERAGE=true npm run build --prefix example-apps/tasker
-          pnpm --filter server exec vitest run --config ../../example-apps/tasker/vitest.integration.config.ts
+          pnpm --filter server exec vitest run --config ../../tools/vitest.tasker-integration.config.ts
 
       - name: Install Playwright Chromium
         if: ${{ needs.changes.outputs.tasker_tests == 'true' }}
@@ -857,7 +870,7 @@ jobs:
       - name: Collect runtime HTTP coverage
         run: >-
           pnpm --filter server exec vitest run
-          --config ../../example-apps/tasker/vitest.integration.config.ts
+          --config ../../tools/vitest.tasker-integration.config.ts
 
       # The packaged proof's development seed checks PostgreSQL's actual
       # server address; Docker forwarding is not local.

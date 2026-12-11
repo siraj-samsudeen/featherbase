@@ -2,11 +2,11 @@
 // built against (X-Featherbase-App-Version), as the app's own client does.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { makeClient, type TestClient } from 'feather-testing-postgres'
+import { makeClient, type TestClient } from '@featherbase/app-test-kit'
 import { expect } from 'vitest'
-import { discoverPackages } from '../../src/runtime-packages'
+import { discoverPackages } from '@featherbase/app-test-kit'
 import { ACCESS_ROWS, BASE_TABLES, LINKED_TABLES, REPORT_ROWS } from './base-tables.mjs'
-// @ts-expect-error a plain .mjs module, copied in beside this file by the runner
+// @ts-expect-error a plain .mjs module
 
 export const APP_DIR = process.env.DASH_DIR!
 /** The version under test: the app folder's own package.json. */
@@ -240,10 +240,11 @@ export function revertTeamReportGiving(manifest: { roles: string[]; permissions:
 }
 
 /** 0.13.54 taken out of a manifest: Waiting for access names no opener role for Dash's grants. #1536's 0.13.55
- *  (Shop Floor's app client), #1541's 0.13.56 (its area loader) and #1555's 0.13.57 and 0.13.58 (the platform's report filters
- *  and engine), all code only, change nothing declared and come
+ *  (Shop Floor's app client), #1541's 0.13.56 (its area loader) and #1555's 0.13.57 to 0.13.59 (the platform's report filters,
+ *  engine and grant rule), all code only, change nothing declared and come
  *  off with it, first. */
 export function revertReportOpener(manifest: { migrations: { id: string }[]; access?: { grant?: { opener?: string } } }) {
+  expect(manifest.migrations.pop()).toMatchObject({ id: 'platform_grant_rule', fromVersion: '0.13.58', operations: [] })
   expect(manifest.migrations.pop()).toMatchObject({ id: 'platform_report_engine', fromVersion: '0.13.57', operations: [] })
   expect(manifest.migrations.pop()).toMatchObject({ id: 'platform_report_filters', fromVersion: '0.13.56', operations: [] })
   expect(manifest.migrations.pop()).toMatchObject({ id: 'shared_area_loader', fromVersion: '0.13.55', operations: [] })

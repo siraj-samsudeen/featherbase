@@ -1,10 +1,10 @@
 // Team report giving (#1217) by real reads and writes on the platform: a Team Report Manager
 // gives reports they hold to the people who report to them, and nothing else. Made-up people,
 // stores and reports.
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sql } from '../../src/db'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
 import { APP_DIR, REPORT_ROWS, createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

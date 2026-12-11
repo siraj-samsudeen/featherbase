@@ -1,6 +1,13 @@
 @import '@fontsource-variable/inter';
 @import 'tailwindcss';
 
+/* Shop Floor's own class names, wherever the package sits: a workspace folder, or
+   node_modules, which the scanner skips unless it is named. An app names only its
+   own folder. */
+@source './';
+@source '../hierarchy';
+@source not './**/*.stories.tsx';
+
 /* recipe() (components/ui/cx.ts) keeps the 16px text and 48px control height on
    touch screens and moves a call site's size override under `pointer-fine:`.
    Those class names are built at runtime, so the scanner never sees them: list

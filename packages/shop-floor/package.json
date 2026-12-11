@@ -9,6 +9,7 @@
     "./theme": "./src/theme.ts",
     "./app-client": "./src/app-client.ts",
     "./format": "./src/format.ts",
+    "./icons": "./src/icons.ts",
     "./hierarchy": "./hierarchy/index.ts",
     "./sidebar": "./src/sidebar.ts"
   },

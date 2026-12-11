@@ -1,15 +1,15 @@
 // View as (#1222) by real reads and writes on the platform: a View As Tester sees Dash as another
 // person does, and changes nothing while viewing; an Act As Tester (#1469) works as the person, marked.
 // Made-up people and stores.
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
-import { makeClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
+import { makeClient } from '@featherbase/app-test-kit'
 import { describe, expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { sandboxRequest } from '../pg-test-shared'
-import { tableRelation } from '../../src/table-engine'
-import { sql } from '../../src/db'
-import { issueSession } from '../../src/auth'
-import { sweepExpiredViewAs } from '../../src/view-as'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { sandboxRequest } from '@featherbase/app-test-kit'
+import { tableRelation } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { issueSession } from '@featherbase/app-test-kit'
+import { sweepExpiredViewAs } from '@featherbase/app-test-kit'
 import { APP_DIR, REPORT_ROWS, createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

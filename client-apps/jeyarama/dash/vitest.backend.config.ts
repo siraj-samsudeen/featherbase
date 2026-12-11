@@ -1,14 +1,17 @@
 import { fileURLToPath } from 'node:url'
 import { relative, resolve } from 'node:path'
 import { backendSources } from './scripts/backend-coverage.mjs'
-// Both profiles run with the host's Vitest, not the app's independent npm copy.
-import { defineConfig } from '../../../apps/server/node_modules/vitest/dist/config.js'
-import type { BaseCoverageProvider } from '../../../apps/server/node_modules/vitest/dist/node.js'
-import server from '../../../apps/server/vitest.config.ts'
+import { defineConfig } from 'vitest/config'
+import type { BaseCoverageProvider } from 'vitest/node'
+import { platformTests } from '@featherbase/app-test-kit/vitest'
+import { platformApp } from './scripts/platform-app.mjs'
 
 const app = fileURLToPath(new URL('.', import.meta.url))
 const platform = process.env.DASH_BACKEND_COVERAGE === '1'
-const root = platform ? resolve(app, '../../../apps/server') : app
+const root = app
+// The platform profile: platform-test/ on the real platform, loading a copy of the app whose
+// server bundle carries the original sources' counters.
+const onPlatform = platform ? platformTests({ root, include: ['platform-test/**/*.test.ts'], env: { DASH_DIR: platformApp({ coverage: true }) } }) : undefined
 // Follow the actual server bundle's imports, not a hand-maintained subset of
 // the app or the platform's unrelated server coverage denominator.
 const sources = backendSources()
@@ -16,9 +19,9 @@ const sources = backendSources()
 export default defineConfig({
   root,
   // As in vite.config.ts: the page tests render Shop Floor's components on this app's one React.
-  ...(platform ? {} : { resolve: { dedupe: ['react', 'react-dom'] } }),
+  resolve: onPlatform?.resolve ?? { dedupe: ['react', 'react-dom'] },
   test: {
-    ...(platform ? server.test : { include: ['src/**/*.test.ts', 'src/**/*.test.tsx'], server: { deps: { inline: [/shop-floor/, /lucide-react/] } } }),
+    ...(onPlatform ? onPlatform.test : { include: ['src/**/*.test.ts', 'src/**/*.test.tsx'], server: { deps: { inline: [/shop-floor/, /lucide-react/] } } }),
     reporters: ['default', {
       onCoverage(coverage: unknown) {
         const map = coverage as ReturnType<BaseCoverageProvider['createCoverageMap']>

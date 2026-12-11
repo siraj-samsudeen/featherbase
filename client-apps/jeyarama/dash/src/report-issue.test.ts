@@ -1,7 +1,7 @@
 // #1240: what "Report an issue" sends to Tickets, from what the server and the page know. Made-up people and stores.
 import { describe, expect, it } from 'vitest'
 import { PROBLEMS, submissionFor, filtersFromMessage, filtersText, reachText, subcategoryText, ticketPayload, viewPath, type FeedbackContext } from './report-issue'
-import { reportFeedbackDetails } from '../../../../example-apps/tickets/src/report-feedback.ts'
+import { reportFeedbackDetails } from 'tickets/report-feedback'
 
 const CONTEXT: FeedbackContext = {
   state: 'ok', report: { key: 'sales', name: 'Sales versus target' }, person: 'Asha Leader',

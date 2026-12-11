@@ -2,11 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { resolve, relative } from 'node:path'
 import { build } from 'esbuild'
 import { transformWithOxc } from 'vite'
-import { app, backendSources, instrumentBackend } from './backend-coverage.mjs'
+import { app, backendSources, instrumentBackend, isPlatformInput } from './backend-coverage.mjs'
 
 const outfile = resolve(process.argv[2] || '')
-const serverTests = resolve(app, '../../../apps/server/test')
-if (!/^dash-platform-[^/]+\/app\/dist\/server\.mjs$/.test(relative(serverTests, outfile)))
+if (!/^node_modules\/\.dash-platform-[^/]+\/app\/dist\/server\.mjs$/.test(relative(app, outfile)))
   throw new Error('Coverage builds must target a disposable platform-test runtime, never app dist')
 const sources = backendSources()
 const loaded = new Set()
@@ -17,6 +16,8 @@ await build({
     name: 'dash-backend-coverage',
     setup(builder) {
       builder.onLoad({ filter: /\.ts$/ }, async ({ path }) => {
+        // The platform's own files load as they are: its tests measure them.
+        if (isPlatformInput(path)) return undefined
         if (!sources.includes(path)) throw new Error(`Unexpected coverage input: ${path}`)
         loaded.add(path)
         const source = await transformWithOxc(await readFile(path, 'utf8'), path, { target: 'esnext' })

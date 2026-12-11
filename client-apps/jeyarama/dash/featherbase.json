@@ -3753,6 +3753,12 @@
       "fromVersion": "0.13.57",
       "toVersion": "0.13.58",
       "operations": []
+    },
+    {
+      "id": "platform_grant_rule",
+      "fromVersion": "0.13.58",
+      "toVersion": "0.13.59",
+      "operations": []
     }
   ],
   "baseTables": {
