@@ -152,3 +152,14 @@ describe('View as, from an app', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 })
+
+describe('an answer that is not JSON', () => {
+  const html = () => vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 502 })))
+
+  it('is a refusal in plain words, for a read, an action and starting View as', async () => {
+    html()
+    await expect(orders.read('open')).rejects.toMatchObject({ message: 'Request failed', status: 502 })
+    await expect(orders.act('ship', {})).rejects.toMatchObject({ message: 'That did not go through. Try again.', status: 502 })
+    await expect(startViewAs('psn_made_up', 'Made Up')).rejects.toMatchObject({ message: 'Could not view as them. Try again.', status: 502 })
+  })
+})
