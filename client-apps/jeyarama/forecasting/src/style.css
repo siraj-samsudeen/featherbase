@@ -3,8 +3,6 @@
 @import '@featherbase/shop-floor/styles.css' source(none);
 @source './';
 @source '../index.html';
-@source '../../../../packages/shop-floor/src';
-@source not '../../../../packages/shop-floor/src/**/*.stories.tsx';
 
 #root { height: auto; }
 * { box-sizing: border-box; }
