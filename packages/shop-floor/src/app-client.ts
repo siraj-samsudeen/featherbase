@@ -29,6 +29,9 @@ export interface AppClient {
    *  instance and, if so, what instance health says the app lacks. Anything unreadable leaves a reader, or a manager
    *  with nothing known to be missing. */
   accessFacts(): Promise<{ manages: boolean; missing?: string[]; fix?: string | null }>
+  /** Who is signed in, as the platform says (row_id, roles, theme and so on): an app's first read (#1561). A lapsed
+   *  sign-in is thrown with its status, which AppStart turns into signing in again. */
+  signedIn<T = { row_id: string; roles: string[] }>(): Promise<T>
   /** One Table's rows, for a screen that reads and writes them itself (#1554). */
   table(name: string): AppTable
 }
@@ -75,11 +78,18 @@ async function platformGet<T>(path: string): Promise<T> {
 }
 
 /** The client for one app, at one version: `app@version` is what the platform checks each call against. */
-export function appClient(app: string, version: string): AppClient {
+export function appClient(app: string, version: string, { storedSignIn = false }: { storedSignIn?: boolean } = {}): AppClient {
   const headers = { 'X-Featherbase-App-Version': `${app}@${version}` } as const
+  /** What every call carries. `storedSignIn` (#1561): the sign-in this browser tab stored (the Admin's own, `fc_token`)
+   *  goes ahead of the cookie, as Tasker, Tickets and Equipment have always sent it, so the page stays one account's
+   *  when the browser holds several. Dash and Forecasting go by the cookie alone. */
+  const sent = (): Record<string, string> => {
+    const token = storedSignIn && typeof localStorage !== 'undefined' ? localStorage.getItem('fc_token') : null
+    return token ? { ...headers, Authorization: `Bearer ${token}` } : headers
+  }
   async function post<T>(kind: 'app_reads' | 'app_actions', name: string, body: Record<string, unknown>, failed: string): Promise<T> {
     const response = await fetch(`/api/${kind}/${app}/${encodeURIComponent(name)}`, {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...sent() }, body: JSON.stringify(body),
     })
     const answer = await response.json().catch(() => ({})) as Refusal & { result?: T }
     reloadIfViewAsEnded(response.status, answer)
@@ -89,7 +99,7 @@ export function appClient(app: string, version: string): AppClient {
   /** A platform route called for one of the app's Tables: the same header, refusals and View as reload. */
   async function platform<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      headers: { 'Content-Type': 'application/json', ...sent() }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const answer = await response.json().catch(() => ({})) as Refusal
     reloadIfViewAsEnded(response.status, answer)
     if (!response.ok) throw new ApiError(answer.error?.message ?? 'Request failed', response.status)
@@ -127,7 +137,7 @@ export function appClient(app: string, version: string): AppClient {
         form.set('is_private', '1')
         form.set('ref_table', name)
         // no Content-Type: the browser writes the form's own, with its boundary
-        const response = await fetch('/api/upload_file', { method: 'POST', credentials: 'same-origin', headers, body: form })
+        const response = await fetch('/api/upload_file', { method: 'POST', credentials: 'same-origin', headers: sent(), body: form })
         const answer = await response.json().catch(() => ({})) as Refusal & { file_url?: string }
         if (!response.ok) throw new ApiError(answer.error?.message ?? 'Could not upload the file', response.status)
         return String(answer.file_url)
@@ -138,6 +148,7 @@ export function appClient(app: string, version: string): AppClient {
   return {
     headers,
     table,
+    signedIn: () => platform('/api/whoami'),
     read: (name, payload = {}) => post('app_reads', name, { payload }, 'Request failed'),
     async act(name, payload, { key = crypto.randomUUID() } = {}) {
       // #1222: while a tester views as someone, the page is for looking only.
@@ -158,10 +169,6 @@ export function appClient(app: string, version: string): AppClient {
  *  An app whose Tables are read within a person's places asks this first: someone with none reads those Tables as
  *  empty, and the page says "you have no access", never "nothing is loaded yet". A failed answer is thrown. */
 export const myPlaces = async (): Promise<number> => (await platformGet<{ places: number }>('/api/my_places')).places
-
-/** #1561: who is signed in, as the platform says (row_id, roles, theme and so on); an app's first read. A lapsed
- *  sign-in is thrown with its status, which AppStart turns into signing in again. */
-export const signedIn = <T = { row_id: string; roles: string[] }>(): Promise<T> => platformGet<T>('/api/whoami')
 
 /** #1240: another app on this instance, at the version the instance runs now (a browser must name the version of
  *  the app it calls). Null when that app isn't running here. */
