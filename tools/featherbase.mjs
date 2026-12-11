@@ -109,8 +109,8 @@ async function main(argv) {
 
 /** No instance and no database: only the caller's folder, for its paths. */
 function validate(args) {
-  const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/validate-cli.ts', ...args], {
-    cwd: join(root, 'apps/server'), env: { ...process.env, FEATHERBASE_CALLER_CWD: process.cwd() }, stdio: 'inherit',
+  const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/validate-cli.ts', `--cwd=${process.cwd()}`, ...args], {
+    cwd: join(root, 'apps/server'), stdio: 'inherit',
   })
   if (result.error) throw new DevError('Could not start Featherbase. Run pnpm install, then try again.')
   process.exitCode = result.status ?? 1
