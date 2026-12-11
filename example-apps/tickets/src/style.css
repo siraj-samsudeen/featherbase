@@ -407,7 +407,8 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .then-wait input { width: auto; flex: none; margin: 0; }
 
 /* #1569: the queue as a table, its bulk bar, and Team Queues */
-.toolbar .layout-switch { margin-left: 0; }
+.toolbar .layout-switch { flex: none; margin-left: 0; }
+.toolbar select { min-width: 0; max-width: 170px; text-overflow: ellipsis; }
 .toolbar .layout-switch button { padding: 6px 12px; font-size: 13px; }
 .table-page, .team-page { flex: 1; min-height: 0; overflow: auto; background: var(--color-surface); }
 .queue-table-wrap { min-width: 0; }
@@ -432,10 +433,34 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .team-queues td { font-variant-numeric: tabular-nums; }
 .team-queues .cell-load > span { display: flex; gap: 10px; align-items: center; }
 .team-queues .cell-load .link-button { min-width: 24px; font-weight: 600; text-align: left; }
-.toolbar input[type='search'] { min-width: 180px; }
+.toolbar input[type='search'] { min-width: 140px; }
 .load-bar { display: inline-block; width: 120px; height: 6px; border-radius: 3px; background: var(--color-fill); }
 .load-bar span { display: block; height: 100%; border-radius: 3px; background: var(--color-count-bar); }
 /* A ticket opened from the table takes the whole width. */
 .split.opened { grid-template-columns: minmax(0, 1fr); }
 .split.opened .ticket-list { display: none; }
 .back-to-table { display: inline-block; margin-bottom: 10px; }
+
+/* #1575: the ticket in three zones: the queue, the conversation, and its properties at the right */
+.case-layout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 24px; align-items: start; }
+.case-main { min-width: 0; }
+.properties { position: sticky; top: 0; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card, 10px); background: var(--color-surface); }
+.properties h3 { margin: 4px 0 0; color: var(--color-ink-muted); font-size: 12px; font-weight: 600; }
+.properties .ticket-facts { display: grid; gap: 10px; }
+.properties .ticket-facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.properties .ticket-facts dd { font-size: 13px; }
+.properties .ticket-facts select { width: 100%; max-width: none; }
+.properties .assignee-fact { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.properties .assign-confirm { display: grid; gap: 8px; margin: 0; }
+.next-step { display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-control); background: var(--color-fill); border-left: 3px solid var(--color-border-control); }
+.next-step .next-kicker { color: var(--color-ink-muted); font-size: 11px; font-weight: 600; }
+.next-step strong { font-size: 15px; }
+.next-step .next-words { color: var(--color-ink-muted); font-size: 13px; }
+.next-step .primary { justify-self: start; margin-top: 6px; }
+.next-step.next-late { border-left-color: var(--color-negative); background: var(--color-negative-tint); }
+.next-step.next-paused { border-left-color: var(--color-opportunity); background: var(--color-opportunity-tint); }
+.next-step.next-met { border-left-color: var(--color-positive); }
+@media (width < 75rem) {
+  .case-layout { grid-template-columns: minmax(0, 1fr); }
+  .properties { position: static; order: -1; }
+}

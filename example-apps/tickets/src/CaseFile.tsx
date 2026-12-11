@@ -16,7 +16,7 @@ import { ago, configuredTypes, display, fields, kindLabel, person, short, stateL
 import { Label, Structured, TypeSelect } from './ticket-fields'
 import { REPORT_FEEDBACK } from './report-feedback'
 import { ReportFeedbackFacts } from './report-feedback-facts'
-import { StatePill, status } from './ticket-state'
+import { StatePill, isDone, status } from './ticket-state'
 import { RulesCard, type Rule } from './rules'
 import { CoveredRowsCard, coveredFact, type Covered } from './covered-rows'
 import { SubTicketsCard, TicketLink, subTicketsFact } from './sub-tickets'
@@ -624,6 +624,34 @@ function Reword({ original, mutate, busy, close }: { original: string; mutate: M
     </form>
   )
 }
+// #1575: the one thing the ticket needs now, and when. It reads the same facts the panel lists under it.
+export function nextStep(ticket: Ticket, support: boolean, mine: boolean): { title: string; words: string; tone: string } {
+  if (isDone(ticket)) return { title: 'Done', words: `This ticket is ${stateLabel(ticket.ticket_state).toLowerCase()}.`, tone: 'met' }
+  const waited = ticket.waiting_since ? ` for ${span(Date.now() - Date.parse(ticket.waiting_since))}` : ''
+  if (ticket.waiting_on === 'Requester')
+    return mine && !support
+      ? { title: 'Your reply is needed', words: `Support has been waiting${waited}. Reply under the updates.`, tone: 'late' }
+      : { title: 'Waiting on the requester', words: `No answer yet${waited}. The resolve-by time is paused.`, tone: 'paused' }
+  if (ticket.waiting_on) return { title: 'Waiting on a third party', words: `Nothing to do here until they answer${waited ? `; waiting${waited}` : ''}.`, tone: 'paused' }
+  if (!ticket.assigned_to) return support
+    ? { title: 'Needs an owner', words: 'Nobody has taken this ticket yet.', tone: 'late' }
+    : { title: 'With support', words: 'Support has not picked this up yet.', tone: 'due' }
+  const reply = replyTarget(ticket), resolve = resolveTarget(ticket)
+  if (ticket.reply_by && !ticket.first_reply_at) return { title: support ? 'Send the first reply' : 'Waiting for a first reply', words: reply.words, tone: reply.tone }
+  if (ticket.resolve_by) return { title: support ? 'Resolve it' : 'Being worked on', words: resolve.words, tone: resolve.tone }
+  return { title: support ? 'Work it to done' : 'Being worked on', words: `In ${stateLabel(ticket.ticket_state)}.`, tone: 'due' }
+}
+function NextStep({ ticket, support, mine, take, busy }: { ticket: Ticket; support: boolean; mine: boolean; take?: () => void; busy: boolean }) {
+  const step = nextStep(ticket, support, mine)
+  return (
+    <section className={`next-step next-${step.tone}`} aria-label="Next step">
+      <span className="next-kicker">Next Step</span>
+      <strong>{step.title}</strong>
+      <span className="next-words">{step.words}</span>
+      {take && <button type="button" className="primary" disabled={busy} onClick={take}>Assign to me</button>}
+    </section>
+  )
+}
 export function CaseFile({
   detail,
   session,
@@ -741,7 +769,8 @@ export function CaseFile({
       ?.focus({ preventScroll: true })
   }, [focus])
   return (
-    <>
+    <div className="case-layout">
+    <div className="case-main">
       <header className="ticket-header" aria-label="Ticket">
         <div className="ticket-kicker">
           {short(ticket.row_id)} · {kindLabel(ticket.kind)}
@@ -751,166 +780,6 @@ export function CaseFile({
           <h2>{ticket.title}</h2>
           <StatePill ticket={ticket} />
         </div>
-        {/* #1233 (UX spec 3): who raised it, who has it, when it last moved; people link to their record. */}
-        <dl className="ticket-facts">
-          <div>
-            <dt>Raised By</dt>
-            <dd><RecordLink table="Person" rowId={ticket.owner} name={person(ticket.owner)} canOpen={openPeople.has(ticket.owner)} /></dd>
-          </div>
-          <div>
-            <dt id="assigned-to-label">Assigned To</dt>
-            <dd className="assignee-fact">
-              {support && (changing || picked !== current) ? (
-                <>
-                  <select
-                    aria-labelledby="assigned-to-label"
-                    value={picked}
-                    disabled={busy}
-                    autoFocus
-                    onChange={(e) => setPicked(e.target.value)}
-                  >
-                    <option value="">Unassigned</option>
-                    {current && !people.some((p) => p.row_id === current) && (
-                      <option value={current}>{person(current)}</option>
-                    )}
-                    {people.map((p) => (
-                      <option key={p.row_id} value={p.row_id}>{p.full_name}</option>
-                    ))}
-                  </select>
-                  {picked === current && (
-                    <button type="button" className="link-button quiet" onClick={() => setChanging(false)}>Cancel</button>
-                  )}
-                </>
-              ) : (
-                <>
-                  {ticket.assigned_to
-                    ? <RecordLink table="Person" rowId={ticket.assigned_to} name={person(ticket.assigned_to)} canOpen={openPeople.has(ticket.assigned_to)} />
-                    : <span>Unassigned</span>}
-                  {/* #1535: taking a ticket is one click, not a pick and a confirm. */}
-                  {support && current !== me && people.some((p) => p.row_id === me) && (
-                    <button type="button" className="link-button quiet" disabled={busy} onClick={() => void mutate('edit', { assigned_to: me })}>Assign to me</button>
-                  )}
-                  {support && (
-                    <button type="button" className="link-button quiet" aria-label="Change the assignee" disabled={busy} onClick={() => setChanging(true)}>Change</button>
-                  )}
-                </>
-              )}
-            </dd>
-          </div>
-          {typeof ticket.created_at === 'string' && (
-            <div>
-              <dt>Raised</dt>
-              <dd className="elapsed" title={time(ticket.created_at)}>{ago(ticket.created_at)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Updated</dt>
-            <dd className="elapsed" title={time(ticket.updated_at)}>{ago(ticket.updated_at)}</dd>
-          </div>
-          {/* #1553: its priority (support sets it), how long it has been in this state, who it waits on, and its two targets. */}
-          <div>
-            <dt id="priority-label">Priority</dt>
-            <dd>
-              {support ? (
-                <select className={`fact-select priority-${(ticket.priority ?? 'Normal').toLowerCase()}`} aria-labelledby="priority-label" value={ticket.priority ?? 'Normal'} disabled={busy}
-                  onChange={(e) => void mutate('edit', { priority: e.target.value })}>
-                  {(session.priorities ?? ['Urgent', 'High', 'Normal', 'Low']).map((p) => <option key={p}>{p}</option>)}
-                </select>
-              ) : (
-                <span className={`priority-${(ticket.priority ?? 'Normal').toLowerCase()}`}>{ticket.priority ?? 'Normal'}</span>
-              )}
-            </dd>
-          </div>
-          {ticket.state_changed_at && (
-            <div>
-              <dt>In This State</dt>
-              <dd className="elapsed" title={`Since ${time(ticket.state_changed_at)}`}>{span(Date.now() - Date.parse(ticket.state_changed_at))}</dd>
-            </div>
-          )}
-          {(support ? !resolved : !!waitingWords(ticket)) && (
-            <div>
-              <dt id="waiting-label">Waiting On</dt>
-              <dd>
-                {support ? (
-                  <select className="fact-select" aria-labelledby="waiting-label" value={ticket.waiting_on ?? ''} disabled={busy}
-                    onChange={(e) => void mutate('edit', { waiting_on: e.target.value || null })}>
-                    <option value="">Nobody</option>
-                    {(session.waiting_on ?? ['Requester', 'Third party']).map((w) => <option key={w}>{w}</option>)}
-                  </select>
-                ) : (
-                  <span>{ticket.waiting_on}</span>
-                )}
-                {ticket.waiting_since && ticket.waiting_on && <span className="fact-note"> for {span(Date.now() - Date.parse(ticket.waiting_since))}</span>}
-              </dd>
-            </div>
-          )}
-          {ticket.reply_by && (
-            <div>
-              <dt>First Reply</dt>
-              <dd className={`target target-${replyTarget(ticket).tone}`} title={`Target: ${time(ticket.reply_by)}${ticket.first_reply_at ? ` · replied ${time(ticket.first_reply_at)}` : ''}`}>{replyTarget(ticket).words}</dd>
-            </div>
-          )}
-          {ticket.resolve_by && (
-            <div>
-              <dt>Resolve By</dt>
-              <dd className={`target target-${resolveTarget(ticket).tone}`} title={`Target: ${time(ticket.resolve_by)}`}>
-                {resolveTarget(ticket).tone === 'due' || resolveTarget(ticket).tone === 'late' ? `${time(ticket.resolve_by)} · ` : ''}{resolveTarget(ticket).words}
-              </dd>
-            </div>
-          )}
-          {parent && (
-            <div>
-              <dt>Part Of</dt>
-              <dd><TicketLink ticket={parent} open={open} /></dd>
-            </div>
-          )}
-          {children.length > 0 && (
-            <div>
-              <dt>Sub-tickets</dt>
-              <dd>
-                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'sub-tickets', at: Date.now() }) }}>
-                  {subTicketsFact(children)}
-                </button>
-              </dd>
-            </div>
-          )}
-          {covered && covered.total > 0 && (
-            <div>
-              <dt>Records To Fix</dt>
-              <dd>
-                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'covered-rows', at: Date.now() }) }}>
-                  {coveredFact(covered)}
-                </button>
-              </dd>
-            </div>
-          )}
-        </dl>
-        {support && picked !== current && (
-          <div className="assign-confirm" role="group" aria-label="Confirm the assignee">
-            <span>
-              {picked === ''
-                ? 'Remove the assignee?'
-                : picked === me
-                  ? 'Assign to yourself?'
-                  : `Assign to ${people.find((p) => p.row_id === picked)?.full_name ?? person(picked)} and email them?`}
-            </span>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={async () => {
-                // A refused save (someone changed the ticket first) keeps nothing.
-                if (!(await mutate('edit', { assigned_to: picked || null }))) setPicked(current)
-              }}
-            >
-              {/* The button names the act the row asks about. */}
-              {picked === '' ? 'Remove' : 'Assign'}
-            </button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { setPicked(current); setChanging(false) }}>
-              Cancel
-            </button>
-          </div>
-        )}
         {/* #1463: where this ticket's work is done, as its details give it (a path on this site; the server checks it). */}
         {openLink && (
           <a className="open-link" href={openLink.href} target="_blank" rel="noreferrer">{openLink.label} →</a>
@@ -1403,6 +1272,177 @@ export function CaseFile({
             </div>
           ))}
       </section>
-    </>
+    </div>
+    {/* #1575: what the ticket is, beside the conversation: its next step, then its properties. */}
+    <aside className="properties" aria-label="Properties">
+      <NextStep ticket={ticket} support={support} mine={ticket.owner === me} busy={busy}
+        take={support && !ticket.assigned_to && people.some((p) => p.row_id === me) ? () => void mutate('edit', { assigned_to: me }) : undefined} />
+      <h3>Properties</h3>
+        {/* #1233 (UX spec 3): who raised it, who has it, when it last moved; people link to their record. */}
+        <dl className="ticket-facts">
+          <div>
+            <dt>Status</dt>
+            <dd><StatePill ticket={ticket} /></dd>
+          </div>
+          <div>
+            <dt>Raised By</dt>
+            <dd><RecordLink table="Person" rowId={ticket.owner} name={person(ticket.owner)} canOpen={openPeople.has(ticket.owner)} /></dd>
+          </div>
+          <div>
+            <dt id="assigned-to-label">Assigned To</dt>
+            <dd className="assignee-fact">
+              {support && (changing || picked !== current) ? (
+                <>
+                  <select
+                    aria-labelledby="assigned-to-label"
+                    value={picked}
+                    disabled={busy}
+                    autoFocus
+                    onChange={(e) => setPicked(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {current && !people.some((p) => p.row_id === current) && (
+                      <option value={current}>{person(current)}</option>
+                    )}
+                    {people.map((p) => (
+                      <option key={p.row_id} value={p.row_id}>{p.full_name}</option>
+                    ))}
+                  </select>
+                  {picked === current && (
+                    <button type="button" className="link-button quiet" onClick={() => setChanging(false)}>Cancel</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {ticket.assigned_to
+                    ? <RecordLink table="Person" rowId={ticket.assigned_to} name={person(ticket.assigned_to)} canOpen={openPeople.has(ticket.assigned_to)} />
+                    : <span>Unassigned</span>}
+                  {/* #1535: taking a ticket is one click, not a pick and a confirm. An unassigned ticket offers it in its next step. */}
+                  {support && current && current !== me && people.some((p) => p.row_id === me) && (
+                    <button type="button" className="link-button quiet" disabled={busy} onClick={() => void mutate('edit', { assigned_to: me })}>Assign to me</button>
+                  )}
+                  {support && (
+                    <button type="button" className="link-button quiet" aria-label="Change the assignee" disabled={busy} onClick={() => setChanging(true)}>Change</button>
+                  )}
+                </>
+              )}
+            </dd>
+          </div>
+          {typeof ticket.created_at === 'string' && (
+            <div>
+              <dt>Raised</dt>
+              <dd className="elapsed" title={time(ticket.created_at)}>{ago(ticket.created_at)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Updated</dt>
+            <dd className="elapsed" title={time(ticket.updated_at)}>{ago(ticket.updated_at)}</dd>
+          </div>
+          {/* #1553: its priority (support sets it), how long it has been in this state, who it waits on, and its two targets. */}
+          <div>
+            <dt id="priority-label">Priority</dt>
+            <dd>
+              {support ? (
+                <select className={`fact-select priority-${(ticket.priority ?? 'Normal').toLowerCase()}`} aria-labelledby="priority-label" value={ticket.priority ?? 'Normal'} disabled={busy}
+                  onChange={(e) => void mutate('edit', { priority: e.target.value })}>
+                  {(session.priorities ?? ['Urgent', 'High', 'Normal', 'Low']).map((p) => <option key={p}>{p}</option>)}
+                </select>
+              ) : (
+                <span className={`priority-${(ticket.priority ?? 'Normal').toLowerCase()}`}>{ticket.priority ?? 'Normal'}</span>
+              )}
+            </dd>
+          </div>
+          {ticket.state_changed_at && (
+            <div>
+              <dt>In This State</dt>
+              <dd className="elapsed" title={`Since ${time(ticket.state_changed_at)}`}>{span(Date.now() - Date.parse(ticket.state_changed_at))}</dd>
+            </div>
+          )}
+          {(support ? !resolved : !!waitingWords(ticket)) && (
+            <div>
+              <dt id="waiting-label">Waiting On</dt>
+              <dd>
+                {support ? (
+                  <select className="fact-select" aria-labelledby="waiting-label" value={ticket.waiting_on ?? ''} disabled={busy}
+                    onChange={(e) => void mutate('edit', { waiting_on: e.target.value || null })}>
+                    <option value="">Nobody</option>
+                    {(session.waiting_on ?? ['Requester', 'Third party']).map((w) => <option key={w}>{w}</option>)}
+                  </select>
+                ) : (
+                  <span>{ticket.waiting_on}</span>
+                )}
+                {ticket.waiting_since && ticket.waiting_on && <span className="fact-note"> for {span(Date.now() - Date.parse(ticket.waiting_since))}</span>}
+              </dd>
+            </div>
+          )}
+          {ticket.reply_by && (
+            <div>
+              <dt>First Reply</dt>
+              <dd className={`target target-${replyTarget(ticket).tone}`} title={`Target: ${time(ticket.reply_by)}${ticket.first_reply_at ? ` · replied ${time(ticket.first_reply_at)}` : ''}`}>{replyTarget(ticket).words}</dd>
+            </div>
+          )}
+          {ticket.resolve_by && (
+            <div>
+              <dt>Resolve By</dt>
+              <dd className={`target target-${resolveTarget(ticket).tone}`} title={`Target: ${time(ticket.resolve_by)}`}>
+                {resolveTarget(ticket).tone === 'due' || resolveTarget(ticket).tone === 'late' ? `${time(ticket.resolve_by)} · ` : ''}{resolveTarget(ticket).words}
+              </dd>
+            </div>
+          )}
+          {parent && (
+            <div>
+              <dt>Part Of</dt>
+              <dd><TicketLink ticket={parent} open={open} /></dd>
+            </div>
+          )}
+          {children.length > 0 && (
+            <div>
+              <dt>Sub-tickets</dt>
+              <dd>
+                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'sub-tickets', at: Date.now() }) }}>
+                  {subTicketsFact(children)}
+                </button>
+              </dd>
+            </div>
+          )}
+          {covered && covered.total > 0 && (
+            <div>
+              <dt>Records To Fix</dt>
+              <dd>
+                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'covered-rows', at: Date.now() }) }}>
+                  {coveredFact(covered)}
+                </button>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {support && picked !== current && (
+          <div className="assign-confirm" role="group" aria-label="Confirm the assignee">
+            <span>
+              {picked === ''
+                ? 'Remove the assignee?'
+                : picked === me
+                  ? 'Assign to yourself?'
+                  : `Assign to ${people.find((p) => p.row_id === picked)?.full_name ?? person(picked)} and email them?`}
+            </span>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                // A refused save (someone changed the ticket first) keeps nothing.
+                if (!(await mutate('edit', { assigned_to: picked || null }))) setPicked(current)
+              }}
+            >
+              {/* The button names the act the row asks about. */}
+              {picked === '' ? 'Remove' : 'Assign'}
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => { setPicked(current); setChanging(false) }}>
+              Cancel
+            </button>
+          </div>
+        )}
+    </aside>
+    </div>
   )
 }
