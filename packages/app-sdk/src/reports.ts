@@ -3,4 +3,4 @@
 //
 // A door of its own, beside the package's main one: an app's server bundles what it imports, and this
 // reaches one file that imports nothing. The main door would bundle every shape the platform checks.
-export { reportsGiven, type EveryReport, type GrantHolder, type GrantReceiver, type GrantRoute, type ReportBundleMember, type ReportGrant } from 'shared/src/report-grants'
+export { grantHeldBy, grantKey, grantRows, reportsGiven, reportsGivenIn, type GrantRowsReader, type GrantTables, type ReadGrant, type EveryReport, type GrantHolder, type GrantReceiver, type GrantRoute, type ReportBundleMember, type ReportGrant } from 'shared/src/report-grants'
