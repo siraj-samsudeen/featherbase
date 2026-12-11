@@ -383,8 +383,9 @@ describe('tickets-workspace', () => {
       await ticketOpens(selectTicket(session, raised.row_id))
       expect(facts()).toHaveTextContent('Unassigned')
     })
-    await step('the user takes the ticket', () => fireEvent.click(within(facts() as HTMLElement).getByRole('button', { name: 'Assign to me' })))
+    // #1575: an unassigned ticket offers it in the Properties panel's next step.
+    await step('the user takes the ticket', () => fireEvent.click(within(screen.getByRole('complementary', { name: 'Properties' })).getByRole('button', { name: 'Assign to me' })))
     await step('the ticket is assigned to the user', () => waitFor(() => expect(facts()).toHaveTextContent('Support'), { timeout: 8000 }))
-    await step('taking it is no longer offered', () => expect(within(facts() as HTMLElement).queryByRole('button', { name: 'Assign to me' })).toBeNull())
+    await step('taking it is no longer offered', () => expect(within(screen.getByRole('complementary', { name: 'Properties' })).queryByRole('button', { name: 'Assign to me' })).toBeNull())
   })
 })

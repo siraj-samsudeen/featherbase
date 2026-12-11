@@ -27,14 +27,14 @@ const pastTargets = (ticket: Ticket) => {
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
   return sql`update tickets.ticket set reply_by = ${hourAgo}, resolve_by = ${hourAgo} where row_id = ${ticket.row_id}`
 }
-const header = () => screen.getByRole('banner', { name: 'Ticket' })
 /** A fact of the ticket's header, by its name. */
-const fact = (name: string) => within(header()).getAllByRole('term').find(dt => dt.textContent === name)?.nextElementSibling as HTMLElement | undefined
+const panel = () => screen.getByRole('complementary', { name: 'Properties' })
+const fact = (name: string) => within(panel()).getAllByRole('term').find(dt => dt.textContent === name)?.nextElementSibling as HTMLElement | undefined
 const line = () => within(screen.getByRole('main')).getAllByRole('button').find(el => el.classList.contains('ticket') && el.textContent?.includes(TITLE))!
 const flags = () => [...line().querySelectorAll('.flag')].map(el => el.textContent ?? '')
 const navRow = (name: RegExp) => [...sidebar().querySelectorAll(':scope > :is(button, a)')].find(el => name.test(el.textContent ?? '')) as HTMLElement | undefined
 const thread = () => within(screen.getByRole('list', { name: 'Updates' })).getAllByRole('listitem').map(item => item.textContent ?? '')
-const choose = (label: string, value: string) => fireEvent.change(within(header()).getByRole('combobox', { name: label }), { target: { value } })
+const choose = (label: string, value: string) => fireEvent.change(within(panel()).getByRole('combobox', { name: label }), { target: { value } })
 /** The view lists the ticket, and counts it. */
 async function viewLists(name: RegExp) {
   const row = await waitFor(() => { const found = navRow(name); expect(found, `the shared navigation lists ${name}`).toBeTruthy(); return found! }, { timeout: 8000 })
@@ -47,15 +47,15 @@ describe('tickets-priority-and-targets', () => {
     const t = new Tickets(admin, createUser)
     await step(RAISED, async () => { await raise(t); await openAs(t, 'Support') })
     await step('the user sets its priority to Urgent', () => {
-      expect(within(header()).getByRole('combobox', { name: 'Priority' })).toHaveValue('Normal')
+      expect(within(panel()).getByRole('combobox', { name: 'Priority' })).toHaveValue('Normal')
       choose('Priority', 'Urgent')
     })
-    await step('the ticket shows Urgent', () => waitFor(() => expect(within(header()).getByRole('combobox', { name: 'Priority' })).toHaveValue('Urgent'), { timeout: 8000 }))
+    await step('the ticket shows Urgent', () => waitFor(() => expect(within(panel()).getByRole('combobox', { name: 'Priority' })).toHaveValue('Urgent'), { timeout: 8000 }))
     await step('its line in the queue is marked Urgent', () => waitFor(() => expect(flags()).toContain('Urgent'), { timeout: 8000 }))
     await step('Anjali opens the ticket', () => openAs(t, 'Anjali'))
     await step('Anjali sees Urgent and cannot change it', () => {
       expect(fact('Priority')).toHaveTextContent('Urgent')
-      expect(within(header()).queryByRole('combobox', { name: 'Priority' })).toBeNull()
+      expect(within(panel()).queryByRole('combobox', { name: 'Priority' })).toBeNull()
     })
   })
 
@@ -64,7 +64,7 @@ describe('tickets-priority-and-targets', () => {
     await step(RAISED, async () => { await raise(t); await openAs(t, 'Support') })
     await step('the user marks it as waiting on the requester', () => choose('Waiting On', 'Requester'))
     await step('the ticket and its line in the queue say it is waiting on the requester', async () => {
-      await waitFor(() => expect(within(header()).getByRole('combobox', { name: 'Waiting On' })).toHaveValue('Requester'), { timeout: 8000 })
+      await waitFor(() => expect(within(panel()).getByRole('combobox', { name: 'Waiting On' })).toHaveValue('Requester'), { timeout: 8000 })
       await waitFor(() => expect(flags().some(flag => /^Waiting on the requester · \d+m$/.test(flag)), flags().join(', ')).toBe(true), { timeout: 8000 })
     })
     await step('the view of tickets waiting on a requester lists it', () => viewLists(/^Waiting On Requester\s*1\s*$/))
@@ -79,7 +79,7 @@ describe('tickets-priority-and-targets', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Post update' }))
     })
     await step('the ticket says it is waiting on the requester', async () => {
-      await waitFor(() => expect(within(header()).getByRole('combobox', { name: 'Waiting On' })).toHaveValue('Requester'), { timeout: 8000 })
+      await waitFor(() => expect(within(panel()).getByRole('combobox', { name: 'Waiting On' })).toHaveValue('Requester'), { timeout: 8000 })
       // One step records the wait once, beside the question.
       expect(thread().some(text => text.includes('Which month do you need?'))).toBe(true)
       expect(thread().filter(text => /Waiting on/.test(text))).toHaveLength(1)
