@@ -6,7 +6,7 @@ import { tableSlug } from 'shared'
 import { ApiError, api, getSessionUser } from '../lib/api'
 import { renameTableInRecents } from '../lib/recents'
 
-// #871: rename a custom Table. The server carries its rows, history, links,
+// #871, #1523: rename a custom or an app's Table. The server carries its rows, history, links,
 // permissions and saved views; the list reopens under the new name.
 export function RenameTable({ table, noun }: { table: string; noun: 'Table' | 'view' }) {
   const queryClient = useQueryClient()

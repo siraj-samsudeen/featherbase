@@ -2,6 +2,7 @@ import { expect, describe } from 'vitest'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { test } from './pg-test'
+import { scenarioFor } from './scenario'
 import { committedTest } from './pg-test-shared'
 import { discoverPackages } from '../src/runtime-packages'
 import { loadInstalledApps } from '../src/apps'
@@ -12,6 +13,8 @@ import { invalidateMeta } from '../src/meta'
 import { makeTaskerV2 } from '../../../tools/tasker-upgrade-fixture.mjs'
 import { expectRefused, expectStatus } from './fixtures'
 import type { TestClient } from 'feather-testing-postgres'
+
+const scenario = scenarioFor(test, 'trusted-runtime-packages')
 
 async function targetPackage() {
   const directory = await mkdtemp(resolve('test/.upgrade-'))
@@ -266,7 +269,7 @@ describe('runtime upgrades', () => {
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
-  test('malformed, incompatible, skipped, changed permissions and undeclared destructive changes fail closed', async ({ admin }) => {
+  test('malformed, incompatible, skipped and undeclared destructive changes fail closed', async ({ admin }) => {
     const source = resolve('../..', 'test-apps/other')
     const { directory, manifest } = await targetPackage()
     try {
@@ -286,8 +289,6 @@ describe('runtime upgrades', () => {
       }
       for (const changed of [
         { ...manifest, migrations: [{ ...manifest.migrations[0], fromVersion: '1.5.0' }] },
-        // #437: withdrawing a grant is allowed; adding one never is.
-        { ...manifest, permissions: [...manifest.permissions, { table: 'Comment', role: 'All', operations: { read: '*' } }] },
         { ...manifest, tables: manifest.tables.map((t: { columns: unknown[] }) => ({ ...t, columns: t.columns.slice(1) })) },
       ]) {
         await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(changed))
@@ -620,12 +621,46 @@ describe('an upgrade that declares a new role', () => {
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
-  test("a grant to the app's own role on a Table the app doesn't own is refused", async ({ admin }) => {
-    const { directory } = await upgradeTo(admin, manifest => ({ ...manifest, roles: ['Task Auditor'],
-      permissions: [...(manifest.permissions as unknown[]), { table: 'Role', role: 'Task Auditor', operations: { read: '*', update: '*' } }] }))
+  // #1523: any rule a version adds is applied, whatever the role or Table, and listed first.
+  scenario('A rule for everyone shows before it applies', async ({ admin, createUser }, step) => {
+    const everyone = { table: 'other.task', role: 'All', operations: { read: '*', update: '*' } }
+    let upgrade!: { directory: string; source: string }
+    let plan!: { planId: string; permissions: unknown }
+    await step('an installed app whose version lets every signed-in person read its tasks', async () => {
+      upgrade = await upgradeTo(admin, manifest => ({ ...manifest, permissions: [...(manifest.permissions as unknown[]), everyone] }))
+    })
     try {
-      await expect(admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })).rejects.toMatchObject({ status: 417,
-        message: expect.stringContaining('Permission or package identity changes are unsupported') })
+      await step('the user previews a version that lets every signed-in person edit them', async () => {
+        plan = await admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })
+      })
+      await step('the preview lists that rule', () => expect(plan.permissions).toEqual([{ grant: everyone }]))
+      await step('after the upgrade every signed-in person can edit the tasks', async () => {
+        await admin.post('/api/save_row', { table: 'other.task', row: { row_id: 't1', quantity: 1 } })
+        await admin.post('/api/upgrade_app', { name: 'other', version: '2.0.0', planId: plan.planId })
+        await discoverPackages([upgrade.source, upgrade.directory])
+        await loadInstalledApps()
+        await admin.post('/api/activate_app_upgrade', { name: 'other', version: '2.0.0' })
+        const person = await createUser({ roles: [] })
+        const headers = { 'X-Featherbase-App-Version': 'other@2.0.0' }
+        const current = await (await person.fetch('/api/table/other.task/t1', { headers })).json() as { updated_at: string }
+        await expectStatus(await person.fetch('/api/save_row', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({ table: 'other.task', row: { row_id: 't1', quantity: 2, updated_at: current.updated_at } }) }), 201)
+        expect(await sql`select quantity from other.task where row_id = 't1'`).toEqual([{ quantity: 2 }])
+      })
+      await step('the activity log records the rule added', async () => {
+        expect((await sql`select operation from activity_log where operation like 'app_grant_added other@2.0.0:%'`).map(row => row.operation))
+          .toEqual(['app_grant_added other@2.0.0: All read, update on other.task'])
+      })
+    } finally { await rm(upgrade.directory, { recursive: true, force: true }) }
+  })
+
+  test("a grant on a platform Table is applied and listed", async ({ admin }) => {
+    const reader = { table: 'Role', role: 'Task Auditor', operations: { read: '*' } }
+    const { directory } = await upgradeTo(admin, manifest => ({ ...manifest, roles: ['Task Auditor'],
+      permissions: [...(manifest.permissions as unknown[]), reader] }))
+    try {
+      const plan = await admin.post<{ permissions: unknown }>('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })
+      expect(plan.permissions).toEqual([{ grant: reader }])
     } finally { await rm(directory, { recursive: true, force: true }) }
   })
 
@@ -653,3 +688,44 @@ describe('an upgrade that declares a new role', () => {
     }
   })
 })
+
+// #1523: what an instance changed by hand on an app's Tables shows before the app's next upgrade.
+describe("differences from what an app declares", () => {
+  async function renamedTask(admin: TestClient, edit: (manifest: Record<string, unknown>) => Record<string, unknown>) {
+    const source = resolve('../..', 'test-apps/other')
+    const { directory, manifest } = await targetPackage()
+    await writeFile(resolve(directory, 'featherbase.json'), JSON.stringify(edit(manifest)))
+    await discoverPackages([source])
+    await admin.post('/api/install_app', { name: 'other' })
+    await admin.post(`/api/table_def/${encodeURIComponent('other.task')}/rename`, { to: 'job' })
+    await discoverPackages([source, directory])
+    await loadInstalledApps()
+    return directory
+  }
+
+  scenario('A renamed table shows in the next preview', async ({ admin }, step) => {
+    let directory = ''
+    let plan!: { differences: string[] }
+    await step("the user renamed an app's Task table to Job", async () => {
+      // A code-only next version: nothing in it touches the renamed Table.
+      directory = await renamedTask(admin, manifest => ({ ...manifest, tables: (manifest.tables as { columns: unknown[] }[]).map(t => ({ ...t, columns: t.columns.slice(0, -1) })),
+        migrations: [{ ...(manifest.migrations as { operations: unknown[] }[])[0], id: 'code_only', operations: [] }] }))
+    })
+    try {
+      await step("the user previews the app's next version", async () => {
+        plan = await admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })
+      })
+      await step("the preview says the app's Task table is missing", () => expect(plan.differences).toContain('other.task is missing'))
+      await step('it says Job is a table the app does not declare', () => expect(plan.differences).toContain('other.job is a table the app does not declare'))
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  test('a preview refused because of a difference names it', async ({ admin }) => {
+    const directory = await renamedTask(admin, manifest => manifest)
+    try {
+      await expect(admin.post('/api/preview_app_upgrade', { name: 'other', version: '2.0.0' })).rejects.toMatchObject({ status: 417,
+        message: expect.stringContaining('This instance differs from what other declares: other.task is missing; other.job is a table the app does not declare') })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+})
+

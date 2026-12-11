@@ -8,6 +8,7 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect } from 'vitest'
 import { test } from './pg-test'
+import { scenarioFor } from './scenario'
 import { expectApiError, makeTable } from './fixtures'
 import { sql } from '../src/db'
 import { drainJobs, jobRegistrant, registerJob, syncScheduledJobs } from '../src/jobs'
@@ -22,6 +23,7 @@ import { validateAppJobs } from '../src/app-jobs'
 const APP = 'fbjobsa'
 const SWEEP = `${APP}.sweep`
 const OVERREACH = `${APP}.overreach`
+const scenario = scenarioFor(test, 'trusted-runtime-packages')
 const SYSTEM = 'fbjobs-code'
 
 interface Job {
@@ -384,15 +386,27 @@ describe("a job follows its app's lifecycle", () => {
     expect(await row(SWEEP)).toMatchObject({ cadence: 'every 15 minutes' })
   })
 
-  test('an upgrade may not give a job a grant it did not have', async ({ admin }) => {
-    const v1 = await writeApp({ jobs: [overreach] })
-    expect(await discoverPackages([v1])).toEqual([])
-    await admin.post('/api/install_app', { name: APP })
-    const v2 = await writeApp({ version: '2.0.0', jobs: [{ ...overreach, grants: ['read_people', 'disable_people'] }],
-      migrations: [{ id: 'jobs_v2', fromVersion: '1.0.0', toVersion: '2.0.0', operations: [] }] })
-    await discoverPackages([v1, v2])
-    await expectApiError(admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' }),
-      { status: 417, message: expect.stringContaining(`The job ${OVERREACH} would gain disable_people; a job cannot gain access in an upgrade`) })
+  // #1523: a job may gain access in an upgrade; the preview lists the gain and the activity log records it.
+  scenario("A job's new right to disable people is listed", async ({ admin }, step) => {
+    let plan!: { planId: string; jobs: unknown[] }
+    await step('an installed app whose job may only see people', async () => {
+      const v1 = await writeApp({ jobs: [overreach] })
+      expect(await discoverPackages([v1])).toEqual([])
+      await admin.post('/api/install_app', { name: APP })
+      const v2 = await writeApp({ version: '2.0.0', jobs: [{ ...overreach, grants: ['read_people', 'disable_people'] }],
+        migrations: [{ id: 'jobs_v2', fromVersion: '1.0.0', toVersion: '2.0.0', operations: [] }] })
+      await discoverPackages([v1, v2])
+    })
+    await step('the user previews a version that lets the job disable people', async () => {
+      plan = await admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' })
+    })
+    await step('the preview lists the job gaining the right to disable people', () =>
+      expect(plan.jobs).toEqual([{ change: { name: 'overreach', grants: ['read_people', 'disable_people'], gains: ['disable_people'] } }]))
+    await step('once the upgrade is applied, the activity log records the gain', async () => {
+      await admin.post('/api/upgrade_app', { name: APP, version: '2.0.0', planId: plan.planId })
+      expect((await sql`select operation from activity_log where operation like 'app_job_access_added%'`).map(r => r.operation))
+        .toEqual([`app_job_access_added ${APP}@2.0.0: ${OVERREACH} gains disable_people`])
+    })
   })
 
   test("removing the app leaves a schedule of the same name that someone else holds, and its queued runs", async ({ admin }) => {
@@ -622,7 +636,7 @@ describe('a job that reads every row of its app\'s Tables', () => {
     expect(runs.peek_base).toMatchObject({ outcome: 'error', error: expect.stringContaining('The app has not declared column secret of Table Shop Store') })
   })
 
-  test('an upgrade cannot give a kept job every row of a Table', async ({ admin }) => {
+  test('an upgrade that gives a kept job every row of its Table lists it', async ({ admin }) => {
     const plain: Job = { name: 'read_all', cadence: 'daily', description: 'Reads every note.' }
     const v1 = await writeApp({ jobs: [plain], extra: PRIVATE })
     expect(await discoverPackages([v1])).toEqual([])
@@ -630,8 +644,8 @@ describe('a job that reads every row of its app\'s Tables', () => {
     const v2 = await writeApp({ version: '1.1.0', jobs: [readAll], extra: PRIVATE,
       migrations: [{ id: 'reads', fromVersion: '1.0.0', toVersion: '1.1.0', operations: [] }] })
     expect(await discoverPackages([v1, v2])).toEqual([])
-    await expectApiError(admin.post('/api/preview_app_upgrade', { name: APP, version: '1.1.0' }),
-      { status: 417, message: expect.stringContaining(`would gain every row of ${APP}.note`) })
+    expect(await admin.post('/api/preview_app_upgrade', { name: APP, version: '1.1.0' }))
+      .toMatchObject({ jobs: [{ change: { name: 'read_all', gains: [`every row of ${APP}.note`] } }] })
   })
 })
 
@@ -784,30 +798,30 @@ describe('a refusal never repeats what the app passed', () => {
   })
 })
 
-describe('an upgrade cannot widen what a kept job reads', () => {
+describe('an upgrade lists what a kept job gains', () => {
   const tidy: Job = { name: 'tidy', cadence: 'daily', description: 'Tidy notes.' }
   const v2 = (job: Job, extra: Record<string, unknown>) => writeApp({ version: '2.0.0', jobs: [job], extra,
     migrations: [{ id: 'jobs_v2', fromVersion: '1.0.0', toVersion: '2.0.0', operations: [] }] })
 
-  test('a kept job may not gain a dataset', async ({ admin }) => {
+  test('a kept job gains a dataset, listed', async ({ admin }) => {
     const datasets = { datasets: [{ name: 'exits', store: 'json', source: 'fbjobs-warehouse', query: 'select code, store from exits',
       columns: [{ name: 'code', type: 'text' }, { name: 'store', type: 'text' }], keys: ['code'], filters: { store: 'store' } }] }
     const v1 = await writeApp({ jobs: [tidy], extra: datasets })
     expect(await discoverPackages([v1])).toEqual([])
     await admin.post('/api/install_app', { name: APP })
     expect(await discoverPackages([v1, await v2({ ...tidy, datasets: ['exits'] }, datasets)])).toEqual([])
-    await expectApiError(admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' }),
-      { status: 417, message: expect.stringContaining(`The job ${APP}.tidy would gain the dataset exits; a job cannot gain access in an upgrade`) })
+    expect(await admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' }))
+      .toMatchObject({ jobs: [{ change: { name: 'tidy', gains: ['the dataset exits'] } }] })
   })
 
-  test('a kept job may not gain an optional secret', async ({ admin }) => {
+  test('a kept job gains an optional secret, listed', async ({ admin }) => {
     const secrets = { secrets: [{ name: 'FBJOBS_OPTIONAL', optional: true }] }
     const v1 = await writeApp({ jobs: [tidy], extra: secrets })
     expect(await discoverPackages([v1])).toEqual([])
     await admin.post('/api/install_app', { name: APP })
     expect(await discoverPackages([v1, await v2({ ...tidy, needs: ['FBJOBS_OPTIONAL'] }, secrets)])).toEqual([])
-    await expectApiError(admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' }),
-      { status: 417, message: expect.stringContaining(`The job ${APP}.tidy would gain the secret FBJOBS_OPTIONAL; a job cannot gain access in an upgrade`) })
+    expect(await admin.post('/api/preview_app_upgrade', { name: APP, version: '2.0.0' }))
+      .toMatchObject({ jobs: [{ change: { name: 'tidy', gains: ['the secret FBJOBS_OPTIONAL'] } }] })
   })
 })
 

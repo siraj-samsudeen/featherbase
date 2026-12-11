@@ -130,11 +130,12 @@ describe('#871: renaming a custom Table', () => {
     expect(await admin.get(`${url('Trn sap plant')}/PLANT-8151`)).toMatchObject({ city: 'Chennai' })
   })
 
-  test('a Table an installed app lists is not renamed here', async ({ admin }) => {
+  // #1523: a Table an installed app lists is renamed too, and the app's ledger follows it.
+  test('a Table an installed app lists is renamed, and the app follows it', async ({ admin }) => {
     await plants(admin)
     await sql`insert into installed_app (name, tables) values ('trnapp', ${sql.json([OLD])})`
-    await expectApiError(rename(admin, OLD, NEW), { status: 417, message: expect.stringContaining('belongs to the installed app trnapp') })
-    expect(await admin.get(`${url(OLD)}:meta`)).toMatchObject({ name: OLD })
+    await rename(admin, OLD, NEW)
+    expect(await sql`select tables from installed_app where name = 'trnapp'`).toEqual([{ tables: [NEW] }])
   })
 
   test('a request without a new name is refused', async ({ admin }) => {

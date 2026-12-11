@@ -8,7 +8,7 @@ import { resolve } from 'node:path'
 import { afterAll, describe, expect, vi } from 'vitest'
 import type { TestClient } from 'feather-testing-postgres'
 import { test } from './pg-test'
-import { discoverPackages, upgradeMayGrant } from '../src/runtime-packages'
+import { discoverPackages } from '../src/runtime-packages'
 import { validateScopedTables } from '../src/app-scoped-tables'
 import { validateAppJobs } from '../src/app-jobs'
 import { isAppsOwnTable, registerAppTables } from '../src/app-own-tables'
@@ -18,6 +18,8 @@ import { sql } from '../src/db'
 import { grantRole } from './fixtures'
 import { replayForward } from '../src/runtime-migrations'
 import { captureIO } from './command-io'
+import { renameTable } from '../src/table-rename'
+import { appTableDifferences } from '../src/app-differences'
 
 const dirs: string[] = []
 
@@ -258,11 +260,6 @@ describe('a plainly named Table counts as the app\'s own', () => {
       .toThrow('The scoped Table Person is not one of the app\'s own Tables')
   })
 
-  test('an upgrade may grant its own role on it, never on a platform Table', () => {
-    const manifest = { roles: ['Places Clerk'], tables: [site] }
-    expect(upgradeMayGrant('places', manifest, { role: 'Places Clerk', table: 'Site' })).toBe(true)
-    expect(upgradeMayGrant('places', manifest, { role: 'Places Clerk', table: 'Comment' })).toBe(false)
-  })
 
   test('a job may read every row of it', () => {
     const manifest = { server: 'server.mjs', tables: [site], jobs: [{ name: 'count_sites', cadence: '1 day', description: 'Counts sites', readsAllRows: ['Site'] }] }
@@ -275,5 +272,36 @@ describe('a plainly named Table counts as the app\'s own', () => {
     expect(isAppsOwnTable('places', 'places.zone')).toBe(true)
     expect(isAppsOwnTable('places', 'Comment')).toBe(false)
     expect(isAppsOwnTable('other', 'Site')).toBe(false)
+  })
+})
+
+// #1523 after #1524: an app's plainly named Table is renamed like any Table
+// the instance made: its new name stays plain, and it stays the app's.
+describe("renaming an app's plainly named Table", () => {
+  test('keeps the name plain, the app as owner, the rows, the link to it and the app\'s ledger', async ({ admin }) => {
+    await handMadeSite(admin)
+    await install(admin, await appPackage('places', '0.1.0', [declaredSite]), 'places')
+    await admin.post(`/api/table_def/Site/rename`, { to: 'Location' })
+
+    expect(await sql`select name, owner_app, physical_relation from table_def where name in ('Site', 'Location', 'places.Location')`)
+      .toEqual([{ name: 'Location', owner_app: 'places', physical_relation: 'location' }])
+    expect(await sql`select row_id, region from featherbase.location order by row_id`).toHaveLength(3)
+    expect(await sql`select reference_table from column_def where parent = 'Employee' and column_name = 'site'`).toEqual([{ reference_table: 'Location' }])
+    expect(await sql`select tables from installed_app where name = 'places'`).toEqual([{ tables: ['Location'] }])
+  })
+
+  test('refuses a new name with an app prefix', async ({ admin }) => {
+    await handMadeSite(admin)
+    await install(admin, await appPackage('places', '0.1.0', [declaredSite]), 'places')
+    await expect(renameTable('Site', 'places.location')).rejects.toMatchObject({ type: 'ValidationError' })
+    expect(await sql`select name from table_def where owner_app = 'places'`).toEqual([{ name: 'Site' }])
+  })
+})
+
+describe("the differences from what an app declares cover a Table it took over", () => {
+  test("the instance's own column on Site is listed", async ({ admin }) => {
+    await handMadeSite(admin)
+    await install(admin, await appPackage('places', '0.1.0', [declaredSite]), 'places')
+    expect(await appTableDifferences('places', [declaredSite])).toEqual(['Site.region is a column the app does not declare'])
   })
 })

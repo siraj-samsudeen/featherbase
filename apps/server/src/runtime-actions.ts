@@ -129,7 +129,6 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     if ((meta.system && !(table === 'Comment' && appendComment)) || meta.data_source || meta.kind !== 'table'
       || meta.columns.some(column => column.column_type === 'Sub-table'))
       reject(`Table ${table} is not supported by transactional actions`)
-    if (meta.owner_app && meta.owner_app !== app) reject('Actions cannot access another application’s owned Tables')
     return meta
   }
   async function locked(table: string, rowId: string) {
@@ -203,7 +202,6 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
       // #1469: who owns a row and who reads it decide access, so neither changes while acting as someone.
       if (actingAs()) throw new AppError('PermissionError', NOT_WHILE_ACTING)
       const meta = await metaFor(table, false, true)
-      if (meta.owner_app !== app) reject('Actions may hand over only their owned rows')
       await assertSystemManager(user)
       if (!(await enabledPeople([person], user)).length) reject('A row is handed over only to an enabled person')
       await locked(table, id)
@@ -222,8 +220,7 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
     // The caller must read the row; a person who is not enabled is left out.
     setReaders: (table, id, people) => operation(async () => {
       if (actingAs()) throw new AppError('PermissionError', NOT_WHILE_ACTING)
-      const meta = await metaFor(table, false, true)
-      if (meta.owner_app !== app) reject('Actions may set readers only on their owned rows')
+      await metaFor(table, false, true)
       if (!Array.isArray(people) || people.some(person => typeof person !== 'string' || !person)) reject('Readers are a list of Person IDs')
       await locked(table, id)
       const asked = [...new Set(people)]
@@ -241,7 +238,7 @@ export function callerDocuments(app: string, allowed: string[], user: string, li
         await logActivity(user, `row_readers_set ${table} ${id}: +${added.length} -${gone.length}`.slice(0, 140))
     }),
     delete: (table, id, updatedAt) => operation(async () => {
-      if ((await metaFor(table, false, true)).owner_app !== app) reject('Actions may delete only their owned rows')
+      await metaFor(table, false, true)
       await locked(table, id)
       if (typeof updatedAt !== 'string') reject('Delete requires updatedAt')
       await deleteDoc(table, id, user, { expectUpdatedAt: updatedAt })
