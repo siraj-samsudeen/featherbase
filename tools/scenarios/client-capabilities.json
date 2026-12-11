@@ -1,0 +1,11 @@
+{
+  "client-apps/jeyarama": [
+    "app-navigation",
+    "asset-custody-and-transfers",
+    "asset-labels",
+    "asset-register",
+    "asset-repair-jobs",
+    "asset-verification-counts",
+    "jeyarama-assets-tagging"
+  ]
+}
