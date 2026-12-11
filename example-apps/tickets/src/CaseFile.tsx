@@ -628,14 +628,14 @@ function Reword({ original, mutate, busy, close }: { original: string; mutate: M
 export function nextStep(ticket: Ticket, support: boolean, mine: boolean): { title: string; words: string; tone: string } {
   if (isDone(ticket)) return { title: 'Done', words: `This ticket is ${stateLabel(ticket.ticket_state).toLowerCase()}.`, tone: 'met' }
   const waited = ticket.waiting_since ? ` for ${span(Date.now() - Date.parse(ticket.waiting_since))}` : ''
+  // For support an unowned ticket comes first, whatever else it waits on: the card offers to take it.
+  if (support && !ticket.assigned_to) return { title: 'Needs an owner', words: ticket.waiting_on ? `Nobody has taken this ticket yet. It is waiting on ${ticket.waiting_on === 'Requester' ? 'the requester' : 'a third party'}${waited}.` : 'Nobody has taken this ticket yet.', tone: 'late' }
   if (ticket.waiting_on === 'Requester')
     return mine && !support
       ? { title: 'Your reply is needed', words: `Support has been waiting${waited}. Reply under the updates.`, tone: 'late' }
       : { title: 'Waiting on the requester', words: `No answer yet${waited}. The resolve-by time is paused.`, tone: 'paused' }
   if (ticket.waiting_on) return { title: 'Waiting on a third party', words: `Nothing to do here until they answer${waited ? `; waiting${waited}` : ''}.`, tone: 'paused' }
-  if (!ticket.assigned_to) return support
-    ? { title: 'Needs an owner', words: 'Nobody has taken this ticket yet.', tone: 'late' }
-    : { title: 'With support', words: 'Support has not picked this up yet.', tone: 'due' }
+  if (!ticket.assigned_to) return { title: 'With support', words: 'Support has not picked this up yet.', tone: 'due' }
   const reply = replyTarget(ticket), resolve = resolveTarget(ticket)
   if (ticket.reply_by && !ticket.first_reply_at) return { title: support ? 'Send the first reply' : 'Waiting for a first reply', words: reply.words, tone: reply.tone }
   if (ticket.resolve_by) return { title: support ? 'Resolve it' : 'Being worked on', words: resolve.words, tone: resolve.tone }
