@@ -38,7 +38,17 @@ function readResults(files) {
   return outcomes;
 }
 
-function check({ scenarios = effectiveScenarios(), bound = scenarioBindings(), outcomes = new Map() } = {}) {
+/**
+ * The capabilities whose scenario tests live in a client's folder
+ * (client-apps/<client>/platform-suite), per tools/scenarios/client-capabilities.json,
+ * for the client folders that are not in this checkout (#1570). Their scenarios are
+ * tested where the client's apps are.
+ */
+function absentClientCapabilities(owned = require('./client-capabilities.json'), root = ROOT) {
+  return new Set(Object.entries(owned).filter(([folder]) => !fs.existsSync(path.join(root, folder))).flatMap(([, capabilities]) => capabilities));
+}
+
+function check({ scenarios = effectiveScenarios(), bound = scenarioBindings(), outcomes = new Map(), elsewhere = absentClientCapabilities() } = {}) {
   const { bindings, problems: bindingProblems } = bound;
   const problems = [...bindingProblems];
   const key = (cap, name) => `${cap} › ${name}`;
@@ -54,7 +64,7 @@ function check({ scenarios = effectiveScenarios(), bound = scenarioBindings(), o
 
   const rows = scenarios.map((s) => {
     const binding = byKey.get(key(s.capability, s.scenario));
-    const runner = !s.fenced ? 'prose' : binding ? 'vitest' : 'unbound';
+    const runner = !s.fenced ? 'prose' : binding ? 'vitest' : elsewhere.has(s.capability) ? 'elsewhere' : 'unbound';
     if (runner === 'unbound')
       problems.push(`${s.capability} › "${s.scenario}" (${s.file}:${s.line}) has no test; each fenced scenario needs a scenario(...) test`);
     return { ...s, runner, binding, outcome: outcomes.get(key(s.capability, s.scenario)) };
@@ -112,7 +122,7 @@ if (require.main === module) {
   fs.writeFileSync(path.join(out, 'index.html'), report(rows));
   const n = (runner) => rows.filter((r) => r.runner === runner).length;
   console.log(
-    `check-scenarios: ${rows.length} scenarios — ${n('vitest')} on Vitest, ${n('unbound')} unbound, ${n('prose')} prose. Report: scenarios-report/index.html`,
+    `check-scenarios: ${rows.length} scenarios — ${n('vitest')} on Vitest, ${n('unbound')} unbound, ${n('prose')} prose${n('elsewhere') ? `, ${n('elsewhere')} tested with a client's apps that are not in this checkout` : ''}. Report: scenarios-report/index.html`,
   );
   const failed = rows.filter((r) => r.outcome === 'failed');
   for (const r of failed) problems.push(`${r.capability} › "${r.scenario}" failed (${r.binding.file}:${r.binding.line})`);
@@ -122,4 +132,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { check, report, readResults };
+module.exports = { check, report, readResults, absentClientCapabilities };
