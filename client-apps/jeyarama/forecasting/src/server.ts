@@ -15,7 +15,7 @@ import { noticesFor } from './notices'
 import { livePerson, signedIn } from './signedIn'
 import { roleFor, roleForTotal, rolesOn, waitsForApproval, type Action, type LineAt, type Page } from './shared/can'
 import { parseBatch, type TotalLevel } from './shared/totals'
-import { myPlaces, plantsIn } from './scoped'
+import { plantsIn } from './scoped'
 
 type Row = Record<string, unknown>
 type Filter = [string, string, unknown]
@@ -395,8 +395,6 @@ export const reads = {
   /** Who the signed-in person is on the org chart (#1438): their Employee rows and Chief Executive jobs, so each
    *  manager's page opens for them; an administrator also gets every Chief Executive, to view RB Review as one. */
   signed_in: (ctx: { user: string; roles?: string[]; baseTables?: Context['baseTables'] }) => signedIn(ctx.baseTables, ctx.user, ctx.roles ?? [], todayIST()),
-  /** #1454: whether the person has any place on the org chart (the platform narrows every Table by them, scoped.ts). */
-  my_places: (ctx: Parameters<typeof myPlaces>[0]) => myPlaces(ctx),
 }
 export const validators = {
   'forecasting.forecast_change': prepareChange, 'forecasting.reason': prepareReason, 'forecasting.forecast_line_review': prepareLineReview, 'forecasting.forecast_question': prepareQuestion, 'forecasting.day_explanation': prepareDayExplanation }

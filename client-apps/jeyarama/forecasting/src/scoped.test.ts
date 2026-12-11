@@ -12,7 +12,6 @@ type Place = { label: string; filters: Record<string, string[]>; basis?: string 
 const SHARED = new URL('../../../../packages/shared/src/person-scope.ts', import.meta.url).href
 const { rowWithinPlaces } = (await import(/* @vite-ignore */ SHARED)) as { rowWithinPlaces(mapping: Record<string, string>, places: Place[], row: Row): boolean }
 import manifest from '../featherbase.json'
-import { NO_PLACES, myPlaces } from './scoped'
 
 const ON = '2026-12-05'
 // Two stores in the North cluster (East region), one in the South (West).
@@ -100,11 +99,9 @@ describe('the lines each person reads', () => {
   it('someone who is staff in one section and Team Leader of another reads both', async () => {
     expect(await linesFor(await placesOf([{ job: 'Staff', site: 'AAA', section: 'AAA-GF-Tops' }, { job: 'Team Leader', site: 'AAA', section: 'AAA-FF-Toys' }]))).toEqual(['9901 Tops', '9901 Toys'])
   })
-  it('someone the org chart gives no place reads nothing, and is told they have no access', async () => {
+  it('someone the org chart gives no place reads nothing', async () => {
     expect(await placesOf([{ job: 'Head office staff', site: 'AAA' }])).toEqual([])
     expect(await linesFor([])).toEqual([])
-    expect(() => myPlaces({ authorization: { places: [] }, reject: (m: string): never => { throw new Error(m) } })).toThrow(NO_PLACES)
-    expect(myPlaces({ authorization: { places: [{}, {}] }, reject: (m: string): never => { throw new Error(m) } })).toEqual({ places: 2 })
   })
   it('a place the Table cannot apply adds nothing (fail closed)', async () => {
     expect(await linesFor([{ label: 'odd', filters: { store: ['9901'], line: ['L1'] } }])).toEqual([])

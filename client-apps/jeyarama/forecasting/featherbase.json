@@ -2563,6 +2563,12 @@
       "fromVersion": "0.20.11",
       "toVersion": "0.20.12",
       "operations": []
+    },
+    {
+      "id": "my_places_from_the_platform",
+      "fromVersion": "0.20.12",
+      "toVersion": "0.20.13",
+      "operations": []
     }
   ],
   "tables": [
@@ -4995,18 +5001,6 @@
       "signed_in": {
         "policy": {
           "kind": "table"
-        },
-        "authorization": {
-          "kind": "generic"
-        }
-      },
-      "my_places": {
-        "policy": {
-          "kind": "person_scope",
-          "readRoles": [
-            "Forecasting Member"
-          ],
-          "actionRoles": []
         },
         "authorization": {
           "kind": "generic"
