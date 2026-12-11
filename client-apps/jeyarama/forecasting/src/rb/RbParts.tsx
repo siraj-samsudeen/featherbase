@@ -8,7 +8,7 @@ import { ProposalCard } from '../shared/Proposals'
 import { LINE_TABLE } from '../shared/ReviewTree'
 import type { ProposalItem } from '../shared/review'
 import type { CrumbStep, StoreProgress } from './rbModel'
-import { Writes } from '../shared/LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 /** The prototype's "Sample" mark: what is made up until the app records it. */
 export const Sample = ({ text }: { text: string }) => <Hover text={text}><Chip hue="grey" compact>Sample</Chip></Hover>

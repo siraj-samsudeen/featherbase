@@ -2533,6 +2533,12 @@
       "fromVersion": "0.20.6",
       "toVersion": "0.20.7",
       "operations": []
+    },
+    {
+      "id": "view_as_guard_from_shop_floor",
+      "fromVersion": "0.20.7",
+      "toVersion": "0.20.8",
+      "operations": []
     }
   ],
   "tables": [

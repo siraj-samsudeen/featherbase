@@ -30,7 +30,7 @@ import '../shared/forecasting.css'
 import './categoryHead.css'
 import { can, mayChangeTotal, type Action } from '../shared/can'
 import { actorOf, lineAt } from '../shared/seat'
-import { Writes } from '../shared/LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 /** One row of views, Help last (the prototype's views()): Your Categories, Approvals, the Store Map, Furthest From Plan. */
 const SCREENS = ['categories', 'approvals', 'map', 'furthest', 'help']
