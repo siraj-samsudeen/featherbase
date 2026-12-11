@@ -1,4 +1,4 @@
-// Your sections and Waiting for your approval, rendered in a DOM (jsdom from apps/web), with the
+// Your sections and Waiting for your approval, rendered in a DOM (jsdom), with the
 // platform's answers played by a stand-in `fetch`. The rules themselves are proved on the real
 // platform in platform-test/my-sections.test.ts. Made-up people and stores.
 import { createRequire } from 'node:module'
@@ -17,8 +17,7 @@ let answers: Record<string, unknown> = {}
 let teardown: () => void = () => {}
 
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?view=sections' })
   const added: string[] = []

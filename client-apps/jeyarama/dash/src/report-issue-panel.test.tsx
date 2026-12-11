@@ -1,5 +1,5 @@
-// #1240: "Report an issue" closed mid-Send and opened again. Rendered in a DOM (jsdom from
-// apps/web); Tickets is played by a stand-in `fetch` that keeps tickets by idempotency key, as the
+// #1240: "Report an issue" closed mid-Send and opened again. Rendered in a DOM (jsdom);
+// Tickets is played by a stand-in `fetch` that keeps tickets by idempotency key, as the
 // platform does (it replays a key it has seen). Tickets' own replay is proved on the real platform
 // in apps/server/test/tickets-report-feedback.test.ts. Made-up people and stores.
 import { createRequire } from 'node:module'
@@ -32,8 +32,7 @@ function create(body: { idempotencyKey: string; payload: { details: { problem: s
 }
 
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?report=sales&store=9901' })
   const added: string[] = []

@@ -1,5 +1,5 @@
 // #1245: who runs a store, under the area's title: its Store Manager and Cluster Managers, each a link.
-// Rendered in a DOM (jsdom from apps/web). Made-up people.
+// Rendered in a DOM (jsdom). Made-up people.
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -9,8 +9,7 @@ vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
 
 let teardown: () => void = () => {}
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?view=store' })
   const added: string[] = []

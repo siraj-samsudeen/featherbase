@@ -1,4 +1,4 @@
-// The report page rendered by React, in a DOM (jsdom from this repository's apps/web: no test
+// The report page rendered by React, in a DOM (jsdom: no test
 // dependency of the app's own), with the platform's reads played
 // by a stand-in `fetch` (the network boundary). Codex round 8: choosing a store invalidates the
 // previous store's answers AT ONCE, so an answer that lands between the choice and React's
@@ -24,8 +24,7 @@ let holdsAnswer = false
 
 beforeAll(() => {
   // This repository's root (client-apps/jeyarama/dash/src → four levels up), with `pnpm install` run.
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/dash/?store=9901' })
   const added: string[] = []

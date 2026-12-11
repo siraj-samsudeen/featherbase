@@ -1,5 +1,5 @@
-// #1246: a category head's Buyer Sections and the master data team's decisions, rendered in a DOM (jsdom
-// from apps/web) with the platform's answers played by a stand-in fetch. Made-up people and codes.
+// #1246: a category head's Buyer Sections and the master data team's decisions, rendered in a DOM (jsdom)
+// with the platform's answers played by a stand-in fetch. Made-up people and codes.
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import type { ReactElement } from 'react'
@@ -11,8 +11,7 @@ vi.mock('@featherbase/shop-floor/icons', async importOriginal =>
 let teardown: () => void = () => {}
 const calls: { name: string; payload: Record<string, unknown> }[] = []
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => { window: Record<string, unknown> & { close(): void } } }
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?view=store' })
   const added: string[] = []

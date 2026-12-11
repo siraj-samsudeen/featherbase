@@ -1,4 +1,4 @@
-// #1218, #1340: Dash's business roles pages (Explain A Person, Who Would Gain Or Lose Access, the roles grid), rendered in a DOM (jsdom from apps/web) with the platform's answers
+// #1218, #1340: Dash's business roles pages (Explain A Person, Who Would Gain Or Lose Access, the roles grid), rendered in a DOM (jsdom) with the platform's answers
 // played by a stand-in `fetch`; the reads themselves are proved in business-roles-server.test.ts and
 // platform-test/business-roles.test.ts. Made-up people and stores.
 import { createRequire } from 'node:module'
@@ -21,8 +21,7 @@ let teardown: () => void = () => {}
 let dom: { window: Record<string, unknown> & { close(): void } }
 
 beforeAll(() => {
-  const checkout = resolve(import.meta.dirname, '../../../..')
-  const require = createRequire(resolve(checkout, 'apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => typeof dom }
   dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/dash/?view=explain&person=sm' })
   const added: string[] = []
