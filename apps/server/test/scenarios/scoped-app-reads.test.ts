@@ -6,7 +6,7 @@ import type { TestClient } from 'feather-testing-postgres'
 import { test } from '../pg-test'
 import { scenarioFor } from '../scenario'
 import { expectRefused } from '../fixtures'
-import { ANSWER, ids, installed, list, removeScopedFolders, withPlaces } from '../scoped-proof-app'
+import { ANSWER, NORTH_AND_SOUTH_KIDS, ids, installed, list, removeScopedFolders, withPlaces } from '../scoped-proof-app'
 
 const scenario = scenarioFor(test, 'scoped-app-reads')
 afterEach(removeScopedFolders)
@@ -66,6 +66,28 @@ describe('scoped-app-reads', () => {
       let change!: Promise<unknown>
       await step('the reader changes an answer at store "9002"', () => { change = save(reader, { row_id: 'elsewhere', updated_at: current.updated_at, body: 'changed' }) })
       await step('the change is refused', () => expectRefused(change, 403))
+    })
+  })
+  const asked = (client: TestClient) => client.get<{ places: number }>('/api/my_places')
+  scenario('Someone with places is told how many', async ({ admin, createUser }, step) => {
+    await installed(admin)
+    const reader = await createUser({ roles: ['Answer Reader'] })
+    await withPlaces(NORTH_AND_SOUTH_KIDS, async () => {
+      await step('the org chart gives the reader two places')
+      let answer!: { places: number }
+      await step('the reader asks how many places they have', async () => { answer = await asked(reader) })
+      await step('the answer is 2', () => expect(answer).toEqual({ places: 2 }))
+    })
+  })
+
+  scenario('Someone with no places is told none', async ({ admin, createUser }, step) => {
+    await installed(admin)
+    const reader = await createUser({ roles: ['Answer Reader'] })
+    await withPlaces([], async () => {
+      await step('the org chart gives the reader no place')
+      let answer!: { places: number }
+      await step('the reader asks how many places they have', async () => { answer = await asked(reader) })
+      await step('the answer is 0', () => expect(answer).toEqual({ places: 0 }))
     })
   })
 })

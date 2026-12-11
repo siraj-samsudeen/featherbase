@@ -1,7 +1,7 @@
 // #1536: one client for an app's page to talk to the platform, in Shop Floor, instead of one written per app.
 // The platform is played by a stand-in `fetch`; the app is a made-up one, "orders".
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, runningApp, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
+import { ApiError, VIEWING_AS_ATTRIBUTE, VIEWING_ONLY, appClient, myPlaces, runningApp, startViewAs, viewAsOffer } from '@featherbase/shop-floor/app-client'
 
 type Answer = { status: number; body?: unknown }
 const sent = () => vi.mocked(fetch).mock.calls.map(([path, init]) => ({
@@ -260,5 +260,19 @@ describe("a Table's rows, from an app's page", () => {
     serve(() => ({ status: 409, body: { error: { message: 'View as has ended. Reload the page.' } } }))
     await lines.save({}).catch(() => {})
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+// #1559: an app whose Tables are read within a person's places asks the platform whether they have any.
+describe('how many places the person has', () => {
+  it("is the platform's answer", async () => {
+    stub({ '/api/my_places': { status: 200, body: { places: 3 } } })
+    expect(await myPlaces()).toBe(3)
+    stub({ '/api/my_places': { status: 200, body: { places: 0 } } })
+    expect(await myPlaces()).toBe(0)
+  })
+  it('a failed answer is thrown, never read as none: a lapsed sign-in still signs in again', async () => {
+    stub({ '/api/my_places': { status: 401 } })
+    expect(await myPlaces().catch(e => e)).toMatchObject({ status: 401 })
   })
 })

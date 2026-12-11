@@ -138,6 +138,11 @@ export function appClient(app: string, version: string): AppClient {
   }
 }
 
+/** #1559: how many places the instance's org chart gives the signed-in person (under View as, the person viewed).
+ *  An app whose Tables are read within a person's places asks this first: someone with none reads those Tables as
+ *  empty, and the page says "you have no access", never "nothing is loaded yet". A failed answer is thrown. */
+export const myPlaces = async (): Promise<number> => (await platformGet<{ places: number }>('/api/my_places')).places
+
 /** #1240: another app on this instance, at the version the instance runs now (a browser must name the version of
  *  the app it calls). Null when that app isn't running here. */
 export async function runningApp(app: string): Promise<AppClient | null> {
