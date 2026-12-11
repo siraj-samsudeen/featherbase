@@ -6,7 +6,7 @@ import {
   useState,
 } from 'react'
 import { createRoot } from 'react-dom/client'
-import { THEME_CHANGE_EVENT, paintTheme } from '@featherbase/shop-floor/theme'
+import { followBarTheme } from '@featherbase/shop-floor/theme'
 import { useSidebarRows, type SidebarIcon, type SidebarItem } from '@featherbase/shop-floor/sidebar'
 import {
   action,
@@ -454,12 +454,5 @@ function App() {
     </div>
   )
 }
-// The shared top bar tells the page which theme it painted: on <html> once it
-// has painted, and with an event on each change.
-const painted = document.documentElement.getAttribute('data-featherbase-theme')
-paintTheme(painted === 'light' || painted === 'dark' ? painted : 'device')
-window.addEventListener(THEME_CHANGE_EVENT, (event) => {
-  const theme = (event as CustomEvent<{ theme: 'light' | 'dark' }>).detail?.theme
-  if (theme === 'light' || theme === 'dark') paintTheme(theme)
-})
+followBarTheme()
 createRoot(document.getElementById('root')!).render(<App />)

@@ -1,4 +1,9 @@
+// Tickets' calls into the platform: Shop Floor's app client (#1536, #1571), named for Tickets. The version header and
+// the refusals are the client's; this file keeps Tickets' own types and names.
+import { ApiError, appClient } from '@featherbase/shop-floor/app-client'
 import { version } from '../package.json'
+
+export { ApiError }
 export type Ticket = {
   row_id: string
   title: string
@@ -32,50 +37,25 @@ export type Detail = {
   names?: Record<string, string>
   [key: string]: unknown
 }
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message)
+const tickets = appClient('tickets', version, { storedSignIn: true })
+
+/** A lapsed sign-in, whenever it is noticed: sign in again and come back to Tickets. */
+async function signedInStill<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      window.location.assign('/featherbase/login?next=%2Ftickets%2F')
+      throw new ApiError('Sign in to continue.', 401)
+    }
+    throw error
   }
-}
-async function request<T>(path: string, body: unknown): Promise<T> {
-  const token = localStorage.getItem('fc_token')
-  const response = await fetch(path, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Featherbase-App-Version': `tickets@${version}`,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  })
-  if (response.status === 401) {
-    window.location.assign('/featherbase/login?next=%2Ftickets%2F')
-    throw new ApiError('Sign in to continue.', 401)
-  }
-  const data = await response.json().catch(() => null)
-  if (!response.ok)
-    throw new ApiError(
-      data?.error?.message ??
-        data?.message ??
-        `Request failed (${response.status}). Please try again.`,
-      response.status,
-    )
-  return data.result as T
 }
 export async function read<T>(name: string, payload: object = {}): Promise<T> {
-  return (
-    await request<{ answer: T }>(`/api/app_reads/tickets/${name}`, { payload })
-  ).answer
+  return (await signedInStill(tickets.read<{ answer: T }>(name, payload as Record<string, unknown>))).answer
 }
 export function action(name: string, payload: object) {
-  return request<{ ticket: Ticket }>(`/api/app_actions/tickets/${name}`, {
-    idempotencyKey: crypto.randomUUID(),
-    payload,
-  })
+  return signedInStill(tickets.act<{ ticket: Ticket }>(name, payload as Record<string, unknown>))
 }
 type Capabilities = { manage?: boolean; tables?: string[] }
 let capabilities: { token: string | null; answer: Promise<Capabilities> } | undefined
@@ -83,14 +63,7 @@ let capabilities: { token: string | null; answer: Promise<Capabilities> } | unde
 function platformCapabilities(): Promise<Capabilities> {
   const token = localStorage.getItem('fc_token')
   if (capabilities?.token === token) return capabilities.answer
-  const answer = (async () => {
-    const response = await fetch('/api/whoami', {
-      credentials: 'same-origin',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => null)
-    if (!response?.ok) return {}
-    return ((await response.json()) as { capabilities?: Capabilities }).capabilities ?? {}
-  })()
+  const answer = tickets.signedIn<{ capabilities?: Capabilities }>().then(me => me.capabilities ?? {}, () => ({}))
   capabilities = { token, answer }
   return answer
 }
