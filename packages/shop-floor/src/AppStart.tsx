@@ -15,9 +15,10 @@ type Stage = { at: 'opening' | 'no-data' | 'no-access' | 'failed' } | { at: 'ope
 /** Where a person signs in, coming back to the address they were at. */
 const signInAgain = () => { location.href = `/featherbase/login?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}` }
 
-export function AppStart({ ready, app, opening = 'Opening…', noAccess, noData, refused }: {
-  /** The app's first reads: whether there is anything to show. A refusal it throws decides what the page says. */
-  ready: () => Promise<'open' | 'no-data'>
+export function AppStart({ ready, app, opening = 'Opening…', noAccess, noData }: {
+  /** The app's first reads: whether there is anything to show, or the app is not open to this person (they have no
+   *  place, say: `myPlaces()` in the app client). A refusal it throws decides what the page says too. */
+  ready: () => Promise<'open' | 'no-data' | 'no-access'>
   /** The app's screen, fetched only once the page opens. */
   app: () => Promise<ComponentType>
   /** What the page says while the first reads are out. */
@@ -26,8 +27,6 @@ export function AppStart({ ready, app, opening = 'Opening…', noAccess, noData,
   noAccess: Words
   /** The app's words for "nothing is loaded yet". Needed only if `ready` can answer 'no-data'. */
   noData?: Words
-  /** A refusal that is not a 403 but still means "no access", which only the app can tell (a person with no place). */
-  refused?: (error: unknown) => boolean
 }) {
   const [stage, setStage] = useState<Stage>({ at: 'opening' })
   // once: the reads are the app's first, and a retry is a reload
@@ -36,13 +35,14 @@ export function AppStart({ ready, app, opening = 'Opening…', noAccess, noData,
     const show = (next: Stage) => { if (live) setStage(next) }
     void (async () => {
       try {
-        if ((await ready()) === 'no-data') return show({ at: 'no-data' })
+        const found = await ready()
+        if (found !== 'open') return show({ at: found })
         const App = await app()
         show({ at: 'open', App })
       } catch (error) {
         const status = (error as { status?: number } | null)?.status
         if (status === 401) return signInAgain()
-        show({ at: status === 403 || refused?.(error) ? 'no-access' : 'failed' })
+        show({ at: status === 403 ? 'no-access' : 'failed' })
       }
     })()
     return () => { live = false }

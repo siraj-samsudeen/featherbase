@@ -9,6 +9,7 @@ import { appCatalog, closedApps, appBar, packageFailures, runPackageAction, runP
 import { appLibraryCatalog, prepareAndInstallApp } from './app-library'
 import { activeRuntimeVersions, appOperation } from './app-lifecycle'
 import { who, type Env } from './route-context'
+import { placesOf } from './place-scope'
 import { explainRecord, whyOffer } from './why'
 import { describeRows, previewAction } from './record-facts'
 import { workedOutFor } from './worked-out'
@@ -41,6 +42,13 @@ appRoutes.get('/api/app_catalog/closed', async (c) => {
 appRoutes.get('/api/app_bar/:app', async (c) => {
   c.header('Cache-Control', 'no-store')
   return c.json(await appBar(c.req.param('app'), who(c), c.req.query()))
+})
+// #1559: how many places the instance's org chart gives the signed-in person (under View as, the person viewed), so
+// an app's page can tell "you have no access" from "nothing is loaded yet" without a read of its own. None, never a
+// refusal, with no provider, one not set up or failing, or one that gives them nothing. Nothing about anyone else.
+appRoutes.get('/api/my_places', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  return c.json({ places: (await placesOf(who(c))).length })
 })
 // Authenticated bootstrap contains identities only, never manager metadata.
 appRoutes.get('/api/runtime_app_versions', async (c) => {
