@@ -5,14 +5,14 @@ import { createRequire } from 'node:module'
 import { afterAll, beforeAll, describe, expect } from 'vitest'
 import { act } from 'react'
 import type { Root } from 'react-dom/client'
-import { app } from '../../../../apps/server/src/index'
-import { test as sandboxed, isTestDatabaseOpen } from '../../../../apps/server/test/pg-test-shared'
-import { sql } from '../../../../apps/server/src/db'
-import { withNamedVariable } from '../../../../apps/server/src/env'
-import { tableRelation } from '../../../../apps/server/src/table-engine'
+import { app } from '@featherbase/app-test-kit'
+import { test as sandboxed, isTestDatabaseOpen } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
+import { withNamedVariable } from '@featherbase/app-test-kit'
+import { tableRelation } from '@featherbase/app-test-kit'
 import { setupDash } from './dash'
 
-const require = createRequire(new URL('../../../../apps/web/package.json', import.meta.url))
+const require = createRequire(import.meta.url)
 const { JSDOM } = require('jsdom') as { JSDOM: new (html: string, options: { url: string }) => {
   window: Window & typeof globalThis; reconfigure(options: { url: string }): void
 } }

@@ -2,8 +2,8 @@
 // figures (#1366): the report is its Dive, whose embed session page-test's MotherDuck stand-in mints.
 import { readFileSync } from 'node:fs'
 import { expect } from 'vitest'
-import type { CreateUserFn, TestClient } from '../../../../apps/server/node_modules/feather-testing-postgres'
-import { discoverPackages } from '../../../../apps/server/src/runtime-packages'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
+import { discoverPackages } from '@featherbase/app-test-kit'
 // @ts-expect-error a plain .mjs module
 import { ACCESS_ROWS, BASE_TABLES, LINKED_TABLES, REPORT_ROWS } from '../platform-test/base-tables.mjs'
 

@@ -1,9 +1,9 @@
 // #1267: the platform asks Dash who people are, by real reads on the platform: an Employee row
 // that is Current makes an Employee, only Left rows a Former Employee, none an External person.
 // Dash answers only the platform's describe actor, never a person calling the read. Made-up people.
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { expect } from 'vitest'
-import { test as pgTest } from '../pg-test'
+import { test as pgTest } from '@featherbase/app-test-kit'
 import { APP_DIR, createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

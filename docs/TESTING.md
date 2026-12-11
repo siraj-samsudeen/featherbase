@@ -467,7 +467,7 @@ rm -rf coverage/tasker
 npm run test:coverage --prefix example-apps/tasker
 VITE_COVERAGE=true npm run build --prefix example-apps/tasker
 pnpm --filter web exec vitest run --config ../../tools/vitest.runtime-components.config.ts
-pnpm --filter server exec vitest run --config ../../example-apps/tasker/vitest.integration.config.ts
+pnpm --filter server exec vitest run --config ../../tools/vitest.tasker-integration.config.ts
 VITE_COVERAGE=true pnpm apps:prove
 # Run web coverage:e2e above before merging; it supplies the browser maps.
 npm run coverage:merged --prefix example-apps/tasker -- \

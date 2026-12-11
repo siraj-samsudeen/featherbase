@@ -1,0 +1,11 @@
+{
+  "//": [
+    "References that still leave an app by a relative path, per file (pnpm check:app-imports, #1538).",
+    "A count may only go down. Both reach a sibling folder of the same client, which sits beside the",
+    "app in the client's own repository too: its instance settings, and Dash's scope provider."
+  ],
+  "files": {
+    "client-apps/jeyarama/dash/src/instance-settings.test.ts": 1,
+    "client-apps/jeyarama/forecasting/src/scoped.test.ts": 1
+  }
+}

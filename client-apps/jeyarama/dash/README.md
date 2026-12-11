@@ -43,7 +43,7 @@ Log, written when its Dive's session is opened (#1366).
 | `src/report.ts` | the report's shared rules: the heading's reasons, the month choices and their periods, the store picker's labels |
 | `src/page.ts`, `src/app.tsx`, `src/main.tsx`, `index.html` | the report page (the Dive and the page's messages; `page.ts` holds its rules and the async guard), built by Vite to `dist/client` |
 | `platform-test/` | tests that run inside this repository's server test harness (`npm run test:platform`), the instance setup step they rely on |
-| `scripts/platform-test.sh` | the platform test runner |
+| `vitest.platform.config.ts`, `scripts/platform-app.mjs` | the platform tests' settings and the disposable app copy they load (`npm run test:platform`) |
 | `scripts/platform-loads-app.mts` | runs the platform's own app loader over this folder |
 | `scripts/seed-made-up.mts` | local development only: made-up core Tables, people and three reports, to see the page's states |
 | `scripts/dev-repin.sh` | local development only: re-pins a dev database's install after a server edit |
@@ -62,18 +62,16 @@ npm test
 npm run typecheck
 ```
 
-Some tests borrow from the repository around this folder: one runs the
-platform's own loader (what boot discovery and the release guard use) over the
-built folder, and one renders the page with `apps/web`'s jsdom. So run
-`pnpm install` at the root and build first.
-
-The platform tests run inside `apps/server`'s own test harness, against a test
-database of your own (the harness migrates it and empties its job queue):
+The platform tests (`platform-test/`, and the page test in `frontend-test/`)
+run the platform's own server in the test's process, through
+`@featherbase/app-test-kit`. They import nothing from the platform by path.
+They need a PostgreSQL test database of your own; the kit migrates it and
+empties its job queue before the first test:
 
 ```sh
 createdb -h 127.0.0.1 -U postgres dash_platform_test
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/dash_platform_test
-(cd ../../../apps/server && NODE_ENV=test pnpm migrate)
+npm run build                      # the tests install the built app
 npm run test:platform              # or: npm run test:platform -- provider.test.ts
 ```
 

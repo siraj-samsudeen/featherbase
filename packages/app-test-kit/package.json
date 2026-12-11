@@ -1,0 +1,21 @@
+{
+  "name": "@featherbase/app-test-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vitest": {
+      "types": "./vitest.d.mts",
+      "default": "./vitest.mjs"
+    },
+    "./global-setup": "./src/global-setup.ts"
+  },
+  "dependencies": {
+    "feather-testing-postgres": "0.4.0",
+    "server": "workspace:*"
+  },
+  "peerDependencies": {
+    "vitest": "^5.0.5"
+  }
+}
