@@ -2557,6 +2557,12 @@
       "fromVersion": "0.20.10",
       "toVersion": "0.20.11",
       "operations": []
+    },
+    {
+      "id": "app_start_from_shop_floor",
+      "fromVersion": "0.20.11",
+      "toVersion": "0.20.12",
+      "operations": []
     }
   ],
   "tables": [
