@@ -12,7 +12,7 @@ import {
   type Detail,
   type RecordData,
 } from './api'
-import { configuredTypes, display, fields, kindLabel, person, short, stateLabel, time, type TicketAction } from './ticket-words'
+import { ago, configuredTypes, display, fields, kindLabel, person, short, stateLabel, time, type TicketAction } from './ticket-words'
 import { Label, Structured, TypeSelect } from './ticket-fields'
 import { REPORT_FEEDBACK } from './report-feedback'
 import { ReportFeedbackFacts } from './report-feedback-facts'
@@ -106,6 +106,103 @@ function History({
   )
 }
 type Mutate = (name: string, payload: RecordData) => Promise<boolean>
+// #1535: one entry of the ticket's updates, whatever table it came from.
+type Update = { key: string; at: string; by: unknown; title: string; privacy: string; text?: unknown; rest: RecordData }
+const UPDATE_KEYS = ['row_id', 'ticket', 'kind', 'operation', 'action', 'text', 'actor', 'by', 'owner', 'at', 'created_at', 'creation']
+const updatesFrom = (events: RecordData[] | undefined, privacy: string, title?: string): Update[] =>
+  (events ?? []).map((event, i) => ({
+    key: String(event.row_id ?? `${privacy}-${i}`),
+    at: String(event.at ?? event.created_at ?? event.creation ?? ''),
+    by: event.actor ?? event.by ?? event.owner,
+    title: title ?? stateLabel(String(event.kind ?? event.operation ?? event.action ?? 'Update')),
+    privacy,
+    text: event.text,
+    rest: Object.fromEntries(Object.entries(event).filter(([key]) => !UPDATE_KEYS.includes(key))),
+  }))
+// What an update says. Words read as words; a record of what changed (an edit, a move) folds away,
+// so the thread reads as updates and the detail is one click from whoever wants it.
+function UpdateBody({ value }: { value: unknown }) {
+  if (value == null || value === '') return null
+  let record: RecordData | undefined
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) record = parsed as RecordData
+    } catch {
+      /* A public update is plain text. */
+    }
+  }
+  if (!record) return <p>{display(value)}</p>
+  const { text, ...rest } = record
+  const more = Object.values(rest).some((v) => v !== undefined && v !== null && v !== '')
+  return (
+    <>
+      {typeof text === 'string' && text && <p>{text}</p>}
+      {more && (
+        <details className="fine update-detail">
+          <summary>Details</summary>
+          <Facts values={rest} />
+        </details>
+      )}
+    </>
+  )
+}
+// #1535: everything said and done on the ticket, oldest first, each entry marked with who can read it.
+function Updates({ updates, openPeople }: { updates: Update[]; openPeople: Set<string> }) {
+  return (
+    <div className="timeline" role="list" aria-label="Updates">
+      {updates.map((update) => (
+        <div className="event" role="listitem" key={update.key}>
+          <div className="event-head">
+            <h4>{update.title}</h4>
+            <span className="event-by">
+              {typeof update.by === 'string' && update.by
+                ? <RecordLink table="Person" rowId={update.by} name={person(update.by)} canOpen={openPeople.has(update.by)} />
+                : person(update.by)}
+              {' · '}
+              <span className="elapsed" title={time(update.at)}>{ago(update.at)}</span>
+            </span>
+            <span className="privacy">{update.privacy}</span>
+          </div>
+          <UpdateBody value={update.text} />
+          <Facts values={update.rest} />
+        </div>
+      ))}
+    </div>
+  )
+}
+// #1535: support writes in one box; the switch says who will read it.
+function UpdateBox({ mode, setMode, mutate, busy, notePrivacy }: {
+  mode: 'public' | 'note'; setMode: (mode: 'public' | 'note') => void; mutate: Mutate; busy: boolean; notePrivacy: string
+}) {
+  const [text, setText] = useState('')
+  const label = mode === 'public' ? 'Public update' : 'Internal note'
+  return (
+    <form
+      className="card update-box"
+      aria-label="Write an update"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (!text.trim()) return
+        if (await mutate(mode === 'public' ? 'edit' : 'note', mode === 'public' ? { public_update: text } : { text })) setText('')
+      }}
+    >
+      <div className="segmented" role="group" aria-label="Who reads this update">
+        <button type="button" aria-pressed={mode === 'public'} className={mode === 'public' ? 'active' : ''} onClick={() => setMode('public')}>Public Update</button>
+        <button type="button" aria-pressed={mode === 'note'} className={mode === 'note' ? 'active' : ''} onClick={() => setMode('note')}>Internal Note</button>
+      </div>
+      {/* The header's Add note lands on the words, not on the switch. */}
+      <div id="action-note">
+      <textarea aria-label={label} required rows={3} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={mode === 'public' ? 'Tell the requester where this stands' : 'A note for the people working on this ticket'} />
+      </div>
+      <div className="update-box-foot">
+        <span className="privacy-hint">{mode === 'public' ? 'Read by everyone who can see this ticket' : notePrivacy}</span>
+        <button type="submit" className="primary" disabled={busy || !text.trim()}>{mode === 'public' ? 'Post update' : 'Save note'}</button>
+      </div>
+    </form>
+  )
+}
 function ActionForm({
   title,
   name,
@@ -237,7 +334,7 @@ function availableActions(now: {
     ...wording,
     { key: 'evidence', label: 'Record evidence', tab: 'Evidence', target: 'action-evidence' },
     { key: 'link', label: 'Link work', tab: 'Evidence', target: 'action-link' },
-    { key: 'note', label: 'Add note', tab: 'Activity', target: 'action-note' },
+    { key: 'note', label: 'Add note', tab: 'Request', target: 'action-note' },
     ...last,
   )
   return actions
@@ -528,7 +625,24 @@ export function CaseFile({
     me = typeof session.user === 'string' ? session.user : session.user.row_id
   const [picked, setPicked] = useState(current)
   // #1230: the requester and assignee link to their Person record for a viewer who may open it.
-  const openPeople = useOpenablePeople([ticket.owner, ticket.assigned_to])
+  // #1535: the updates of the ticket as one thread. Support's history already holds the status changes.
+  const openHistory = configured?.details_visible_to === 'everyone'
+  const notePrivacy = openHistory ? 'Everyone who can see this ticket' : 'Support only'
+  const seen = new Set<string>()
+  const updates = [
+    ...(typeof ticket.created_at === 'string'
+      ? [{ key: 'raised', at: ticket.created_at, by: ticket.owner, title: 'Ticket raised', privacy: 'Everyone who can see this ticket', rest: {} } as Update]
+      : []),
+    ...updatesFrom(detail.events, 'Public', 'Public update'),
+    ...updatesFrom(detail.privateEvents, support ? notePrivacy : 'Everyone who can see this ticket'),
+    ...(support ? [] : updatesFrom(detail.moveHistory as RecordData[] | undefined, 'Raiser, assignee and support')),
+  ]
+    .filter((update) => !seen.has(update.key) && seen.add(update.key))
+    .map((update, i) => ({ update, i }))
+    .sort((a, b) => (Date.parse(a.update.at) || 0) - (Date.parse(b.update.at) || 0) || a.i - b.i)
+    .map(({ update }) => update)
+  const [writing, setWriting] = useState<'public' | 'note'>('public')
+  const openPeople = useOpenablePeople([ticket.owner, ticket.assigned_to, ...updates.map((update) => (typeof update.by === 'string' ? update.by : null))])
   const covered = detail.coveredRows as Covered | undefined
   const link = (detail.details as RecordData | undefined)?.open as { label?: unknown; href?: unknown } | undefined
   const openLink = link && typeof link.label === 'string' && typeof link.href === 'string' && link.href.startsWith('/') && !link.href.startsWith('//')
@@ -616,6 +730,10 @@ export function CaseFile({
                   {ticket.assigned_to
                     ? <RecordLink table="Person" rowId={ticket.assigned_to} name={person(ticket.assigned_to)} canOpen={openPeople.has(ticket.assigned_to)} />
                     : <span>Unassigned</span>}
+                  {/* #1535: taking a ticket is one click, not a pick and a confirm. */}
+                  {support && current !== me && people.some((p) => p.row_id === me) && (
+                    <button type="button" className="link-button quiet" disabled={busy} onClick={() => void mutate('edit', { assigned_to: me })}>Assign to me</button>
+                  )}
                   {support && (
                     <button type="button" className="link-button quiet" aria-label="Change the assignee" disabled={busy} onClick={() => setChanging(true)}>Change</button>
                   )}
@@ -623,9 +741,15 @@ export function CaseFile({
               )}
             </dd>
           </div>
+          {typeof ticket.created_at === 'string' && (
+            <div>
+              <dt>Raised</dt>
+              <dd className="elapsed" title={time(ticket.created_at)}>{ago(ticket.created_at)}</dd>
+            </div>
+          )}
           <div>
             <dt>Updated</dt>
-            <dd>{time(ticket.updated_at)}</dd>
+            <dd className="elapsed" title={time(ticket.updated_at)}>{ago(ticket.updated_at)}</dd>
           </div>
           {parent && (
             <div>
@@ -697,12 +821,13 @@ export function CaseFile({
             setTab(chosen.tab)
             if (chosen.key === 'edit') setEditing(true)
             if (chosen.key === 'wording') setRewording(true)
+            if (chosen.key === 'note') setWriting('note')
             setFocus({ target: chosen.target, at: Date.now() })
           }}
         />
       </header>
       <div className="tabs" role="tablist" aria-label="Ticket detail">
-        {['Request', 'Workflow', 'Evidence', 'Activity'].map((name) => (
+        {['Request', 'Workflow', 'Evidence'].map((name) => (
           <button
             key={name}
             role="tab"
@@ -864,10 +989,12 @@ export function CaseFile({
             {/* Rules are added on configured types (such as a data quality issue), not on built-in requests. */}
             <RulesCard rules={rules} tables={configured ? (detail.ruleTables as string[] | undefined) : undefined} owners={people}
               mutate={mutate} busy={busy} />
-            <section className="card public-progress">
-              <h3>Public Progress</h3>
-              <p>{ticket.public_update || 'No public update yet.'}</p>
-            </section>
+            <div className="updates-head">
+              <h3>Updates</h3>
+              <span className="privacy-hint">Oldest first</span>
+            </div>
+            <Updates updates={updates} openPeople={openPeople} />
+            {support && <UpdateBox mode={writing} setMode={setWriting} mutate={mutate} busy={busy} notePrivacy={notePrivacy} />}
           </>
         )}
         {tab === 'Workflow' && (
@@ -1163,49 +1290,9 @@ export function CaseFile({
           ) : (
             <div className="empty">
               <h3>Evidence is private to support</h3>
-              <p>Public progress is shown in Request and in Activity.</p>
+              <p>Public updates are shown in Request.</p>
             </div>
           ))}
-        {tab === 'Activity' && (
-          <>
-            <div className="section-label">Public history</div>
-            <History events={detail.events ?? []} privacy="Public" />
-            {!support && detail.privateEvents && (
-              <>
-                <div className="section-label">Ticket history</div>
-                <History events={detail.privateEvents} privacy="Everyone who can see this ticket" />
-              </>
-            )}
-            {/* #1492: a private ticket's starts, resolutions, reopenings and hand-overs, for its raiser and assignee. */}
-            {!support && Array.isArray(detail.moveHistory) && (
-              <>
-                <div className="section-label">Status changes</div>
-                <History events={detail.moveHistory as RecordData[]} privacy="Raiser, assignee and support" />
-              </>
-            )}
-            {support && (
-              <>
-                <div className="section-label">
-                  {configured?.details_visible_to === 'everyone' ? 'Ticket history' : 'Support-only history'}
-                </div>
-                <History
-                  events={detail.privateEvents ?? []}
-                  privacy={configured?.details_visible_to === 'everyone' ? 'Everyone who can see this ticket' : 'Support only'}
-                />
-                <ActionForm
-                  title="Add internal note"
-                  name="note"
-                  mutate={mutate}
-                  disabled={busy}
-                >
-                  <Label title="Internal note">
-                    <textarea name="text" required rows={3} />
-                  </Label>
-                </ActionForm>
-              </>
-            )}
-          </>
-        )}
       </section>
     </>
   )

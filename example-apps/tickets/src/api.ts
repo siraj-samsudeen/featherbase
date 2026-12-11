@@ -7,6 +7,8 @@ export type Ticket = {
   assigned_to?: string
   public_update?: string
   updated_at: string
+  // #1535: when it was raised, for its age in the list and on its page.
+  created_at?: string
   owner: string
   // #1397: the ticket it sits under, and (on a parent's queue row) how many sit under it.
   parent_ticket?: string | null

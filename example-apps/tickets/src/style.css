@@ -115,8 +115,6 @@ button.danger[type=submit] { color: var(--color-action-ink); border-color: var(-
 .card { margin: 0 0 12px; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
 .card p { color: var(--color-ink-muted); }
 .card form > fieldset > button { margin-top: 2px; }
-.public-progress h3 { color: var(--color-ink-subtle); }
-.public-progress p { color: var(--color-ink); white-space: pre-wrap; }
 .privacy { color: var(--color-ink-subtle); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .section-label { margin: 18px 0 10px; color: var(--color-ink-subtle); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .request-body { margin: 8px 0 18px; padding: 12px 14px; border-left: 2px solid var(--color-border); background: var(--color-subtle); color: var(--color-ink); white-space: pre-wrap; }
@@ -363,3 +361,30 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .move-text { display: grid; gap: 2px; }
 .move-name { color: var(--color-ink); font-weight: 600; }
 .move-text small { color: var(--color-ink-muted); font-size: 12px; font-weight: 400; }
+
+/* #1535: a list line says who raised it, who has it and how long ago; the toolbar filters by person and sorts. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ticket-people { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; font-size: 12px; color: var(--color-ink-muted); }
+.ticket-hands { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-people .unassigned { color: var(--color-caution); font-weight: 600; }
+.ticket-age { flex: none; font-variant-numeric: tabular-nums; }
+.ticket.done .ticket-people .unassigned { color: var(--color-ink-subtle); font-weight: 400; }
+.list-hint { margin: 0; padding: 10px 16px; color: var(--color-ink-subtle); font-size: 12px; }
+.list-hint kbd { padding: 0 5px; border: 1px solid var(--color-border-control); border-radius: 4px; background: var(--color-subtle); font: inherit; font-size: 11px; }
+.toolbar input[type='search'] { max-width: 260px; }
+.elapsed { font-variant-numeric: tabular-nums; }
+/* The ticket's updates: one thread under the request, and the box support writes in. */
+.updates-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; }
+.updates-head h3 { margin: 0; }
+.event-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.event-head h4 { margin: 0; }
+.event-head a { color: var(--color-action); text-decoration: underline; text-underline-offset: 2px; }
+.event-by { color: var(--color-ink-muted); font-size: 12px; }
+.update-box { display: grid; gap: 10px; }
+.update-box .segmented { margin-left: 0; justify-self: start; }
+.update-box .segmented button { padding: 5px 12px; font-size: 13px; }
+.update-box-foot { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+@media (max-width: 900px) { .list-hint { display: none; } }
+.update-detail { margin-top: 4px; }
+.update-detail summary { cursor: pointer; }
+.update-box textarea { width: 100%; }

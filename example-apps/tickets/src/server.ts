@@ -158,7 +158,7 @@ export const destructiveGuards = {
     if (allowed?.operation !== 'remove_rule' || allowed.user !== ctx.user) ctx.reject('Remove a rule from its ticket, with a reason')
   },
 }
-const ticketFields = ['row_id', 'title', 'kind', 'ticket_state', 'assigned_to', 'public_update', 'updated_at', 'owner', 'parent_ticket']
+const ticketFields = ['row_id', 'title', 'kind', 'ticket_state', 'assigned_to', 'public_update', 'updated_at', 'created_at', 'owner', 'parent_ticket']
 const eventFields = ['row_id', 'ticket', 'operation', 'text', 'by', 'at']
 const progressFields = ['row_id', 'ticket', 'text', 'by', 'at']
 function object(ctx: ReadContext, value: unknown): Row {

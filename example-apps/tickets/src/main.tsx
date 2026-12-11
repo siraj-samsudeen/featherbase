@@ -19,15 +19,15 @@ import {
   type RecordData,
 } from './api'
 import './style.css'
-import { configuredTypes, connectionNames, kindLabel, kinds, learnNames, learnTypes, person, short, stateLabel } from './ticket-words'
+import { ago, configuredTypes, connectionNames, kindLabel, kinds, learnNames, learnTypes, person, short, stateLabel, time } from './ticket-words'
 import { StatePill, isDone, tone } from './ticket-state'
 import { CreateTicket } from './CreateTicket'
 import { CaseFile, SETTINGS_HREF } from './CaseFile'
 
 // #1385 (slice 4): the views and types are rows the shared sidebar draws from data. Each has an address on
 // this page (#view=mine&type=it), so a row is a link and the list follows the address.
-const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check' }
-const VIEW_KEYS = ['all', 'mine', 'assigned']
+const VIEW_ICON: Record<string, SidebarIcon> = { all: 'inbox', mine: 'person', assigned: 'person-check', unassigned: 'inbox' }
+const VIEW_KEYS = ['all', 'mine', 'assigned', 'unassigned']
 
 /** The address of a view and a type on this page. */
 export function listAddress(view: string, kind: string): string {
@@ -50,6 +50,20 @@ const EMPTY: Record<string, [string, string]> = {
   all: ['No tickets here yet', 'Create a request when you need a hand.'],
   mine: ["You haven't raised a ticket yet", 'Create a request when you need a hand.'],
   assigned: ['Nothing assigned to you right now', 'Tickets assigned to you show here until they are done.'],
+  unassigned: ['Every open ticket has someone on it', 'Tickets nobody has taken yet show here.'],
+}
+// #1535: the list opens on open work; Done and All states are one choice away.
+const OPEN = 'open', DONE = 'done'
+const SORTS: Record<string, [string, (a: Ticket, b: Ticket) => number]> = {
+  oldest: ['Oldest first', (a, b) => raised(a) - raised(b)],
+  newest: ['Newest first', (a, b) => raised(b) - raised(a)],
+  updated: ['Last updated', (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)],
+}
+const raised = (ticket: Ticket) => Date.parse(ticket.created_at ?? ticket.updated_at)
+/** Where the key was really pressed: inside the shared bar or sidebar, the page sees only their host element. */
+const typing = (event: KeyboardEvent) => {
+  const target = event.composedPath()[0]
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
 }
 const BUILT_IN_STATES = ['New', 'Needs verification', 'Awaiting approval', 'Approved', 'Rejected', 'Policy review', 'In progress', 'Resolved', 'Cancelled']
 function App() {
@@ -63,7 +77,12 @@ function App() {
   const [selected, setSelected] = useState(() => new URLSearchParams(window.location.search).get('ticket') ?? ''),
     [search, setSearch] = useState(''),
     [kind, setKind] = useState(() => listInHash().kind),
-    [state, setState] = useState(''),
+    [state, setState] = useState(OPEN),
+    // #1535: whose tickets ('' anyone, 'none' nobody's, or a person) and in what order.
+    [who, setWho] = useState(''),
+    [sort, setSort] = useState('oldest'),
+    // A ticket that stays in the open list though it is done: the one a link opened, or one just closed here.
+    [kept, setKept] = useState(() => new URLSearchParams(window.location.search).get('ticket') ?? ''),
     [view, setView] = useState(() => listInHash().view)
   const [error, setError] = useState(''),
     [loading, setLoading] = useState(true),
@@ -103,18 +122,12 @@ function App() {
     const sequence = ++queueSequence.current
     const timeout = setTimeout(() => {
       setLoading(true)
-      read<{ tickets: Ticket[]; under?: Record<string, string> }>('queue', {
-        search,
-        kind,
-        state: state || (view === 'assigned' ? 'open' : ''),
-        ...(view === 'assigned' ? { assigned_to: userId } : {}),
-      })
+      read<{ tickets: Ticket[]; under?: Record<string, string> }>('queue', { search, kind })
         .then((result) => {
           if (sequence === queueSequence.current) {
             learnNames((result as { names?: unknown }).names)
             setTickets(result.tickets)
             setUnder(result.under ?? {})
-            setSelected((id) => id || result.tickets[0]?.row_id || '')
           }
         })
         .catch((e) => {
@@ -128,7 +141,7 @@ function App() {
       clearTimeout(timeout)
       queueSequence.current++
     }
-  }, [session, search, kind, state, view, reload, userId])
+  }, [session, search, kind, reload])
   useEffect(() => {
     if (!session) return
     let current = true
@@ -184,6 +197,7 @@ function App() {
         updated_at: detail.ticket.updated_at,
       })
       setNotice('Saved.')
+      setKept(detail.ticket.row_id)
       setReload((n) => n + 1)
       return true
     } catch (e) {
@@ -199,9 +213,24 @@ function App() {
       setBusy(false)
     }
   }
-  const visible = tickets.filter(
-    (ticket) => view !== 'mine' || ticket.owner === userId,
-  )
+  // Which view a ticket belongs to; whether it is open is the state filter's business.
+  const inView = (ticket: Ticket, name: string) =>
+    name === 'mine'
+      ? ticket.owner === userId
+      : name === 'assigned'
+        ? ticket.assigned_to === userId
+        : name === 'unassigned'
+          ? !ticket.assigned_to
+          : true
+  // Open work hides what is done, except the ticket a link or the user's own move put on screen, and what a search finds.
+  const inState = (ticket: Ticket) =>
+    state === OPEN ? !isDone(ticket) || !!search.trim() || ticket.row_id === kept || under[kept] === ticket.row_id
+      : state === DONE ? isDone(ticket)
+        : !state || ticket.ticket_state === state
+  const heldBy = (ticket: Ticket) => !who || (who === 'none' ? !ticket.assigned_to : ticket.assigned_to === who)
+  const visible = tickets
+    .filter((ticket) => inView(ticket, view) && inState(ticket) && heldBy(ticket))
+    .sort((SORTS[sort] ?? SORTS.oldest)[1])
   // The open ticket is always one the list shows, or a sub-ticket of one (#1397):
   // a filter that hides it moves to the first ticket shown, or to none.
   const visibleIds = visible.map((ticket) => ticket.row_id).join(' ')
@@ -211,23 +240,17 @@ function App() {
       visible.some((ticket) => ticket.row_id === id || ticket.row_id === under[id]) ? id : (visible[0]?.row_id ?? ''),
     )
   }, [visibleIds, loading])
-  // Sidebar counts: one unfiltered queue read, counted here.
-  const inView = (ticket: Ticket, name: string) =>
-    name === 'mine'
-      ? ticket.owner === userId
-      : name === 'assigned'
-        ? ticket.assigned_to === userId && !isDone(ticket)
-        : true
+  const assignable = !!(session?.capabilities.support || session?.capabilities.assignable)
   const views = [
     ['all', 'All Tickets'],
     ['mine', 'My Requests'],
     // #1492: anyone work can be assigned to (support or the assignees setting) sees what is assigned to them.
-    ...(session?.capabilities.support || session?.capabilities.assignable ? [['assigned', 'Assigned To Me']] : []),
+    ...(assignable ? [['assigned', 'Assigned To Me'], ['unassigned', 'Unassigned']] : []),
   ] as const
   const viewName = views.find(([key]) => key === view)?.[1] ?? 'All Tickets'
   const typeCounts = new Map<string, number>()
   for (const ticket of everything)
-    if (inView(ticket, view))
+    if (inView(ticket, view) && !isDone(ticket))
       typeCounts.set(ticket.kind, (typeCounts.get(ticket.kind) ?? 0) + 1)
   const typeKeys = [
     ...new Set([
@@ -246,8 +269,43 @@ function App() {
   // A state the chosen type can't hold would leave the list empty with nothing
   // on screen to explain it.
   useEffect(() => {
-    if (state && !stateOptions.includes(state)) setState('')
+    if (state && state !== OPEN && state !== DONE && !stateOptions.includes(state)) setState(OPEN)
   }, [kind])
+  // Who holds this view's open work, for the Assigned to filter: the most loaded first.
+  const holders = new Map<string, number>()
+  for (const ticket of everything)
+    if (inView(ticket, view) && !isDone(ticket)) holders.set(ticket.assigned_to ?? 'none', (holders.get(ticket.assigned_to ?? 'none') ?? 0) + 1)
+  const holderOptions = [...holders.entries()].filter(([id]) => id !== 'none')
+    .map(([id, count]) => ({ id, count, name: person(id) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  // The two views that are already one person's (or nobody's) need no such filter.
+  const showWho = view !== 'assigned' && view !== 'unassigned'
+  useEffect(() => { if (!showWho) setWho('') }, [showWho])
+  // #1535: j and k walk the list, / goes to search, c starts a ticket; never while typing or with a form open.
+  const searchBox = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || typing(event) || create || busy) return
+      if (document.querySelector('dialog[open]')) return
+      if (event.key === 'j' || event.key === 'k') {
+        const at = visible.findIndex((ticket) => ticket.row_id === selected || ticket.row_id === under[selected])
+        const next = visible[at < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))]
+        if (!next) return
+        event.preventDefault()
+        setSelected(next.row_id)
+        setKept('')
+        setNotice('')
+        document.getElementById(`ticket-line-${next.row_id}`)?.scrollIntoView?.({ block: 'nearest' })
+      } else if (event.key === '/') {
+        event.preventDefault()
+        searchBox.current?.focus()
+      } else if (event.key === 'c' && session) {
+        event.preventDefault()
+        setCreate(true)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [visibleIds, selected, create, busy, session])
   const connections =
     session?.connections && typeof session.connections === 'object'
       ? (session.connections as Record<string, unknown>)
@@ -270,7 +328,7 @@ function App() {
     label: name,
     address: listAddress(key, kind),
     icon: VIEW_ICON[key] ?? 'list',
-    count: everything.filter((ticket) => inView(ticket, key)).length,
+    count: everything.filter((ticket) => inView(ticket, key) && !isDone(ticket)).length,
   }))
   const typeRows: SidebarItem[] = typeKeys.map((key) => ({
     id: `type-${key}`,
@@ -332,6 +390,7 @@ function App() {
             type="search"
             aria-label="Search tickets"
             placeholder="Search tickets"
+            ref={searchBox}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -340,13 +399,29 @@ function App() {
             value={state}
             onChange={(e) => setState(e.target.value)}
           >
-            <option value="">
-              {view === 'assigned' ? 'Open work' : 'All states'}
-            </option>
+            <option value={OPEN}>Open work</option>
+            <option value={DONE}>Done</option>
+            <option value="">All states</option>
             {stateOptions.map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
+            ))}
+          </select>
+          {showWho && (
+            <select aria-label="Filter by who it is assigned to" value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Assigned to anyone</option>
+              <option value="none">Unassigned ({holders.get('none') ?? 0})</option>
+              {/* A person picked and since cleared of open work stays in the list, so the filter never shows a blank. */}
+              {who && who !== 'none' && !holders.has(who) && <option value={who}>{person(who)} (0)</option>}
+              {holderOptions.map(({ id, name, count }) => (
+                <option key={id} value={id}>{name} ({count})</option>
+              ))}
+            </select>
+          )}
+          <select aria-label="Sort tickets" value={sort} onChange={(e) => setSort(e.target.value)}>
+            {Object.entries(SORTS).map(([key, [label]]) => (
+              <option key={key} value={key}>{label}</option>
             ))}
           </select>
           <span className="toolbar-end">{connectionStatus}{newTicket}</span>
@@ -386,37 +461,54 @@ function App() {
             {!loading && !visible.length && (
               <div className="empty">
                 {/* #1233: an empty view speaks to whoever is looking at it. */}
-                <h3>{search || kind || state ? 'No matching tickets' : EMPTY[view]?.[0] ?? EMPTY.all[0]}</h3>
-                <p>{search || kind || state ? 'Try another search, state or type.' : EMPTY[view]?.[1] ?? EMPTY.all[1]}</p>
+                <h3>{search || kind || who || state !== OPEN ? 'No matching tickets' : EMPTY[view]?.[0] ?? EMPTY.all[0]}</h3>
+                <p>{search || kind || who || state !== OPEN ? 'Try another search, state, person or type.' : EMPTY[view]?.[1] ?? EMPTY.all[1]}</p>
               </div>
             )}
             {visible.map((ticket) => (
               <button
                 key={ticket.row_id}
+                id={`ticket-line-${ticket.row_id}`}
                 className={`ticket${selected === ticket.row_id || under[selected] === ticket.row_id ? ' selected' : ''}${isDone(ticket) ? ' done' : ''}`}
                 aria-pressed={selected === ticket.row_id || under[selected] === ticket.row_id}
                 onClick={() => {
                   if (!busy) {
                     setSelected(ticket.row_id)
+                    setKept('')
                     setPhone('ticket')
                     setNotice('')
                   }
                 }}
               >
-                {/* #1233 (UX spec 1): the summary leads; ID · type · assignee follow; the state at the right. */}
+                {/* #1233 (UX spec 1): the summary leads, its state at the right; then ID · type. */}
                 <span className="ticket-top">
                   <span className="ticket-title" title={ticket.title}>{ticket.title}</span>
                   <StatePill ticket={ticket} />
                 </span>
                 <span className="ticket-meta">
-                  {[short(ticket.row_id), kindLabel(ticket.kind), ticket.assigned_to ? person(ticket.assigned_to) : 'Unassigned',
+                  {[short(ticket.row_id), kindLabel(ticket.kind),
                     // #1397: a parent counts its sub-tickets; a sub-ticket a search found names its parent.
                     ...(ticket.sub_tickets ? [`${ticket.sub_tickets.count} ${ticket.sub_tickets.count === 1 ? 'sub-ticket' : 'sub-tickets'}, ${ticket.sub_tickets.open} open`] : []),
                     ...(ticket.parent_ticket ? [`under ${short(ticket.parent_ticket)}`] : [])]
-                    .map((part, i) => <span key={i}>{i > 0 && ' · '}<span className={i === 2 && !ticket.assigned_to ? 'meta-part unassigned' : 'meta-part'}>{part}</span></span>)}
+                    .map((part, i) => <span key={i}>{i > 0 && ' · '}<span className="meta-part">{part}</span></span>)}
+                </span>
+                {/* #1535: who raised it, who has it, and how long ago it was raised. The line is the ticket's
+                    own button, so the names are its words; the ticket page links each person. */}
+                <span className="ticket-people">
+                  <span className="ticket-hands">
+                    <span className="meta-part">{person(ticket.owner)}</span>
+                    <span aria-hidden="true"> → </span><span className="visually-hidden"> to </span>
+                    <span className={ticket.assigned_to ? 'meta-part' : 'meta-part unassigned'}>{ticket.assigned_to ? person(ticket.assigned_to) : 'Unassigned'}</span>
+                  </span>
+                  {ticket.created_at && <span className="ticket-age" title={time(ticket.created_at)}>Raised {ago(ticket.created_at, false)}</span>}
                 </span>
               </button>
             ))}
+            {visible.length > 1 && (
+              <p className="list-hint" aria-label="Keyboard shortcuts">
+                <kbd>J</kbd> <kbd>K</kbd> next and previous · <kbd>/</kbd> search · <kbd>C</kbd> new ticket
+              </p>
+            )}
           </div>
           <article className="detail" aria-busy={detailLoading || busy}>
             <button type="button" className="link-button back-to-list" onClick={() => setPhone('list')}>← All tickets</button>

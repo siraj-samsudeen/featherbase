@@ -129,3 +129,14 @@ export const time = (value: unknown) => {
   const d = new Date(value)
   return `${dayMonthYear(d)}, ${two(d.getHours())}:${two(d.getMinutes())}`
 }
+// #1535: how long ago, so nobody subtracts dates: "just now", "20m ago", "5h ago", "3d 4h ago".
+// The list says only the largest unit ("3d ago"); the exact time is the caller's title.
+export const ago = (value: unknown, detailed = true, now = Date.now()): string => {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return display(value)
+  const minutes = Math.max(0, Math.floor((now - Date.parse(value)) / 60_000))
+  const days = Math.floor(minutes / 1440), hours = Math.floor((minutes % 1440) / 60)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  if (!days) return `${hours}h ago`
+  return detailed && hours && days < 7 ? `${days}d ${hours}h ago` : `${days}d ago`
+}
