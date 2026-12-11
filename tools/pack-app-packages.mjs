@@ -11,8 +11,10 @@
  *
  * It needs only Node and npm: no install, no git, so it runs on the source of
  * one commit as downloaded. The tarball names carry no version, so an app's
- * package.json names the same file whatever commit the platform is pinned at;
- * the commit is recorded inside, as `featherbaseCommit`.
+ * package.json names the same file whatever commit the platform is pinned at.
+ * A tarball's bytes depend only on the package's files: the same source packs
+ * to the same checksum on any machine, so an app's lockfile changes when what
+ * it depends on changed, and only then.
  *
  * The packages ship TypeScript source, as they do inside the repository: the
  * app's own compiler and bundler build them. `shared` is a workspace package
@@ -50,7 +52,7 @@ export function contractFiles(pkg) {
 const isApp = (pkg) => 'featherbase' in pkg
 
 /** The package.json a tarball holds. `shared` is the workspace package's own package.json. */
-export function packedManifest(pkg, shared, commit) {
+export function packedManifest(pkg, shared) {
   const { private: _private, devDependencies: _dev, scripts: _scripts, files: _files, featherbase: _manifest, engines: _engines, ...kept } = pkg
   if (isApp(pkg)) {
     // Another app imports only what `exports` names, as source: nothing to install.
@@ -60,7 +62,6 @@ export function packedManifest(pkg, shared, commit) {
     kept.dependencies = sorted({ ...kept.dependencies, ...shared.dependencies, shared: '*' })
     kept.bundleDependencies = ['shared']
   }
-  if (commit) kept.featherbaseCommit = commit
   return kept
 }
 
@@ -84,13 +85,7 @@ function copyFiles(from, to, files) {
   }
 }
 
-/** The commit being packed: the checkout's HEAD, or FEATHERBASE_SHA for a downloaded source tree. */
-function commitOf() {
-  if (process.env.FEATHERBASE_SHA) return process.env.FEATHERBASE_SHA
-  try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null }
-}
-
-export function pack(output, commit = commitOf()) {
+export function pack(output) {
   mkdirSync(output, { recursive: true })
   const sharedFolder = path.join(root, 'packages/shared')
   const shared = readJson(path.join(sharedFolder, 'package.json'))
@@ -101,7 +96,7 @@ export function pack(output, commit = commitOf()) {
       const source = path.join(root, folder)
       const pkg = readJson(path.join(source, 'package.json'))
       const stage = path.join(staging, 'stage', tarball.replace(/\.tgz$/, ''))
-      const manifest = packedManifest(pkg, shared, commit)
+      const manifest = packedManifest(pkg, shared)
       copyFiles(source, stage, isApp(pkg) ? contractFiles(pkg) : walk(source).filter((file) => file !== 'package.json'))
       writeJson(path.join(stage, 'package.json'), manifest)
       if (manifest.bundleDependencies) {
@@ -109,8 +104,7 @@ export function pack(output, commit = commitOf()) {
         copyFiles(sharedFolder, inside, walk(sharedFolder).filter((file) => file !== 'package.json'))
         writeJson(path.join(inside, 'package.json'), { name: shared.name, version: '0.0.0', type: shared.type, main: shared.main, dependencies: shared.dependencies })
       }
-      // npm writes the tarball the same way every time (fixed file times), so an
-      // app's lockfile keeps one checksum per platform commit.
+      // npm writes the tarball the same way every time (fixed file times).
       const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', staging], {
         cwd: stage, encoding: 'utf8', env: npmEnvironment(), shell: process.platform === 'win32',
       }))

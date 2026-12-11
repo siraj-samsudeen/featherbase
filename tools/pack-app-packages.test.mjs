@@ -26,19 +26,18 @@ test('a platform package is packed public, with `shared` carried inside it and s
     peerDependencies: { react: '^19.0.0' },
     dependencies: { 'lucide-react': '1.50.0', shared: 'workspace:*' },
     devDependencies: { '@types/react': '^19.0.0' },
-  }, shared, 'abc1234')
+  }, shared)
   assert.deepEqual(packed, {
     name: '@featherbase/shop-floor', version: '0.1.0', type: 'module',
     exports: { '.': './src/index.ts' },
     peerDependencies: { react: '^19.0.0' },
     dependencies: { 'lucide-react': '1.50.0', shared: '*', zod: '^4.6.7' },
     bundleDependencies: ['shared'],
-    featherbaseCommit: 'abc1234',
   })
 })
 
 test('a package that does not use `shared` carries nothing extra', () => {
-  const packed = packedManifest({ name: 'x', version: '1.0.0', private: true, dependencies: { a: '1' } }, shared, null)
+  const packed = packedManifest({ name: 'x', version: '1.0.0', private: true, dependencies: { a: '1' } }, shared)
   assert.deepEqual(packed, { name: 'x', version: '1.0.0', dependencies: { a: '1' } })
 })
 
@@ -47,11 +46,10 @@ test('an app is packed as its contract only: its exports, no dependencies, no sc
     name: 'tickets', version: '0.2.26', private: true, type: 'module', featherbase: 'featherbase.json', files: ['dist'],
     exports: { './report-feedback': './src/report-feedback.ts' },
     scripts: { build: 'vite build' }, dependencies: { react: '^19' }, devDependencies: { vite: '^8' },
-  }, shared, 'abc1234')
+  }, shared)
   assert.deepEqual(packed, {
     name: 'tickets', version: '0.2.26', type: 'module',
     exports: { './report-feedback': './src/report-feedback.ts' },
-    featherbaseCommit: 'abc1234',
   })
   assert.deepEqual(contractFiles({ exports: { './report-feedback': './src/report-feedback.ts', './x': { default: './src/x.ts' } } }), ['src/report-feedback.ts', 'src/x.ts'])
 })
