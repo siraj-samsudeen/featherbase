@@ -27,7 +27,7 @@ import { can, roleForTotal, type Action } from '../shared/can'
 import { lineAt, storeSeat } from '../shared/seat'
 import type { SortKey } from '../shared/MeasureTable'
 import { boardOrder, focusOpen, fullyAnswered, meterWidth, sectionKey, sectionLine, sectionsOf, type SectionSummary } from './sections'
-import { useFilters } from '../shared/FilterBar'
+import { useFilters } from '../shared/filters'
 import { chosenWords } from '../shared/filters'
 import '../shared/forecasting.css'
 import './storeManager.css'
@@ -46,7 +46,7 @@ export function StoreManagerReview({ chain, hrefFor, openLine, onOpenLine, perso
   // a manager of several stores sees them all until they choose one
   const mineAll = useMemo(() => reviewLines(chain, person, admin), [chain, person, admin])
   const filters = useFilters(mineAll, undefined, () => { setBoard(null); setOpenNodes(new Set()); setOpen(null) })
-  const all = filters.lines
+  const all = filters.rows
   const stores = useMemo(() => [...new Set(all.map(l => l.store))], [all])
   const STORE = stores.length === 1 ? stores[0] : ''
   const many = stores.length > 1

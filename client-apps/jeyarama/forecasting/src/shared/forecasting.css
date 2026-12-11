@@ -336,10 +336,6 @@ tr.fr-band .fr-pill { background: var(--color-surface); }
 .fr-att-caret { display: inline-block; width: 12px; }
 .fr-att-more { padding: 6px 12px 10px; font-size: 13px; }
 
-/* the review pages' filter bar (#1465): one row of dropdowns under the page header, only those with a choice */
-.fr-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin: 4px 0 12px; }
-.fr-filter { flex: 1 1 9rem; max-width: 13rem; min-width: 8rem; }
-
 /* #1500: the change form, one question per step */
 .fr-change-form { display: flex; flex-direction: column; gap: 18px; }
 .fr-change-head { display: flex; flex-direction: column; gap: 2px; }
