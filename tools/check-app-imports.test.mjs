@@ -73,3 +73,15 @@ test('known leaks may only go down: a new one fails, and so does a count left to
   assert.deepEqual(compare({ 'a/x.ts': 3, 'a/new.ts': 1 }, baseline).map((p) => [p.file, p.kind]), [['a/gone.ts', 'lower'], ['a/new.ts', 'new'], ['a/x.ts', 'new']])
   assert.deepEqual(compare({ 'a/x.ts': 1 }, baseline).map((p) => [p.file, p.kind]), [['a/gone.ts', 'lower'], ['a/x.ts', 'lower']])
 })
+
+test('a recorded file of a client whose folder has left the checkout is not expected here (#1570)', async () => {
+  const { recordedHere } = await import('./check-app-imports.mjs')
+  const { mkdtempSync, mkdirSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = mkdtempSync(join(tmpdir(), 'app-imports-'))
+  mkdirSync(join(root, 'client-apps/here'), { recursive: true })
+  assert.deepEqual(recordedHere({ 'client-apps/here/a/x.ts': 1, 'client-apps/gone/b/y.ts': 2, 'example-apps/tasker/z.ts': 1 }, root),
+    { 'client-apps/here/a/x.ts': 1, 'example-apps/tasker/z.ts': 1 })
+  rmSync(root, { recursive: true, force: true })
+})

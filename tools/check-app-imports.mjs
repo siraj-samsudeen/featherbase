@@ -108,6 +108,12 @@ export function leaks(file, text, app) {
 }
 
 /** What differs between the leaks counted now and the recorded ones: [{ file, kind, now, recorded }]. */
+/** The recorded files whose client folder is in this checkout: a client's apps may have left for their own repository (#1570). */
+export function recordedHere(baseline, root) {
+  const clientGone = (file) => file.startsWith('client-apps/') && !fs.existsSync(path.join(root, ...file.split('/').slice(0, 2)))
+  return Object.fromEntries(Object.entries(baseline).filter(([file]) => !clientGone(file)))
+}
+
 export function compare(counts, baseline) {
   const problems = []
   for (const file of [...new Set([...Object.keys(counts), ...Object.keys(baseline)])].sort()) {
@@ -143,7 +149,7 @@ function main() {
     return
   }
   const baseline = JSON.parse(fs.readFileSync(path.join(root, BASELINE), 'utf8')).files
-  const problems = compare(counts, baseline)
+  const problems = compare(counts, recordedHere(baseline, root))
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   if (problems.length) {
     console.error(`check-app-imports: ${problems.length} file(s) differ from ${BASELINE}:`)
