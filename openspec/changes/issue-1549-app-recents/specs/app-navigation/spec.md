@@ -21,24 +21,14 @@ The Admin's sidebar, the account pages' and every app's SHALL carry the platform
 
 ## ADDED Requirements
 
-### Requirement: An app's pages and records are recent places
+### Requirement: An app's pages are recent places
 
-On an app's page the platform SHALL record what the person opens, with nothing declared by the app. A page that one of the app's sidebar rows names SHALL be recorded as a page: the row's words, the app's title and the row's address. A page no sidebar row names SHALL NOT be recorded. A click on a record link that opens on the app's own page SHALL record that record under the identity the Admin gives it, so a record has one entry, which reopens where the record was last opened. Recently Opened, Frequent and the command bar SHALL offer these places like any other, on every page. Nothing SHALL be recorded while viewing as someone (#1549).
+On an app's page the platform SHALL record the page the person opens, with nothing declared by the app. A page that one of the app's sidebar rows names SHALL be recorded as a page: the row's words, the app's title and the row's address. A page no sidebar row names SHALL NOT be recorded. Recently Opened, Frequent and the command bar SHALL offer it like any other place, on every page (#1549).
 
 #### Scenario: An app's page is recorded
 
 - **WHEN** someone opens an app page that the app's sidebar row "Notes" names
 - **THEN** Recently Opened lists Notes, and choosing it opens that page in that app
-
-#### Scenario: A record opened inside an app
-
-- **WHEN** someone clicks a record link that opens the record on the app's own page
-- **THEN** Recently Opened lists the record by its title, and choosing it opens the app's page for it
-
-#### Scenario: One entry per record
-
-- **WHEN** someone opens a record in the Admin, then clicks its link inside an app
-- **THEN** Recently Opened has one entry for the record, which opens the app's page for it
 
 #### Scenario: Frequent counts an app's page
 
@@ -49,3 +39,17 @@ On an app's page the platform SHALL record what the person opens, with nothing d
 
 - **WHEN** someone opens an app page that no sidebar row names
 - **THEN** nothing is added to Recently Opened
+
+### Requirement: A record opened inside an app is a recent place
+
+A click on a record link that opens on the app's own page SHALL record that record, under the identity the Admin gives it. A record SHALL have one entry, which reopens where the record was last opened. A record link that opens the Admin or another site SHALL be left to where it goes (#1549).
+
+#### Scenario: A record opened inside an app
+
+- **WHEN** someone clicks a record link that opens the record on the app's own page
+- **THEN** Recently Opened lists the record by its title, and choosing it opens the app's page for it
+
+#### Scenario: One entry per record
+
+- **WHEN** someone opens a record in the Admin, then clicks its link inside an app
+- **THEN** Recently Opened has one entry for the record, which opens the app's page for it
