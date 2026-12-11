@@ -7,7 +7,7 @@ import { BUSINESS_ROLES, accessSource, dashScopeProvider, liveReach, placesSourc
 import { businessAccessSummary, giveOldGrantsAction, switchOverLog } from './switch-over-server.ts'
 import { opensDashByBusinessRoles } from './business-reports.ts'
 import type { Base } from './business-access.ts'
-import { diveFilters, storesOfReport, storesReached, type ReportRecord } from './dive-filters.ts'
+import { diveFilters, storesOfReport, storesReached, type ReportRecord, type Reports } from './dive-filters.ts'
 import { MONTH_CHOICES, dayLabel, monthLabel, headingOf, istToday, periodOf, storeLabels, type Heading, type MonthChoice } from './report.ts'
 import { actions as sectionActions, reads as sectionReads } from './my-sections.ts'
 import { departmentActions, departmentReads } from './department-setup.ts'
@@ -47,6 +47,8 @@ interface ReadContext {
   people?: AccessContext['people']
   payload?: unknown
   authorization?: { places?: readonly Place[] }
+  /** #1555: the reader's reach as a report's filters, bound by the platform to their places. */
+  reports?: Reports
   /** What this outbound read's prepare step read in its transaction. */
   prepared?: unknown
   documents?: Documents
@@ -140,7 +142,7 @@ async function chosenReport(ctx: ScopedContext): Promise<ReportRecord | undefine
 
 /** The store the read is for: the one the payload names, which must be the reader's own, or their first. */
 function chosenStore(ctx: ScopedContext, report: ReportRecord): string | undefined {
-  const stores = storesOfReport(report, placesOf(ctx))
+  const stores = storesOfReport(report, ctx.reports)
   const named = (ctx.payload as { store?: unknown } | undefined)?.store
   if (named === undefined || named === null || named === '') return stores[0]
   if (typeof named !== 'string' || !stores.includes(named)) ctx.reject('That store is not one of your stores')
@@ -153,7 +155,7 @@ function chosenStore(ctx: ScopedContext, report: ReportRecord): string | undefin
  */
 function storeInReach(ctx: ScopedContext): string | undefined {
   const named = (ctx.payload as { store?: unknown } | undefined)?.store
-  return typeof named === 'string' && storesReached(placesOf(ctx)).includes(named) ? named : undefined
+  return typeof named === 'string' && storesReached(ctx.reports).includes(named) ? named : undefined
 }
 
 /**
@@ -164,7 +166,7 @@ async function storeOfPage(ctx: ScopedContext, report: ReportRecord): Promise<st
   if (!report.pickers_in_dive) return chosenStore(ctx, report)
   const named = storeInReach(ctx)
   if (named) return named
-  const reached = storesReached(placesOf(ctx))
+  const reached = storesReached(ctx.reports)
   return storeLabels(reached, await storeNames(ctx, reached))[0]?.value
 }
 
@@ -223,7 +225,7 @@ async function storeNames(ctx: ScopedContext, stores: readonly string[]): Promis
 /** #1240: the reader's jobs (why they see what they see) and each store they reach, by name, whole or by section and subcategory. */
 async function reachInWords(ctx: ScopedContext) {
   const places = await placesHeld(ctx)
-  const stores = storesReached(places)
+  const stores = [...new Set(places.flatMap(place => place.filters.store ?? []))].sort()
   const names = await storeNames(ctx, stores).catch(() => new Map<string, string>())
   const jobs = [...new Set(places.flatMap(place => (place.reasons ?? []).map(reason => reason.since ? `${reason.text}, since ${dayLabel(reason.since)}` : reason.text)))].sort()
   const reach = stores.map(store => {
@@ -328,7 +330,7 @@ async function openDive(ctx: ScopedContext, report: ReportRecord | null, everyCo
   const month = chosenMonth(ctx)
   const period = periodOf(istToday(), month)
   const origin = appOrigin((ctx.payload as { app_origin?: unknown } | undefined)?.app_origin)
-  const filters = diveFilters(report, placesOf(ctx), { store, month, periodEnd: period.period_end, appOrigin: origin, everyCode })
+  const filters = diveFilters(report, ctx.reports, { store, month, periodEnd: period.period_end, appOrigin: origin, everyCode })
   if ('refused' in filters) { logRefusal(ctx, report.report_key, filters.refused); return { refused: filters.refused } }
   const body = JSON.stringify({ username: account, initial_state: filters.state })
   // #1269: the request's size, for whoever runs the instance: the reach is what grows.
@@ -528,7 +530,7 @@ export const reads = {
   async stores(context: ReadContext) {
     const ctx = context as ScopedContext
     const report = await chosenReport(ctx)
-    const stores = report ? storesOfReport(report, placesOf(ctx)) : []
+    const stores = report ? storesOfReport(report, ctx.reports) : []
     return storeLabels(stores, await storeNames(ctx, stores))
   },
 
@@ -566,7 +568,7 @@ export const reads = {
     const store = await storeOfPage(ctx, report)
     const month = chosenMonth(ctx)
     const period = periodOf(istToday(), month)
-    const filters = diveFilters(report, placesOf(ctx), { store, month, periodEnd: period.period_end, appOrigin: null })
+    const filters = diveFilters(report, ctx.reports, { store, month, periodEnd: period.period_end, appOrigin: null })
     if ('refused' in filters) {
       logRefusal(ctx, report.report_key, filters.refused)
       // #1423: the refusal as it is; the page shows a store that isn't theirs its no-access answer.
