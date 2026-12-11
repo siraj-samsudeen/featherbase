@@ -133,3 +133,22 @@ test('a first paint corrected by the stored choice is announced, ending on the c
   expect(appTheme()).toBe('light')
   expect(heard).toEqual([{ theme: 'dark' }, { theme: 'light' }])
 })
+
+// #950, #1536: an app's page takes the theme the person chose in the bar, with one call.
+test("an app's page follows the bar: the theme already painted, then each change announced", async () => {
+  document.documentElement.setAttribute('data-featherbase-theme', 'dark')
+  const paint = await freshPaint()
+  paint.followBarTheme()
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  window.dispatchEvent(new CustomEvent('featherbase:theme-change', { detail: { theme: 'light' } }))
+  expect(document.documentElement.dataset.theme).toBe('light')
+  window.dispatchEvent(new CustomEvent('featherbase:theme-change', { detail: { theme: 'sepia' } }))
+  expect(document.documentElement.dataset.theme).toBe('light')
+})
+
+test("before the bar has painted, an app's page follows the device", async () => {
+  deviceDark = true
+  const paint = await freshPaint()
+  paint.followBarTheme()
+  expect(document.documentElement.dataset.theme).toBe('dark')
+})

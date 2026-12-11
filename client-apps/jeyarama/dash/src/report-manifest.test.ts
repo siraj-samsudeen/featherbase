@@ -316,13 +316,15 @@ describe('the version step for Dash All-Stores Reader', () => {
       ['dive_retry', '0.13.52', '0.13.53', 0],
       // a report given from Waiting for access brings Dash Reader when they can't open Dash yet; no Table change.
       ['report_opener', '0.13.53', '0.13.54', 0],
+      // #1536: the page talks to the platform through Shop Floor's app client; code only, no Table change.
+      ['shared_app_client', '0.13.54', '0.13.55', 0],
     ])
     expect(manifest.actions.operations.put_back).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read['Section Subcategory']).not.toContain('updated_by')
     expect(manifest.people).toEqual({ describe: 'describe_people', sections: 'worked_out' })
     expect(manifest.reads.operations.describe_people).toEqual({ policy: { kind: 'table' }, authorization: { kind: 'generic' } })
     expect(manifest.baseTables.read.Site).toEqual(['name', 'is_store', 'cluster', 'operating_region', 'site_kind', 'status'])
-    expect(pkg.version).toBe('0.13.54')
+    expect(pkg.version).toBe('0.13.55')
     expect(manifest.access.grant.opener).toBe('Dash Reader')
   })
 })
