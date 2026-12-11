@@ -140,7 +140,7 @@ describe('the ticket page reads at a glance (#1233)', () => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await open(t, 'Support')
-    expect(within(header()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Raised By', 'Assigned To', 'Updated'])
+    expect(within(header()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Raised By', 'Assigned To', 'Raised', 'Updated'])
     expect(screen.getByRole('heading', { name: 'Original Message' })).toBeInTheDocument()
     expect(screen.getByText(/^(Shown to everyone who can see the ticket|Private · requester and support)$/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
@@ -148,18 +148,25 @@ describe('the ticket page reads at a glance (#1233)', () => {
   })
 })
 
-describe('an empty history says so plainly (#1252)', () => {
-  test('each empty history reads "No activity yet.", its heading saying whose it is', async ({ admin, createUser }) => {
+describe('how long a ticket has waited reads at a glance (#1535)', () => {
+  test('Raised and Updated are elapsed time, with the exact time on hover', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await open(t, 'Support')
-    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
-    const empty = await waitFor(() => {
-      const found = screen.getAllByText(/activity yet/)
-      expect(found.length).toBeGreaterThan(0)
-      return found
-    })
-    expect(empty.map(p => p.textContent)).toEqual(empty.map(() => 'No activity yet.'))
+    for (const name of ['Raised', 'Updated']) {
+      const fact = within(header()).getAllByRole('term').find(dt => dt.textContent === name)!.nextElementSibling!
+      expect(fact.textContent, name).toMatch(/^(just now|\d+m ago)$/)
+      expect(fact.getAttribute('title'), `${name} on hover`).toMatch(/\d{4}/)
+    }
+  })
+
+  test('the Add note action opens the box under the thread on an internal note', async ({ admin, createUser }) => {
+    const t = new Tickets(admin, createUser)
+    await t.complaint()
+    await open(t, 'Support')
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
+    fireEvent.click(within(actions()).getByRole('button', { name: 'Add note' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Internal note' })).toHaveFocus())
   })
 })
 
@@ -180,14 +187,15 @@ describe('the assignee reads as a name (#1233)', () => {
 })
 
 describe('the ticket list reads at a glance (#1233)', () => {
-  test('each line: the summary, then ID · type · assignee, and its state', async ({ admin, createUser }) => {
+  test('each line: the summary, then ID · type, who raised it and who has it, and its state', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await t.action('edit', { assigned_to: t.ids.Bala }, 'Support')
     await open(t, 'Support')
     const line = within(screen.getByLabelText('Tickets')).getAllByRole('button').find(b => b.textContent?.includes('Invoices cleared'))!
     expect(line.querySelector('.ticket-title')?.textContent).toContain('Invoices cleared two days ago')
-    expect(line.querySelector('.ticket-meta')?.textContent).toMatch(/^FT-\d+ · Stale \/ missing data · Bala$/)
+    expect(line.querySelector('.ticket-meta')?.textContent).toMatch(/^FT-\d+ · Stale \/ missing data$/)
+    expect(line.querySelector('.ticket-hands')?.textContent).toMatch(/^Anjali\s*→\s*to\s*Bala$/)
     expect(line.querySelector('.pill')).not.toBeNull()
   })
 

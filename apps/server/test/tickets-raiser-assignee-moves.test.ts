@@ -60,7 +60,7 @@ const moves = (answer: any) => (answer.privateEvents ?? answer.moveHistory ?? []
 describe('Tickets: the raiser and the assignee move a plain ticket (#1492)', () => {
   test('the version step adds the hidden column a private ticket keeps its moves in', async () => {
     const manifest = JSON.parse(await readFile(resolve(TICKETS_DIRECTORY, 'featherbase.json'), 'utf8'))
-    expect(manifest.migrations.at(-1)).toEqual({ id: 'raiser_assignee_moves', fromVersion: '0.2.25', toVersion: '0.2.26', operations: [
+    expect(manifest.migrations.at(-2)).toEqual({ id: 'raiser_assignee_moves', fromVersion: '0.2.25', toVersion: '0.2.26', operations: [
       { kind: 'addColumn', table: 'tickets.ticket', column: { column_name: 'moves', label: 'Its moves in history (JSON)', column_type: 'Text', hidden: true } }] })
   })
 
@@ -205,5 +205,17 @@ describe('Tickets: the raiser and the assignee move a plain ticket (#1492)', () 
     expect((await read(w.worker, 'session')).capabilities).toMatchObject({ support: false, assignable: true })
     expect((await read(w.support, 'session')).capabilities).toMatchObject({ support: true, assignable: true })
     expect((await read(w.raiser, 'session')).capabilities).toMatchObject({ support: false, assignable: false })
+  })
+})
+
+describe('Tickets: the queue says when each ticket was raised (#1535)', () => {
+  test('each ticket of the queue carries when it was raised, for anyone who can see it', async ({ admin, createUser }) => {
+    expect(await discoverPackages([TICKETS_DIRECTORY])).toEqual([])
+    await admin.post('/api/install_app', { name: 'tickets' })
+    const raiser = await createUser({ email: 'raised-when@people.example.test', fullName: 'Raised When', roles: ['All'] })
+    const ticket = await act(raiser, 'create', { title: 'When was this raised', original: 'When was this raised', kind: 'report', details: { format: 'Excel' } })
+    const listed = (await read(raiser, 'queue')).tickets.find((row: Ticket) => row.row_id === ticket.row_id)
+    expect(Date.parse(listed.created_at)).toBeGreaterThan(Date.now() - 60_000)
+    expect((await detail(raiser, ticket)).ticket.created_at).toBe(listed.created_at)
   })
 })

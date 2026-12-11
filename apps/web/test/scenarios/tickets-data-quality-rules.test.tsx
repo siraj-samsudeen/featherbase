@@ -82,7 +82,7 @@ describe('tickets-data-quality-rules', () => {
       await session
         .fillIn('Title', 'Buyer is blank')
         .clickButton('Save rule')
-        .until('the rule is on the card', () => screen.queryByText('Buyer is blank'))
+        .until('the rule is on the card', () => within(card()).queryByText('Buyer is blank'))
       expect(card()).toHaveTextContent('3 of 3 left')
       expect((await x.rules())[0]).toMatchObject({ title: 'Buyer is blank', rows_when_raised: 3, owner: x.t.ids.Bala })
     })

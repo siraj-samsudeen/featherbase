@@ -20,7 +20,7 @@ describe('tickets-raiser', () => {
     await step(`a System Manager changes the raiser to Colleague because "${REASON}"`, () => t.changeRaiser('Manager', 'Colleague', REASON))
     await step("support opens the ticket's activity", async () => {
       ;({ session } = await openTickets(t.people.Support))
-      await ticketOpens(selectTicket(session, t.ticket.row_id)).clickButton('Activity')
+      await ticketOpens(selectTicket(session, t.ticket.row_id))
     })
     await step('the history names Anjali, Colleague and the System Manager, and gives the reason', async () => {
       // The Change Raiser event, found by its text: the DSL scopes by selector only.
