@@ -44,6 +44,8 @@ export type Filters = { state: Record<string, unknown> } | { refused: Refusal }
 export interface Reports {
   filters(spec: ReturnType<typeof specOf>, opening: { outer?: string; periodEnd: string; origin: string | null; period?: string; everyInner?: readonly string[] }): { state: Record<string, unknown> } | { refused: keyof typeof REFUSALS }
   reached(reach: typeof REACH): string[]
+  /** The report's engine opens it: the frame to show, or why not, for the log, with no secret in it. */
+  open(ask: { engine: string; id: string; account: string; token: string; state: Record<string, unknown> }): Promise<{ frame: string; bytes: number } | { failed: string; answer?: string; tooLarge: boolean; bytes: number }>
 }
 
 /** A place names a store and, for a section's, its subcategories; their codes nest by SAP's levels (#1269). */

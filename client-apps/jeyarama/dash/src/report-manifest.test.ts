@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest'
 import manifest from '../featherbase.json' with { type: 'json' }
 import pkg from '../package.json' with { type: 'json' }
-import { DASH_ROLES, EMBED_ORIGIN, reads } from './server.ts'
+import { DASH_ROLES, reads } from './server.ts'
+import { EMBED_ORIGIN } from './platform-reports.test-support.ts'
 import { PROVIDER_FIELDS, PROVIDER_TABLES } from './provider.ts'
 import { BASE_TABLES } from './my-sections.ts'
 import { BUYER_TABLES } from './buyers.ts'
