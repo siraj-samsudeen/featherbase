@@ -250,4 +250,10 @@ describe("a Table's rows, from an app's page", () => {
     await lines.save({}).catch(() => {})
     expect(reload).toHaveBeenCalledTimes(1)
   })
+
+  it('a refusal that is not JSON (a gateway\'s own page) is still an ApiError, with plain words', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Bad Gateway</html>', { status: 502 })))
+    expect(await lines.rows(['qty']).catch(e => e)).toMatchObject({ message: 'Request failed', status: 502 })
+    expect(await lines.rows(['qty']).catch(e => e)).toBeInstanceOf(ApiError)
+  })
 })
