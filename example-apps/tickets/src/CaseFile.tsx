@@ -12,16 +12,17 @@ import {
   type Detail,
   type RecordData,
 } from './api'
-import { configuredTypes, display, fields, kindLabel, person, short, stateLabel, time, type TicketAction } from './ticket-words'
+import { ago, configuredTypes, display, fields, kindLabel, person, short, stateLabel, time, type TicketAction } from './ticket-words'
 import { Label, Structured, TypeSelect } from './ticket-fields'
 import { REPORT_FEEDBACK } from './report-feedback'
 import { ReportFeedbackFacts } from './report-feedback-facts'
-import { StatePill, status } from './ticket-state'
+import { StatePill, isDone, status } from './ticket-state'
 import { RulesCard, type Rule } from './rules'
 import { CoveredRowsCard, coveredFact, type Covered } from './covered-rows'
 import { SubTicketsCard, TicketLink, subTicketsFact } from './sub-tickets'
 import { RecordLink } from '@featherbase/shop-floor'
 import { useOpenablePeople } from './record-link'
+import { replyTarget, resolveTarget, span, waiting as waitingWords } from './targets'
 
 function Facts({ values, title }: { values: RecordData; title?: string }) {
   const shown = Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== '')
@@ -106,6 +107,154 @@ function History({
   )
 }
 type Mutate = (name: string, payload: RecordData) => Promise<boolean>
+// #1535: one entry of the ticket's updates, whatever table it came from.
+type Update = { key: string; at: string; by: unknown; title: string; privacy: string; text?: unknown; rest: RecordData }
+const UPDATE_KEYS = ['row_id', 'ticket', 'kind', 'operation', 'action', 'text', 'actor', 'by', 'owner', 'at', 'created_at', 'creation']
+// An edit that left the request as it was records the same details before and after. What it did
+// instead (#1553: a priority, a wait) is its title; one that did neither (an assignment, a public
+// update) says nothing the thread does not already say, and is left out.
+function triage(event: RecordData): string | null | undefined {
+  if (event.operation !== 'edit' || typeof event.text !== 'string') return undefined
+  try {
+    const { before, details, priority, priority_before, waiting_on } = JSON.parse(event.text) as RecordData
+    if (before === undefined || JSON.stringify(before) !== JSON.stringify(details)) return undefined
+    const said = [
+      ...(typeof priority === 'string' ? [`Priority ${typeof priority_before === 'string' ? `${priority_before} → ` : ''}${priority}`] : []),
+      ...(waiting_on === undefined ? [] : [waiting_on ? `Waiting on ${waiting_on === 'Requester' ? 'the requester' : 'a third party'}` : 'No longer waiting']),
+    ]
+    return said.length ? said.join(' · ') : null
+  } catch { return undefined }
+}
+const updatesFrom = (events: RecordData[] | undefined, privacy: string, title?: (event: RecordData) => string): Update[] =>
+  (events ?? []).filter((event) => triage(event) !== null).map((event, i) => {
+    const triaged = triage(event)
+    return {
+      key: String(event.row_id ?? `${privacy}-${i}`),
+      at: String(event.at ?? event.created_at ?? event.creation ?? ''),
+      by: event.actor ?? event.by ?? event.owner,
+      title: triaged ?? title?.(event) ?? stateLabel(String(event.kind ?? event.operation ?? event.action ?? 'Update')),
+      privacy,
+      // What a triage did is its title; its unchanged details add nothing.
+      text: triaged ? undefined : event.text,
+      rest: Object.fromEntries(Object.entries(event).filter(([key]) => !UPDATE_KEYS.includes(key))),
+    }
+  })
+// What an update says. Words read as words; a record of what changed (an edit, a move) folds away,
+// so the thread reads as updates and the detail is one click from whoever wants it.
+function UpdateBody({ value }: { value: unknown }) {
+  if (value == null || value === '') return null
+  let record: RecordData | undefined
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) record = parsed as RecordData
+    } catch {
+      /* A public update is plain text. */
+    }
+  }
+  if (!record) return <p>{display(value)}</p>
+  const { text, ...rest } = record
+  const more = Object.values(rest).some((v) => v !== undefined && v !== null && v !== '')
+  return (
+    <>
+      {typeof text === 'string' && text && <p>{text}</p>}
+      {more && (
+        <details className="fine update-detail">
+          <summary>Details</summary>
+          <Facts values={rest} />
+        </details>
+      )}
+    </>
+  )
+}
+// #1535: everything said and done on the ticket, oldest first, each entry marked with who can read it.
+function Updates({ updates, openPeople }: { updates: Update[]; openPeople: Set<string> }) {
+  return (
+    <div className="timeline" role="list" aria-label="Updates">
+      {updates.map((update) => (
+        <div className="event" role="listitem" key={update.key}>
+          <div className="event-head">
+            <h4>{update.title}</h4>
+            <span className="event-by">
+              {typeof update.by === 'string' && update.by
+                ? <RecordLink table="Person" rowId={update.by} name={person(update.by)} canOpen={openPeople.has(update.by)} />
+                : person(update.by)}
+              {' · '}
+              <span className="elapsed" title={time(update.at)}>{ago(update.at)}</span>
+            </span>
+            <span className="privacy">{update.privacy}</span>
+          </div>
+          <UpdateBody value={update.text} />
+          <Facts values={update.rest} />
+        </div>
+      ))}
+    </div>
+  )
+}
+// #1553: the raiser's reply, under the thread it joins.
+function ReplyBox({ mutate, busy, waiting }: { mutate: Mutate; busy: boolean; waiting: boolean }) {
+  const [text, setText] = useState('')
+  return (
+    <form
+      className="card update-box"
+      aria-label="Write a reply"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (text.trim() && (await mutate('reply', { text }))) setText('')
+      }}
+    >
+      <textarea aria-label="Reply" required rows={3} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={waiting ? 'Support is waiting for your answer' : 'Add to your request or answer a question'} />
+      <div className="update-box-foot">
+        <span className="privacy-hint">Read by everyone who can see this ticket</span>
+        <button type="submit" className="primary" disabled={busy || !text.trim()}>Send reply</button>
+      </div>
+    </form>
+  )
+}
+// #1535: support writes in one box; the switch says who will read it.
+function UpdateBox({ mode, setMode, mutate, busy, notePrivacy, waitingOnRequester }: {
+  mode: 'public' | 'note'; setMode: (mode: 'public' | 'note') => void; mutate: Mutate; busy: boolean; notePrivacy: string; waitingOnRequester: boolean
+}) {
+  const [text, setText] = useState('')
+  // #1553: a question to the requester and "now it waits on them" are one step.
+  const [thenWait, setThenWait] = useState(false)
+  const label = mode === 'public' ? 'Public update' : 'Internal note'
+  return (
+    <form
+      className="card update-box"
+      aria-label="Write an update"
+      onSubmit={async (event) => {
+        event.preventDefault()
+        if (!text.trim()) return
+        if (await mutate(mode === 'public' ? 'edit' : 'note', mode === 'public' ? { public_update: text, ...(thenWait ? { waiting_on: 'Requester' } : {}) } : { text })) {
+          setText('')
+          setThenWait(false)
+        }
+      }}
+    >
+      <div className="segmented" role="group" aria-label="Who reads this update">
+        <button type="button" aria-pressed={mode === 'public'} className={mode === 'public' ? 'active' : ''} onClick={() => setMode('public')}>Public Update</button>
+        <button type="button" aria-pressed={mode === 'note'} className={mode === 'note' ? 'active' : ''} onClick={() => setMode('note')}>Internal Note</button>
+      </div>
+      {/* The header's Add note lands on the words, not on the switch. */}
+      <div id="action-note">
+      <textarea aria-label={label} required rows={3} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={mode === 'public' ? 'Tell the requester where this stands' : 'A note for the people working on this ticket'} />
+      </div>
+      <div className="update-box-foot">
+        {mode === 'public' && !waitingOnRequester ? (
+          <label className="then-wait">
+            <input type="checkbox" checked={thenWait} onChange={(e) => setThenWait(e.target.checked)} /> Then wait on the requester
+          </label>
+        ) : (
+          <span className="privacy-hint">{mode === 'public' ? 'Read by everyone who can see this ticket' : notePrivacy}</span>
+        )}
+        <button type="submit" className="primary" disabled={busy || !text.trim()}>{mode === 'public' ? 'Post update' : 'Save note'}</button>
+      </div>
+    </form>
+  )
+}
 function ActionForm({
   title,
   name,
@@ -237,7 +386,7 @@ function availableActions(now: {
     ...wording,
     { key: 'evidence', label: 'Record evidence', tab: 'Evidence', target: 'action-evidence' },
     { key: 'link', label: 'Link work', tab: 'Evidence', target: 'action-link' },
-    { key: 'note', label: 'Add note', tab: 'Activity', target: 'action-note' },
+    { key: 'note', label: 'Add note', tab: 'Request', target: 'action-note' },
     ...last,
   )
   return actions
@@ -475,6 +624,34 @@ function Reword({ original, mutate, busy, close }: { original: string; mutate: M
     </form>
   )
 }
+// #1575: the one thing the ticket needs now, and when. It reads the same facts the panel lists under it.
+export function nextStep(ticket: Ticket, support: boolean, mine: boolean): { title: string; words: string; tone: string } {
+  if (isDone(ticket)) return { title: 'Done', words: `This ticket is ${stateLabel(ticket.ticket_state).toLowerCase()}.`, tone: 'met' }
+  const waited = ticket.waiting_since ? ` for ${span(Date.now() - Date.parse(ticket.waiting_since))}` : ''
+  // For support an unowned ticket comes first, whatever else it waits on: the card offers to take it.
+  if (support && !ticket.assigned_to) return { title: 'Needs an owner', words: ticket.waiting_on ? `Nobody has taken this ticket yet. It is waiting on ${ticket.waiting_on === 'Requester' ? 'the requester' : 'a third party'}${waited}.` : 'Nobody has taken this ticket yet.', tone: 'late' }
+  if (ticket.waiting_on === 'Requester')
+    return mine && !support
+      ? { title: 'Your reply is needed', words: `Support has been waiting${waited}. Reply under the updates.`, tone: 'late' }
+      : { title: 'Waiting on the requester', words: `No answer yet${waited}. The resolve-by time is paused.`, tone: 'paused' }
+  if (ticket.waiting_on) return { title: 'Waiting on a third party', words: `Nothing to do here until they answer${waited ? `; waiting${waited}` : ''}.`, tone: 'paused' }
+  if (!ticket.assigned_to) return { title: 'With support', words: 'Support has not picked this up yet.', tone: 'due' }
+  const reply = replyTarget(ticket), resolve = resolveTarget(ticket)
+  if (ticket.reply_by && !ticket.first_reply_at) return { title: support ? 'Send the first reply' : 'Waiting for a first reply', words: reply.words, tone: reply.tone }
+  if (ticket.resolve_by) return { title: support ? 'Resolve it' : 'Being worked on', words: resolve.words, tone: resolve.tone }
+  return { title: support ? 'Work it to done' : 'Being worked on', words: `In ${stateLabel(ticket.ticket_state)}.`, tone: 'due' }
+}
+function NextStep({ ticket, support, mine, take, busy }: { ticket: Ticket; support: boolean; mine: boolean; take?: () => void; busy: boolean }) {
+  const step = nextStep(ticket, support, mine)
+  return (
+    <section className={`next-step next-${step.tone}`} aria-label="Next step">
+      <span className="next-kicker">Next Step</span>
+      <strong>{step.title}</strong>
+      <span className="next-words">{step.words}</span>
+      {take && <button type="button" className="primary" disabled={busy} onClick={take}>Assign to me</button>}
+    </section>
+  )
+}
 export function CaseFile({
   detail,
   session,
@@ -528,7 +705,25 @@ export function CaseFile({
     me = typeof session.user === 'string' ? session.user : session.user.row_id
   const [picked, setPicked] = useState(current)
   // #1230: the requester and assignee link to their Person record for a viewer who may open it.
-  const openPeople = useOpenablePeople([ticket.owner, ticket.assigned_to])
+  // #1535: the updates of the ticket as one thread. Support's history already holds the status changes.
+  const openHistory = configured?.details_visible_to === 'everyone'
+  const notePrivacy = openHistory ? 'Everyone who can see this ticket' : 'Support only'
+  const seen = new Set<string>()
+  const updates = [
+    ...(typeof ticket.created_at === 'string'
+      ? [{ key: 'raised', at: ticket.created_at, by: ticket.owner, title: 'Ticket raised', privacy: 'Public', rest: {} } as Update]
+      : []),
+    // #1553: the raiser's own words are a reply; support's are a public update.
+    ...updatesFrom(detail.events, 'Public', (event) => (event.by === ticket.owner ? 'Reply' : 'Public update')),
+    ...updatesFrom(detail.privateEvents, support ? notePrivacy : 'Everyone who can see this ticket'),
+    ...(support ? [] : updatesFrom(detail.moveHistory as RecordData[] | undefined, 'Raiser, assignee and support')),
+  ]
+    .filter((update) => !seen.has(update.key) && seen.add(update.key))
+    .map((update, i) => ({ update, i }))
+    .sort((a, b) => (Date.parse(a.update.at) || 0) - (Date.parse(b.update.at) || 0) || a.i - b.i)
+    .map(({ update }) => update)
+  const [writing, setWriting] = useState<'public' | 'note'>('public')
+  const openPeople = useOpenablePeople([ticket.owner, ticket.assigned_to, ...updates.map((update) => (typeof update.by === 'string' ? update.by : null))])
   const covered = detail.coveredRows as Covered | undefined
   const link = (detail.details as RecordData | undefined)?.open as { label?: unknown; href?: unknown } | undefined
   const openLink = link && typeof link.label === 'string' && typeof link.href === 'string' && link.href.startsWith('/') && !link.href.startsWith('//')
@@ -565,13 +760,17 @@ export function CaseFile({
   useEffect(() => {
     if (!focus) return
     const target = document.getElementById(focus.target)
-    target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // The ticket pane scrolls, never the page under it: scrollIntoView would move both.
+    const pane = target?.closest('.detail')
+    if (pane && target && pane.scrollTo) pane.scrollTo({ top: pane.scrollTop + target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12, behavior: 'smooth' })
+    else target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     target
       ?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button')
       ?.focus({ preventScroll: true })
   }, [focus])
   return (
-    <>
+    <div className="case-layout">
+    <div className="case-main">
       <header className="ticket-header" aria-label="Ticket">
         <div className="ticket-kicker">
           {short(ticket.row_id)} · {kindLabel(ticket.kind)}
@@ -581,105 +780,6 @@ export function CaseFile({
           <h2>{ticket.title}</h2>
           <StatePill ticket={ticket} />
         </div>
-        {/* #1233 (UX spec 3): who raised it, who has it, when it last moved; people link to their record. */}
-        <dl className="ticket-facts">
-          <div>
-            <dt>Raised By</dt>
-            <dd><RecordLink table="Person" rowId={ticket.owner} name={person(ticket.owner)} canOpen={openPeople.has(ticket.owner)} /></dd>
-          </div>
-          <div>
-            <dt id="assigned-to-label">Assigned To</dt>
-            <dd className="assignee-fact">
-              {support && (changing || picked !== current) ? (
-                <>
-                  <select
-                    aria-labelledby="assigned-to-label"
-                    value={picked}
-                    disabled={busy}
-                    autoFocus
-                    onChange={(e) => setPicked(e.target.value)}
-                  >
-                    <option value="">Unassigned</option>
-                    {current && !people.some((p) => p.row_id === current) && (
-                      <option value={current}>{person(current)}</option>
-                    )}
-                    {people.map((p) => (
-                      <option key={p.row_id} value={p.row_id}>{p.full_name}</option>
-                    ))}
-                  </select>
-                  {picked === current && (
-                    <button type="button" className="link-button quiet" onClick={() => setChanging(false)}>Cancel</button>
-                  )}
-                </>
-              ) : (
-                <>
-                  {ticket.assigned_to
-                    ? <RecordLink table="Person" rowId={ticket.assigned_to} name={person(ticket.assigned_to)} canOpen={openPeople.has(ticket.assigned_to)} />
-                    : <span>Unassigned</span>}
-                  {support && (
-                    <button type="button" className="link-button quiet" aria-label="Change the assignee" disabled={busy} onClick={() => setChanging(true)}>Change</button>
-                  )}
-                </>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Updated</dt>
-            <dd>{time(ticket.updated_at)}</dd>
-          </div>
-          {parent && (
-            <div>
-              <dt>Part Of</dt>
-              <dd><TicketLink ticket={parent} open={open} /></dd>
-            </div>
-          )}
-          {children.length > 0 && (
-            <div>
-              <dt>Sub-tickets</dt>
-              <dd>
-                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'sub-tickets', at: Date.now() }) }}>
-                  {subTicketsFact(children)}
-                </button>
-              </dd>
-            </div>
-          )}
-          {covered && covered.total > 0 && (
-            <div>
-              <dt>Records To Fix</dt>
-              <dd>
-                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'covered-rows', at: Date.now() }) }}>
-                  {coveredFact(covered)}
-                </button>
-              </dd>
-            </div>
-          )}
-        </dl>
-        {support && picked !== current && (
-          <div className="assign-confirm" role="group" aria-label="Confirm the assignee">
-            <span>
-              {picked === ''
-                ? 'Remove the assignee?'
-                : picked === me
-                  ? 'Assign to yourself?'
-                  : `Assign to ${people.find((p) => p.row_id === picked)?.full_name ?? person(picked)} and email them?`}
-            </span>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={async () => {
-                // A refused save (someone changed the ticket first) keeps nothing.
-                if (!(await mutate('edit', { assigned_to: picked || null }))) setPicked(current)
-              }}
-            >
-              {/* The button names the act the row asks about. */}
-              {picked === '' ? 'Remove' : 'Assign'}
-            </button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { setPicked(current); setChanging(false) }}>
-              Cancel
-            </button>
-          </div>
-        )}
         {/* #1463: where this ticket's work is done, as its details give it (a path on this site; the server checks it). */}
         {openLink && (
           <a className="open-link" href={openLink.href} target="_blank" rel="noreferrer">{openLink.label} →</a>
@@ -697,12 +797,13 @@ export function CaseFile({
             setTab(chosen.tab)
             if (chosen.key === 'edit') setEditing(true)
             if (chosen.key === 'wording') setRewording(true)
+            if (chosen.key === 'note') setWriting('note')
             setFocus({ target: chosen.target, at: Date.now() })
           }}
         />
       </header>
       <div className="tabs" role="tablist" aria-label="Ticket detail">
-        {['Request', 'Workflow', 'Evidence', 'Activity'].map((name) => (
+        {['Request', 'Workflow', 'Evidence'].map((name) => (
           <button
             key={name}
             role="tab"
@@ -864,10 +965,14 @@ export function CaseFile({
             {/* Rules are added on configured types (such as a data quality issue), not on built-in requests. */}
             <RulesCard rules={rules} tables={configured ? (detail.ruleTables as string[] | undefined) : undefined} owners={people}
               mutate={mutate} busy={busy} />
-            <section className="card public-progress">
-              <h3>Public Progress</h3>
-              <p>{ticket.public_update || 'No public update yet.'}</p>
-            </section>
+            <div className="updates-head">
+              <h3>Updates</h3>
+              <span className="privacy-hint">Oldest first</span>
+            </div>
+            <Updates updates={updates} openPeople={openPeople} />
+            {support && <UpdateBox mode={writing} setMode={setWriting} mutate={mutate} busy={busy} notePrivacy={notePrivacy} waitingOnRequester={ticket.waiting_on === 'Requester'} />}
+            {/* #1553: the raiser answers here; support (the raiser or not) writes in the box above. */}
+            {!support && ticket.owner === me && <ReplyBox mutate={mutate} busy={busy} waiting={ticket.waiting_on === 'Requester'} />}
           </>
         )}
         {tab === 'Workflow' && (
@@ -1163,50 +1268,181 @@ export function CaseFile({
           ) : (
             <div className="empty">
               <h3>Evidence is private to support</h3>
-              <p>Public progress is shown in Request and in Activity.</p>
+              <p>Public updates are shown in Request.</p>
             </div>
           ))}
-        {tab === 'Activity' && (
-          <>
-            <div className="section-label">Public history</div>
-            <History events={detail.events ?? []} privacy="Public" />
-            {!support && detail.privateEvents && (
-              <>
-                <div className="section-label">Ticket history</div>
-                <History events={detail.privateEvents} privacy="Everyone who can see this ticket" />
-              </>
-            )}
-            {/* #1492: a private ticket's starts, resolutions, reopenings and hand-overs, for its raiser and assignee. */}
-            {!support && Array.isArray(detail.moveHistory) && (
-              <>
-                <div className="section-label">Status changes</div>
-                <History events={detail.moveHistory as RecordData[]} privacy="Raiser, assignee and support" />
-              </>
-            )}
-            {support && (
-              <>
-                <div className="section-label">
-                  {configured?.details_visible_to === 'everyone' ? 'Ticket history' : 'Support-only history'}
-                </div>
-                <History
-                  events={detail.privateEvents ?? []}
-                  privacy={configured?.details_visible_to === 'everyone' ? 'Everyone who can see this ticket' : 'Support only'}
-                />
-                <ActionForm
-                  title="Add internal note"
-                  name="note"
-                  mutate={mutate}
-                  disabled={busy}
-                >
-                  <Label title="Internal note">
-                    <textarea name="text" required rows={3} />
-                  </Label>
-                </ActionForm>
-              </>
-            )}
-          </>
-        )}
       </section>
-    </>
+    </div>
+    {/* #1575: what the ticket is, beside the conversation: its next step, then its properties. */}
+    <aside className="properties" aria-label="Properties">
+      <NextStep ticket={ticket} support={support} mine={ticket.owner === me} busy={busy}
+        take={support && !ticket.assigned_to && people.some((p) => p.row_id === me) ? () => void mutate('edit', { assigned_to: me }) : undefined} />
+      <h3>Properties</h3>
+        {/* #1233 (UX spec 3): who raised it, who has it, when it last moved; people link to their record. */}
+        <dl className="ticket-facts">
+          <div>
+            <dt>Status</dt>
+            <dd><StatePill ticket={ticket} /></dd>
+          </div>
+          <div>
+            <dt>Raised By</dt>
+            <dd><RecordLink table="Person" rowId={ticket.owner} name={person(ticket.owner)} canOpen={openPeople.has(ticket.owner)} /></dd>
+          </div>
+          <div>
+            <dt id="assigned-to-label">Assigned To</dt>
+            <dd className="assignee-fact">
+              {support && (changing || picked !== current) ? (
+                <>
+                  <select
+                    aria-labelledby="assigned-to-label"
+                    value={picked}
+                    disabled={busy}
+                    autoFocus
+                    onChange={(e) => setPicked(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {current && !people.some((p) => p.row_id === current) && (
+                      <option value={current}>{person(current)}</option>
+                    )}
+                    {people.map((p) => (
+                      <option key={p.row_id} value={p.row_id}>{p.full_name}</option>
+                    ))}
+                  </select>
+                  {picked === current && (
+                    <button type="button" className="link-button quiet" onClick={() => setChanging(false)}>Cancel</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {ticket.assigned_to
+                    ? <RecordLink table="Person" rowId={ticket.assigned_to} name={person(ticket.assigned_to)} canOpen={openPeople.has(ticket.assigned_to)} />
+                    : <span>Unassigned</span>}
+                  {/* #1535: taking a ticket is one click, not a pick and a confirm. An unassigned ticket offers it in its next step. */}
+                  {support && current && current !== me && people.some((p) => p.row_id === me) && (
+                    <button type="button" className="link-button quiet" disabled={busy} onClick={() => void mutate('edit', { assigned_to: me })}>Assign to me</button>
+                  )}
+                  {support && (
+                    <button type="button" className="link-button quiet" aria-label="Change the assignee" disabled={busy} onClick={() => setChanging(true)}>Change</button>
+                  )}
+                </>
+              )}
+            </dd>
+          </div>
+          {typeof ticket.created_at === 'string' && (
+            <div>
+              <dt>Raised</dt>
+              <dd className="elapsed" title={time(ticket.created_at)}>{ago(ticket.created_at)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Updated</dt>
+            <dd className="elapsed" title={time(ticket.updated_at)}>{ago(ticket.updated_at)}</dd>
+          </div>
+          {/* #1553: its priority (support sets it), how long it has been in this state, who it waits on, and its two targets. */}
+          <div>
+            <dt id="priority-label">Priority</dt>
+            <dd>
+              {support ? (
+                <select className={`fact-select priority-${(ticket.priority ?? 'Normal').toLowerCase()}`} aria-labelledby="priority-label" value={ticket.priority ?? 'Normal'} disabled={busy}
+                  onChange={(e) => void mutate('edit', { priority: e.target.value })}>
+                  {(session.priorities ?? ['Urgent', 'High', 'Normal', 'Low']).map((p) => <option key={p}>{p}</option>)}
+                </select>
+              ) : (
+                <span className={`priority-${(ticket.priority ?? 'Normal').toLowerCase()}`}>{ticket.priority ?? 'Normal'}</span>
+              )}
+            </dd>
+          </div>
+          {ticket.state_changed_at && (
+            <div>
+              <dt>In This State</dt>
+              <dd className="elapsed" title={`Since ${time(ticket.state_changed_at)}`}>{span(Date.now() - Date.parse(ticket.state_changed_at))}</dd>
+            </div>
+          )}
+          {(support ? !resolved : !!waitingWords(ticket)) && (
+            <div>
+              <dt id="waiting-label">Waiting On</dt>
+              <dd>
+                {support ? (
+                  <select className="fact-select" aria-labelledby="waiting-label" value={ticket.waiting_on ?? ''} disabled={busy}
+                    onChange={(e) => void mutate('edit', { waiting_on: e.target.value || null })}>
+                    <option value="">Nobody</option>
+                    {(session.waiting_on ?? ['Requester', 'Third party']).map((w) => <option key={w}>{w}</option>)}
+                  </select>
+                ) : (
+                  <span>{ticket.waiting_on}</span>
+                )}
+                {ticket.waiting_since && ticket.waiting_on && <span className="fact-note"> for {span(Date.now() - Date.parse(ticket.waiting_since))}</span>}
+              </dd>
+            </div>
+          )}
+          {ticket.reply_by && (
+            <div>
+              <dt>First Reply</dt>
+              <dd className={`target target-${replyTarget(ticket).tone}`} title={`Target: ${time(ticket.reply_by)}${ticket.first_reply_at ? ` · replied ${time(ticket.first_reply_at)}` : ''}`}>{replyTarget(ticket).words}</dd>
+            </div>
+          )}
+          {ticket.resolve_by && (
+            <div>
+              <dt>Resolve By</dt>
+              <dd className={`target target-${resolveTarget(ticket).tone}`} title={`Target: ${time(ticket.resolve_by)}`}>
+                {resolveTarget(ticket).tone === 'due' || resolveTarget(ticket).tone === 'late' ? `${time(ticket.resolve_by)} · ` : ''}{resolveTarget(ticket).words}
+              </dd>
+            </div>
+          )}
+          {parent && (
+            <div>
+              <dt>Part Of</dt>
+              <dd><TicketLink ticket={parent} open={open} /></dd>
+            </div>
+          )}
+          {children.length > 0 && (
+            <div>
+              <dt>Sub-tickets</dt>
+              <dd>
+                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'sub-tickets', at: Date.now() }) }}>
+                  {subTicketsFact(children)}
+                </button>
+              </dd>
+            </div>
+          )}
+          {covered && covered.total > 0 && (
+            <div>
+              <dt>Records To Fix</dt>
+              <dd>
+                <button type="button" className="link-button" onClick={() => { setTab('Request'); setFocus({ target: 'covered-rows', at: Date.now() }) }}>
+                  {coveredFact(covered)}
+                </button>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {support && picked !== current && (
+          <div className="assign-confirm" role="group" aria-label="Confirm the assignee">
+            <span>
+              {picked === ''
+                ? 'Remove the assignee?'
+                : picked === me
+                  ? 'Assign to yourself?'
+                  : `Assign to ${people.find((p) => p.row_id === picked)?.full_name ?? person(picked)} and email them?`}
+            </span>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                // A refused save (someone changed the ticket first) keeps nothing.
+                if (!(await mutate('edit', { assigned_to: picked || null }))) setPicked(current)
+              }}
+            >
+              {/* The button names the act the row asks about. */}
+              {picked === '' ? 'Remove' : 'Assign'}
+            </button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => { setPicked(current); setChanging(false) }}>
+              Cancel
+            </button>
+          </div>
+        )}
+    </aside>
+    </div>
   )
 }

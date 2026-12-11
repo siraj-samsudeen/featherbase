@@ -7,10 +7,21 @@ export type Ticket = {
   assigned_to?: string
   public_update?: string
   updated_at: string
+  // #1535: when it was raised, for its age in the list and on its page.
+  created_at?: string
   owner: string
   // #1397: the ticket it sits under, and (on a parent's queue row) how many sit under it.
   parent_ticket?: string | null
   sub_tickets?: { count: number; open: number }
+  // #1553: its priority, its status group, who it waits on and its two targets.
+  priority?: string
+  group?: 'New' | 'In Progress' | 'Waiting' | 'Done'
+  waiting_on?: string | null
+  waiting_since?: string | null
+  state_changed_at?: string | null
+  first_reply_at?: string | null
+  reply_by?: string | null
+  resolve_by?: string | null
 }
 export type Session = {
   user: string | { row_id: string; full_name?: string; email?: string }
@@ -19,6 +30,10 @@ export type Session = {
   people?: { row_id: string; full_name: string }[]
   // From the platform's whoami: this person can open Tickets' settings in Admin.
   canManage?: boolean
+  // #1553: the priorities and parties a ticket may be given, and what its targets are here.
+  priorities?: string[]
+  waiting_on?: string[]
+  targets?: { first_reply_hours: number; resolve_days: Record<string, number> }
 }
 export type RecordData = Record<string, unknown>
 export type Detail = {

@@ -102,10 +102,10 @@ describe('tickets-assignment-email', () => {
         .within(CONFIRM, (confirm) => confirm.clickButton('Cancel'))
         .until('the confirmation has closed', () => !confirmRow()))
     await step('the ticket screen shows the ticket as Unassigned', async () => {
-      await session.within('header.ticket-header .ticket-facts', (facts) => facts.assertText('Unassigned'))
+      await session.within('.properties .ticket-facts', (facts) => facts.assertText('Unassigned'))
       expect(screen.queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
       const { session: reopened } = await openOnScreen(x, 'Support')
-      await reopened.within('header.ticket-header .ticket-facts', (facts) => facts.assertText('Unassigned'))
+      await reopened.within('.properties .ticket-facts', (facts) => facts.assertText('Unassigned'))
     })
     await step('nobody is emailed about the ticket', async () => expect(await mail(x)).toEqual([]))
   })
@@ -134,7 +134,7 @@ describe('tickets-assignment-email', () => {
       session
         .within(CONFIRM, (confirm) => confirm.clickButton('Remove'))
         .until('the confirmation has closed', () => !confirmRow())
-        .within('header.ticket-header .ticket-facts', (facts) => facts.assertText('Unassigned')))
+        .within('.properties .ticket-facts', (facts) => facts.assertText('Unassigned')))
   })
 
   scenario('The requester sees the assignee as text', async ({ admin, createUser }, step) => {
@@ -145,7 +145,7 @@ describe('tickets-assignment-email', () => {
       ;({ session } = await openOnScreen(x, 'Anjali'))
     })
     await step('Anjali sees the ticket as Unassigned, with no way to assign it', async () => {
-      await session.within('header.ticket-header .ticket-facts', (facts) => facts.assertText('Unassigned'))
+      await session.within('.properties .ticket-facts', (facts) => facts.assertText('Unassigned'))
       expect(screen.queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
     })
   })

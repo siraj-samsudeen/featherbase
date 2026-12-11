@@ -28,8 +28,12 @@ if (!HTMLDialogElement.prototype.showModal) {
 
 /** Opens Tickets at /tickets/<query> as that person, waits until it has their
  *  session, and hands back a Session that drives the page. */
-export async function openTickets(as: TestClient, query = ''): Promise<{ session: Session }> {
+export async function openTickets(as: TestClient, query = '', layout: 'split' | 'own' | 'kept' = 'split'): Promise<{ session: Session }> {
   await settleSandboxRequests()
+  // #1569: most tests work the list beside the ticket, so they open as a person who chose Split for
+  // every view; 'own' leaves each view on its own default layout, and 'kept' on what the last page left.
+  if (layout === 'split') localStorage.setItem('tickets.layout', JSON.stringify(Object.fromEntries(['all', 'mine', 'assigned', 'unassigned', 'waiting', 'overdue'].map(view => [view, 'split']))))
+  else if (layout === 'own') localStorage.removeItem('tickets.layout')
   localStorage.setItem('fc_token', as.token!)
   localStorage.setItem('fc_user', JSON.stringify({ row_id: as.user }))
   window.history.replaceState(null, '', `/tickets/${query}`)

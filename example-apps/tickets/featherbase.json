@@ -18,11 +18,13 @@
     {"name": "fulfillment_admins", "required": false},
     {"name": "approval_routes", "required": false},
     {"name": "restricted_resources", "required": false},
-    {"name": "linked_tables", "required": false}
+    {"name": "linked_tables", "required": false},
+    {"name": "targets", "required": false}
   ],
   "actions": {"version": 2, "tables": ["tickets.ticket", "tickets.request", "tickets.event", "tickets.open_request", "tickets.open_event", "tickets.progress", "tickets.member", "tickets.ticket_type", "tickets.type_field", "tickets.data_quality_rule"], "operations": {
     "create": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "edit": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
+    "reply": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "verify": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "decide": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
     "fulfill": {"policy": {"kind": "table"}, "authorization": {"kind": "generic"}},
@@ -57,7 +59,15 @@
       {"column_name": "assigned_to", "label": "Assigned to", "column_type": "Data"},
       {"column_name": "public_update", "label": "Public update", "column_type": "Text"},
       {"column_name": "parent_ticket", "label": "Part of", "column_type": "Reference", "reference_table": "tickets.ticket"},
-      {"column_name": "moves", "label": "Its moves in history (JSON)", "column_type": "Text", "hidden": true}
+      {"column_name": "moves", "label": "Its moves in history (JSON)", "column_type": "Text", "hidden": true},
+      {"column_name": "priority", "label": "Priority (Urgent, High, Normal or Low)", "column_type": "Data"},
+      {"column_name": "waiting_on", "label": "Waiting on (Requester or Third party)", "column_type": "Data"},
+      {"column_name": "waiting_since", "label": "Waiting since", "column_type": "Data", "hidden": true},
+      {"column_name": "state_changed_at", "label": "State last changed", "column_type": "Data"},
+      {"column_name": "first_reply_at", "label": "First reply", "column_type": "Data"},
+      {"column_name": "reply_by", "label": "First reply due", "column_type": "Data"},
+      {"column_name": "resolve_by", "label": "Resolve by", "column_type": "Data"},
+      {"column_name": "paused_minutes", "label": "Working minutes spent waiting on the requester", "column_type": "Data", "hidden": true}
     ]},
     {"name": "tickets.request", "label": "Private request", "module": "Tickets", "columns": [
       {"column_name": "original", "label": "Original request", "column_type": "Text", "reqd": true},
@@ -95,7 +105,8 @@
       {"column_name": "reopen_state", "label": "State a reopened ticket returns to", "column_type": "Data"},
       {"column_name": "routing", "label": "Routing (JSON: field, table, match, person, primary)", "column_type": "Text"},
       {"column_name": "transitions", "label": "Transitions (JSON list: state, action, next_state, allowed, fields)", "column_type": "Text"},
-      {"column_name": "details_visible_to", "label": "Details visible to (everyone or private)", "column_type": "Choice", "choices": "everyone\nprivate", "default_value": "everyone"}
+      {"column_name": "details_visible_to", "label": "Details visible to (everyone or private)", "column_type": "Choice", "choices": "everyone\nprivate", "default_value": "everyone"},
+      {"column_name": "waiting_states", "label": "Waiting states (one per line; a ticket in one is waiting on someone else)", "column_type": "Text"}
     ]},
     {"name": "tickets.type_field", "label": "Ticket type field", "module": "Tickets", "id_pattern": "FTF-.#####", "title_column": "label", "columns": [
       {"column_name": "ticket_type", "label": "Ticket type", "column_type": "Reference", "reference_table": "tickets.ticket_type", "reqd": true, "in_list_view": true},
@@ -161,7 +172,19 @@
     {"id": "sub_tickets", "fromVersion": "0.2.22", "toVersion": "0.2.23", "operations": [{"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "parent_ticket", "label": "Part of", "column_type": "Reference", "reference_table": "tickets.ticket"}}]},
     {"id": "open_link", "fromVersion": "0.2.23", "toVersion": "0.2.24", "operations": []},
     {"id": "declared_sidebar", "fromVersion": "0.2.24", "toVersion": "0.2.25", "operations": []},
-    {"id": "raiser_assignee_moves", "fromVersion": "0.2.25", "toVersion": "0.2.26", "operations": [{"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "moves", "label": "Its moves in history (JSON)", "column_type": "Text", "hidden": true}}]}
+    {"id": "raiser_assignee_moves", "fromVersion": "0.2.25", "toVersion": "0.2.26", "operations": [{"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "moves", "label": "Its moves in history (JSON)", "column_type": "Text", "hidden": true}}]},
+    {"id": "queue_and_updates", "fromVersion": "0.2.26", "toVersion": "0.2.27", "operations": []},
+    {"id": "priority_waiting_targets", "fromVersion": "0.2.27", "toVersion": "0.2.28", "operations": [
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "priority", "label": "Priority (Urgent, High, Normal or Low)", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "waiting_on", "label": "Waiting on (Requester or Third party)", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "waiting_since", "label": "Waiting since", "column_type": "Data", "hidden": true}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "state_changed_at", "label": "State last changed", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "first_reply_at", "label": "First reply", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "reply_by", "label": "First reply due", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "resolve_by", "label": "Resolve by", "column_type": "Data"}},
+      {"kind": "addColumn", "table": "tickets.ticket", "column": {"column_name": "paused_minutes", "label": "Working minutes spent waiting on the requester", "column_type": "Data", "hidden": true}},
+      {"kind": "addColumn", "table": "tickets.ticket_type", "column": {"column_name": "waiting_states", "label": "Waiting states (one per line; a ticket in one is waiting on someone else)", "column_type": "Text"}}
+    ]}
   ],
   "baseTables": {"read": {"Data Quality Row": ["ticket", "affected_table", "affected_row", "fixed_on", "note"]}},
   "permissions": [

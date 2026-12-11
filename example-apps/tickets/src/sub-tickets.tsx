@@ -9,8 +9,8 @@ const TICKET_TABLE = 'tickets.ticket'
 export const ticketHref = (id: string) => `/tickets/?ticket=${encodeURIComponent(id)}`
 
 /** One ticket as a link that opens it in place; a modified click opens its own address. */
-export function TicketLink({ ticket, open }: { ticket: Pick<Ticket, 'row_id' | 'title'>; open: (id: string) => void }) {
-  return <RecordLink table={TICKET_TABLE} rowId={ticket.row_id} name={`${short(ticket.row_id)} ${ticket.title}`}
+export function TicketLink({ ticket, open, label }: { ticket: Pick<Ticket, 'row_id' | 'title'>; open: (id: string) => void; label?: string }) {
+  return <RecordLink table={TICKET_TABLE} rowId={ticket.row_id} name={label ?? `${short(ticket.row_id)} ${ticket.title}`}
     href={ticketHref(ticket.row_id)} onNavigate={() => open(ticket.row_id)} />
 }
 

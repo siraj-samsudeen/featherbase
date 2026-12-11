@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { REPORT_FEEDBACK, reportFeedbackDetails } from './report-feedback'
+import { dueTimes, PRIORITIES, targetsFrom, workingMinutesBetween } from './working-time'
 
 // Structural public runtime API: this package has no platform dependency.
 type Row = Record<string, unknown>
@@ -86,6 +87,7 @@ function validateType(ctx: Validation) {
   const states = lines(ctx.row.states)
   if (!states.length || new Set(states).size !== states.length) ctx.reject('List each state once, one per line; the first is where a ticket starts')
   if (lines(ctx.row.done_states).some(state => !states.includes(state))) ctx.reject('Every done state must be one of the states')
+  if (lines(ctx.row.waiting_states).some(state => !states.includes(state) || lines(ctx.row.done_states).includes(state))) ctx.reject('Every waiting state must be one of the states, and not a done state')
   if (ctx.row.reopen_state && !states.includes(String(ctx.row.reopen_state))) ctx.reject('The reopen state must be one of the states')
   if (ctx.row.routing) {
     const routing = parse(ctx.row.routing)
@@ -158,7 +160,8 @@ export const destructiveGuards = {
     if (allowed?.operation !== 'remove_rule' || allowed.user !== ctx.user) ctx.reject('Remove a rule from its ticket, with a reason')
   },
 }
-const ticketFields = ['row_id', 'title', 'kind', 'ticket_state', 'assigned_to', 'public_update', 'updated_at', 'owner', 'parent_ticket']
+const ticketFields = ['row_id', 'title', 'kind', 'ticket_state', 'assigned_to', 'public_update', 'updated_at', 'created_at', 'owner', 'parent_ticket',
+  'priority', 'waiting_on', 'waiting_since', 'state_changed_at', 'first_reply_at', 'reply_by', 'resolve_by', 'paused_minutes']
 const eventFields = ['row_id', 'ticket', 'operation', 'text', 'by', 'at']
 const progressFields = ['row_id', 'ticket', 'text', 'by', 'at']
 function object(ctx: ReadContext, value: unknown): Row {
@@ -215,19 +218,19 @@ async function all(ctx: ReadContext, table: string, fields: string[], filters: L
   }
 }
 interface TypeField { name: string; label: string; type: string; choices: string[]; required: boolean; link_table?: string; link_label?: string }
-interface TicketType { key: string; label: string; states: string[]; done: string[]; reopen: string; routing: Row | null; fields: TypeField[]; transitions: Transition[]; visibility: 'everyone' | 'private'; enabled: boolean }
+interface TicketType { key: string; label: string; states: string[]; done: string[]; waiting: string[]; reopen: string; routing: Row | null; fields: TypeField[]; transitions: Transition[]; visibility: 'everyone' | 'private'; enabled: boolean }
 // Fields a transition asks for are recorded by that action, never on intake.
 const actionFieldNames = (type: TicketType) => new Set(type.transitions.flatMap(t => t.fields))
 const intakeFields = (type: TicketType) => { const asked = actionFieldNames(type); return type.fields.filter(f => !asked.has(f.name)) }
 async function configuredTypes(ctx: ReadContext): Promise<Map<string, TicketType>> {
-  const rows = await all(ctx, 'tickets.ticket_type', ['row_id', 'type_key', 'label', 'enabled', 'states', 'done_states', 'reopen_state', 'routing', 'transitions', 'details_visible_to'])
+  const rows = await all(ctx, 'tickets.ticket_type', ['row_id', 'type_key', 'label', 'enabled', 'states', 'done_states', 'waiting_states', 'reopen_state', 'routing', 'transitions', 'details_visible_to'])
   const fieldRows = await all(ctx, 'tickets.type_field', ['row_id', 'ticket_type', 'field_name', 'label', 'field_type', 'choices', 'link_table', 'link_label', 'required', 'field_order'])
   const types = new Map<string, TicketType>()
   for (const row of rows) {
     // A switched-off type is not offered for new tickets, but its existing
     // tickets keep its states, actions and privacy.
     const states = lines(row.states)
-    types.set(String(row.type_key), { key: String(row.type_key), label: String(row.label), states, done: lines(row.done_states),
+    types.set(String(row.type_key), { key: String(row.type_key), label: String(row.label), states, done: lines(row.done_states), waiting: lines(row.waiting_states),
       reopen: String(row.reopen_state || states[0]), routing: row.routing ? parse(row.routing) : null, transitions: transitionsOf(row.transitions),
       // Siraj, 04-Nov-2026: privacy is a choice per type, and open is the default.
       visibility: row.details_visible_to === 'private' ? 'private' : 'everyone', enabled: !!row.enabled,
@@ -252,6 +255,46 @@ function isDone(ticket: Row, types: Map<string, TicketType>) {
   const type = types.get(String(ticket.kind))
   // #1492: a built-in ticket closes as Resolved, or as Cancelled when it was not needed.
   return type ? type.done.includes(String(ticket.ticket_state)) : CLOSED.includes(String(ticket.ticket_state))
+}
+// #1553: the four groups every ticket's state falls into, whatever its type calls its states. A type's first
+// state is New, its done states are Done, the states it lists as waiting are Waiting, the rest In Progress;
+// a ticket waiting on someone is Waiting whatever its state.
+const WAITING_ON = ['Requester', 'Third party']
+const firstState = (ticket: Row, type: TicketType | undefined) => type ? type.states[0] : ticket.kind === 'access' ? 'Needs verification' : 'New'
+function group(ticket: Row, types: Map<string, TicketType>): 'New' | 'In Progress' | 'Waiting' | 'Done' {
+  const type = types.get(String(ticket.kind))
+  if (isDone(ticket, types)) return 'Done'
+  if (ticket.waiting_on || type?.waiting.includes(String(ticket.ticket_state))) return 'Waiting'
+  return ticket.ticket_state === firstState(ticket, type) ? 'New' : 'In Progress'
+}
+const targets = (ctx: ReadContext) => targetsFrom(configured(ctx, 'targets'))
+const priorityOf = (ticket: Row) => PRIORITIES.includes(String(ticket.priority)) ? String(ticket.priority) : 'Normal'
+const pausedOf = (ticket: Row) => Number(ticket.paused_minutes) || 0
+/** What changes on a ticket when who it waits on changes: the time it waited on the requester is given back to its resolve-by target. */
+function waitingValues(ctx: ReadContext, ticket: Row, to: string | null, now = Date.now()): Row {
+  if ((ticket.waiting_on || null) === to) return {}
+  const values: Row = { waiting_on: to, waiting_since: to ? new Date(now).toISOString() : null }
+  const since = Date.parse(String(ticket.waiting_since ?? ''))
+  if (ticket.waiting_on === 'Requester' && Number.isFinite(since) && Number.isFinite(Date.parse(String(ticket.created_at)))) {
+    const paused = pausedOf(ticket) + workingMinutesBetween(since, now, targets(ctx))
+    values.paused_minutes = String(paused)
+    values.resolve_by = dueTimes(Date.parse(String(ticket.created_at)), priorityOf(ticket), paused, targets(ctx)).resolve_by
+  }
+  return values
+}
+/** A public word on a ticket, from support or from its raiser. */
+async function say(ctx: Context, ticket: Row, words: string) {
+  await ctx.documents.create('tickets.progress', { ticket: ticket.row_id, text: words, by: ctx.user, at: new Date().toISOString() })
+}
+/** #1553: an email that a ticket has a new public word, to someone who reads the ticket anyway. */
+async function tellOfReply(ctx: Context, ticket: Row, to: unknown, words: string) {
+  if (typeof to !== 'string' || !to || to === ctx.user) return
+  const id = String(ticket.row_id)
+  await ctx.mail.toPerson(to, {
+    subject: `${to === ticket.owner ? 'Update on your ticket' : 'Reply on a ticket assigned to you'}: ${String(ticket.title)}`,
+    body: `${ctx.userName} wrote on ${id}, ${String(ticket.title)}:\n\n${words}\n\nOpen the ticket to reply.`,
+    path: `?ticket=${encodeURIComponent(id)}`, ref_table: 'tickets.ticket', reference_name: id,
+  })
 }
 /** A kind a ticket may be given now: a built-in or an enabled configured type
  *  (`current` is the ticket's own kind, which it may keep while switched off). */
@@ -425,7 +468,12 @@ async function parentFor(ctx: Context, value: unknown, self?: Row): Promise<stri
   return id
 }
 async function bump(ctx: Context, ticket: Row, values: Row = {}) {
-  return ctx.documents.update('tickets.ticket', { row_id: ticket.row_id, updated_at: ticket.updated_at, ...values })
+  // #1553: every save passes here, so here the ticket learns when its state last changed.
+  // A ticket that moves is no longer waiting on anyone, unless the same save says it is.
+  const moved = values.ticket_state !== undefined && values.ticket_state !== ticket.ticket_state
+  return ctx.documents.update('tickets.ticket', { row_id: ticket.row_id, updated_at: ticket.updated_at,
+    ...(moved && ticket.waiting_on && values.waiting_on === undefined ? waitingValues(ctx, ticket, null) : {}), ...values,
+    ...(moved ? { state_changed_at: new Date().toISOString() } : {}) })
 }
 function restricted(ctx: ReadContext, structured: Row) {
   const rules = configured(ctx, 'restricted_resources')
@@ -632,7 +680,10 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
       : category === REPORT_FEEDBACK ? reportFeedbackDetails(given.rest, ctx.reject) : details(ctx, given.rest ?? {}), given.link)
     const assignee = type ? await routed(ctx, type, structured) : null
     const parent = p.parent_ticket === undefined || p.parent_ticket === null ? null : await parentFor(ctx, p.parent_ticket)
+    // #1553: a ticket starts at Normal priority, with its two targets counted from now.
+    const now = Date.now()
     const ticket = await ctx.documents.create('tickets.ticket', { title, owner: raiser, kind: category, ...(parent ? { parent_ticket: parent } : {}),
+      priority: 'Normal', state_changed_at: new Date(now).toISOString(), ...dueTimes(now, 'Normal', 0, targets(ctx)),
       ticket_state: type ? type.states[0] : category === 'access' ? 'Needs verification' : 'New', ...(assignee ? { assigned_to: assignee } : {}) })
     // Access gates' keys belong to private requests only.
     await ctx.documents.create(type?.visibility === 'everyone' ? OPEN.request : PRIVATE.request, { row_id: ticket.row_id, original, details_json: JSON.stringify(structured),
@@ -645,7 +696,7 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
   },
   async edit(ctx) {
     // A copy: the payload is frozen, and the open link is taken out of its details below.
-    const p = { ...input(ctx, ['row_id', 'updated_at', 'title', 'kind', 'details', 'assigned_to', 'public_update', 'state', 'original', 'parent_ticket']) }
+    const p = { ...input(ctx, ['row_id', 'updated_at', 'title', 'kind', 'details', 'assigned_to', 'public_update', 'state', 'original', 'parent_ticket', 'priority', 'waiting_on']) }
     const { ticket, request, structured: stored, support, where } = await current(ctx, p, (t, s) => s || t.owner === ctx.user)
     // #1463: the open link is set or kept apart from the type's own details, which never know it.
     const { open: kept, ...structured } = stored
@@ -653,7 +704,9 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     const linkChanged = given.link !== undefined
     if (linkChanged) p.details = Object.keys(given.rest as Row).length ? given.rest : undefined
     const link = linkChanged ? given.link : (kept as Row | undefined)
-    if (!support && ['kind', 'assigned_to', 'public_update', 'state', 'parent_ticket'].some(key => p[key] !== undefined)) ctx.reject('Only support may triage, file under a parent or publish progress')
+    if (!support && ['kind', 'assigned_to', 'public_update', 'state', 'parent_ticket', 'priority', 'waiting_on'].some(key => p[key] !== undefined)) ctx.reject('Only support may triage, file under a parent or publish progress')
+    if (p.priority !== undefined && !PRIORITIES.includes(String(p.priority))) ctx.reject(`Priority is one of: ${PRIORITIES.join(', ')}`)
+    if (p.waiting_on !== undefined && p.waiting_on !== null && p.waiting_on !== '' && !WAITING_ON.includes(String(p.waiting_on))) ctx.reject(`A ticket waits on one of: ${WAITING_ON.join(', ')}`)
     const types = await configuredTypes(ctx)
     const category = p.kind === undefined ? String(ticket.kind) : kind(ctx, p.kind, types, ticket.kind)
     const type = types.get(category)
@@ -705,6 +758,8 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     await event(ctx, ticket, 'edit', { before: stored, details: next, kind: category,
       ...(reworded ? { original_before: request.original, original } : {}),
       ...(p.assigned_to !== undefined ? { assigned_to: p.assigned_to } : {}), ...(p.state !== undefined ? { state: p.state } : {}),
+      ...(p.priority !== undefined && p.priority !== priorityOf(ticket) ? { priority: p.priority, priority_before: priorityOf(ticket) } : {}),
+      ...(p.waiting_on !== undefined && (p.waiting_on || null) !== (ticket.waiting_on || null) ? { waiting_on: p.waiting_on || null } : {}),
       ...(p.parent_ticket !== undefined ? { parent_ticket: p.parent_ticket } : {}) })
     const values: Row = { kind: category }
     if (p.parent_ticket !== undefined) values.parent_ticket = p.parent_ticket === null || p.parent_ticket === '' ? null : await parentFor(ctx, p.parent_ticket, ticket)
@@ -712,7 +767,16 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     if (p.assigned_to !== undefined) values.assigned_to = p.assigned_to === null || p.assigned_to === '' ? null : text(ctx, p.assigned_to, 'Assignee')
     if (p.public_update !== undefined) {
       values.public_update = text(ctx, p.public_update, 'Public update')
-      await ctx.documents.create('tickets.progress', { ticket: ticket.row_id, text: values.public_update, by: ctx.user, at: new Date().toISOString() })
+      await say(ctx, ticket, String(values.public_update))
+      // #1553: support's first public word to the raiser is the first reply.
+      if (!ticket.first_reply_at && ticket.owner !== ctx.user) values.first_reply_at = new Date().toISOString()
+    }
+    if (p.waiting_on !== undefined) Object.assign(values, waitingValues(ctx, ticket, p.waiting_on ? String(p.waiting_on) : null))
+    if (p.priority !== undefined && p.priority !== priorityOf(ticket)) {
+      values.priority = p.priority
+      const raised = Date.parse(String(ticket.created_at))
+      // The resolve-by target follows the priority, counted from when the ticket was raised.
+      if (Number.isFinite(raised)) values.resolve_by = dueTimes(raised, String(p.priority), Number(values.paused_minutes ?? pausedOf(ticket)), targets(ctx)).resolve_by
     }
     if (p.state !== undefined) values.ticket_state = String(p.state)
     else if ((recipientChanged || scopeChanged) && !(type && category === ticket.kind)) {
@@ -732,6 +796,17 @@ const handlers: Record<string, (ctx: Context) => Promise<unknown> | unknown> = {
     const assignee = values.assigned_to
     if (typeof assignee === 'string' && assignee !== ticket.assigned_to && assignee !== ctx.user)
       await tellAssignee(ctx, saved, assignee, reworded ? original : request.original, where)
+    if (p.public_update !== undefined) await tellOfReply(ctx, saved, saved.owner, String(values.public_update))
+    return { ticket: saved }
+  },
+  // #1553: the raiser answers in the ticket's public thread. A ticket that waited on them stops waiting.
+  async reply(ctx) {
+    const p = input(ctx, ['row_id', 'updated_at', 'text'])
+    const { ticket } = await current(ctx, p, (t) => t.owner === ctx.user, 'Only the person who raised this ticket replies here; support posts a public update')
+    const words = text(ctx, p.text, 'Reply')
+    await say(ctx, ticket, words)
+    const saved = await bump(ctx, ticket, ticket.waiting_on === 'Requester' ? waitingValues(ctx, ticket, null) : {})
+    await tellOfReply(ctx, saved, saved.assigned_to, words)
     return { ticket: saved }
   },
   async verify(ctx) {
@@ -984,6 +1059,11 @@ export const reads = {
     const answer: Row = { user: { row_id: ctx.user, full_name: ctx.userName }, capabilities: can, connections: {
       employee: 'unconfigured', email: 'unconfigured', investigation: 'unconfigured',
     } }
+    // #1553: the targets, so the page says what "due" means here.
+    const set = targets(ctx)
+    answer.targets = { first_reply_hours: set.firstReplyHours, resolve_days: set.resolveDays }
+    answer.priorities = PRIORITIES
+    answer.waiting_on = WAITING_ON
     if (can.support) {
       // The people configured for Tickets whose names are known, for assignment.
       const known = await names(ctx, [...staffOf(ctx)])
@@ -1007,7 +1087,7 @@ export const reads = {
         ...(asked.has(field.name) ? { asked_by_action: true } : {}),
         ...(field.type === 'choice' ? { choices: field.choices } : {}),
         ...(field.type === 'link' ? { options: (await linkRows(ctx, field)).map(r => ({ value: String(r.row_id), label: String(r[field.link_label!] ?? r.row_id) })) } : {}) })
-      configuredList.push({ key: type.key, label: type.label, states: type.states, done: type.done, fields, transitions: type.transitions.length > 0, details_visible_to: type.visibility, enabled: type.enabled })
+      configuredList.push({ key: type.key, label: type.label, states: type.states, done: type.done, waiting: type.waiting, fields, transitions: type.transitions.length > 0, details_visible_to: type.visibility, enabled: type.enabled })
     }
     return { answer: { types: [...kinds.map(key => ({ key, builtin: true })), ...configuredList] } }
   },
@@ -1030,6 +1110,7 @@ export const reads = {
       const words = text(ctx, p.search, 'Search').toLowerCase().split(/\s+/)
       tickets = tickets.filter(ticket => words.every(word => `${ticket.row_id} ${ticket.title} ${ticket.public_update ?? ''}`.toLowerCase().includes(word)))
     }
+    tickets = tickets.map(ticket => ({ ...ticket, priority: priorityOf(ticket), group: group(ticket, types) }))
     return { answer: { tickets, count: tickets.length, hasMore: false, under,
       names: await names(ctx, tickets.map(ticket => ({ owner: ticket.owner, assigned_to: ticket.assigned_to }))) } }
   },
@@ -1060,7 +1141,8 @@ export const reads = {
   async detail(ctx: ReadContext) {
     const p = input(ctx, ['row_id'])
     const id = text(ctx, p.row_id, 'Ticket')
-    const ticket = await ctx.documents.get('tickets.ticket', id)
+    const stored = await ctx.documents.get('tickets.ticket', id)
+    const ticket: Row = { ...stored, priority: priorityOf(stored), group: group(stored, await configuredTypes(ctx)) }
     const answer: Row = { ticket, events: await all(ctx, 'tickets.progress', progressFields, [['ticket', '=', id]]) }
     const support = capabilities(ctx).support
     const where = await place(ctx, id)

@@ -115,8 +115,6 @@ button.danger[type=submit] { color: var(--color-action-ink); border-color: var(-
 .card { margin: 0 0 12px; padding: 14px 18px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
 .card p { color: var(--color-ink-muted); }
 .card form > fieldset > button { margin-top: 2px; }
-.public-progress h3 { color: var(--color-ink-subtle); }
-.public-progress p { color: var(--color-ink); white-space: pre-wrap; }
 .privacy { color: var(--color-ink-subtle); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .section-label { margin: 18px 0 10px; color: var(--color-ink-subtle); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .request-body { margin: 8px 0 18px; padding: 12px 14px; border-left: 2px solid var(--color-border); background: var(--color-subtle); color: var(--color-ink); white-space: pre-wrap; }
@@ -363,3 +361,106 @@ input[type='search']::-webkit-search-cancel-button { filter: grayscale(1); }
 .move-text { display: grid; gap: 2px; }
 .move-name { color: var(--color-ink); font-weight: 600; }
 .move-text small { color: var(--color-ink-muted); font-size: 12px; font-weight: 400; }
+
+/* #1535: a list line says who raised it, who has it and how long ago; the toolbar filters by person and sorts. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ticket-people { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; font-size: 12px; color: var(--color-ink-muted); }
+.ticket-hands { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-people .unassigned { color: var(--color-caution); font-weight: 600; }
+.ticket-age { flex: none; font-variant-numeric: tabular-nums; }
+.ticket.done .ticket-people .unassigned { color: var(--color-ink-subtle); font-weight: 400; }
+.list-hint { margin: 0; padding: 10px 16px; color: var(--color-ink-subtle); font-size: 12px; }
+.list-hint kbd { padding: 0 5px; border: 1px solid var(--color-border-control); border-radius: 4px; background: var(--color-subtle); font: inherit; font-size: 11px; }
+.toolbar input[type='search'] { max-width: 260px; }
+.elapsed { font-variant-numeric: tabular-nums; }
+/* The ticket's updates: one thread under the request, and the box support writes in. */
+.updates-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 22px; }
+.updates-head h3 { margin: 0; }
+.event-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.event-head h4 { margin: 0; }
+.event-head a { color: var(--color-action); text-decoration: underline; text-underline-offset: 2px; }
+.event-by { color: var(--color-ink-muted); font-size: 12px; }
+.update-box { display: grid; gap: 10px; }
+.update-box .segmented { margin-left: 0; justify-self: start; }
+.update-box .segmented button { padding: 5px 12px; font-size: 13px; }
+.update-box-foot { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+@media (max-width: 900px) { .list-hint { display: none; } }
+.update-detail { margin-top: 4px; }
+.update-detail summary { cursor: pointer; }
+.update-box textarea { width: 100%; }
+
+/* #1553: priority, waiting and targets, on the ticket and on its line in the queue. */
+.ticket-flags { display: flex; flex-wrap: wrap; gap: 6px; }
+.flag { border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 18px; }
+.flag-priority-urgent, .flag-late { background: var(--color-negative-tint); color: var(--color-negative); }
+.flag-priority-high { background: var(--color-caution-tint); color: var(--color-caution); }
+.flag-waiting { background: var(--color-opportunity-tint); color: var(--color-opportunity); }
+.fact-select { max-width: 150px; padding: 2px 6px; border: 1px solid var(--color-border-control); border-radius: 6px; background: var(--color-surface); color: var(--color-ink); font: inherit; }
+.priority-urgent { color: var(--color-negative); font-weight: 600; }
+.priority-high { color: var(--color-caution); font-weight: 600; }
+.fact-note { color: var(--color-ink-muted); font-size: 12px; }
+.target { font-variant-numeric: tabular-nums; }
+.target-late { color: var(--color-negative); font-weight: 600; }
+.target-met { color: var(--color-positive); font-weight: 600; }
+.target-paused, .target-none { color: var(--color-ink-muted); }
+.then-wait { display: inline-flex; gap: 6px; align-items: center; color: var(--color-ink-muted); font-size: 13px; white-space: nowrap; }
+.then-wait input { width: auto; flex: none; margin: 0; }
+
+/* #1569: the queue as a table, its bulk bar, and Team Queues */
+.toolbar .layout-switch { flex: none; margin-left: 0; }
+.toolbar select { min-width: 110px; max-width: 170px; text-overflow: ellipsis; }
+.toolbar .layout-switch button { padding: 6px 12px; font-size: 13px; }
+.table-page, .team-page { flex: 1; min-height: 0; overflow: auto; background: var(--color-surface); }
+.queue-table-wrap { min-width: 0; }
+.queue-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.queue-table th, .queue-table td { padding: 8px 10px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: middle; white-space: nowrap; }
+.queue-table thead th { position: sticky; top: 0; z-index: 1; background: var(--color-canvas); color: var(--color-ink-muted); font-size: 12px; font-weight: 600; }
+.queue-table tbody tr:hover { background: var(--color-fill-hover); }
+.queue-table tr.ticked { background: var(--color-action-tint); }
+.queue-table tr.done { color: var(--color-ink-subtle); }
+.queue-table .tick { width: 32px; padding-right: 0; }
+.queue-table .tick input { width: auto; margin: 0; }
+.queue-table .cell-id { color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.queue-table .cell-subject { width: 100%; min-width: 200px; white-space: normal; font-weight: 600; }
+.queue-table .cell-type { white-space: normal; }
+.queue-table .cell-subject .flag { display: inline-block; margin: 2px 0 0; font-weight: 600; }
+.queue-table .unassigned { color: var(--color-caution); font-weight: 600; }
+.sort-heading { width: 100%; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sort-heading:hover { color: var(--color-ink); }
+.bulk-bar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--color-border); background: var(--color-action-tint); font-size: 13px; }
+.bulk-bar select { width: auto; }
+.team-queues tbody th { font-weight: 600; }
+.team-queues td { font-variant-numeric: tabular-nums; }
+.team-queues .cell-load > span { display: flex; gap: 10px; align-items: center; }
+.team-queues .cell-load .link-button { min-width: 24px; font-weight: 600; text-align: left; }
+.toolbar input[type='search'] { min-width: 140px; }
+.load-bar { display: inline-block; width: 120px; height: 6px; border-radius: 3px; background: var(--color-fill); }
+.load-bar span { display: block; height: 100%; border-radius: 3px; background: var(--color-count-bar); }
+/* A ticket opened from the table takes the whole width. */
+.split.opened { grid-template-columns: minmax(0, 1fr); }
+.split.opened .ticket-list { display: none; }
+.back-to-table { display: inline-block; margin-bottom: 10px; }
+
+/* #1575: the ticket in three zones: the queue, the conversation, and its properties at the right */
+.case-layout { display: grid; grid-template-columns: minmax(0, 1fr) 272px; gap: 24px; align-items: start; }
+.case-main { min-width: 0; }
+.properties { position: sticky; top: 0; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--color-border); border-radius: var(--radius-card, 10px); background: var(--color-surface); }
+.properties h3 { margin: 4px 0 0; color: var(--color-ink-muted); font-size: 12px; font-weight: 600; }
+.properties .ticket-facts { display: grid; gap: 10px; }
+.properties .ticket-facts > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.properties .ticket-facts dd { font-size: 13px; }
+.properties .ticket-facts select { width: 100%; max-width: none; }
+.properties .assignee-fact { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.properties .assign-confirm { display: grid; gap: 8px; margin: 0; }
+.next-step { display: grid; gap: 4px; padding: 12px; border-radius: var(--radius-control); background: var(--color-fill); border-left: 3px solid var(--color-border-control); }
+.next-step .next-kicker { color: var(--color-ink-muted); font-size: 11px; font-weight: 600; }
+.next-step strong { font-size: 15px; }
+.next-step .next-words { color: var(--color-ink-muted); font-size: 13px; }
+.next-step .primary { justify-self: start; margin-top: 6px; }
+.next-step.next-late { border-left-color: var(--color-negative); background: var(--color-negative-tint); }
+.next-step.next-paused { border-left-color: var(--color-opportunity); background: var(--color-opportunity-tint); }
+.next-step.next-met { border-left-color: var(--color-positive); }
+@media (width < 75rem) {
+  .case-layout { grid-template-columns: minmax(0, 1fr); }
+  .properties { position: static; order: -1; }
+}

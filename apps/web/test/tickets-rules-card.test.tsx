@@ -27,7 +27,7 @@ describe('the Rules card (#1196)', () => {
       .within('.rules', (rules) => rules.clickButton('Remove Buyer is blank'))
       .fillIn('Why remove it?', 'Raised on the wrong ticket')
       .clickButton('Remove rule')
-      .until('the rule is gone', () => !screen.queryByText('Buyer is blank'))
+      .until('the rule is gone', () => !within(card()).queryByText('Buyer is blank'))
     expect(card()).toHaveTextContent('No rules yet')
     expect(await x.rules()).toEqual([])
   })
@@ -87,7 +87,7 @@ describe('the Rules card (#1196)', () => {
       .selectOption('Owner', "The ticket's assignee")
       .fillIn('How to fix (optional)', 'Check each row')
       .clickButton('Save rule')
-      .until('the rule is on the card', () => screen.queryByText('Role is not Nobody'))
+      .until('the rule is on the card', () => within(card()).queryByText('Role is not Nobody'))
     expect(await x.ruleNamed('Role is not Nobody')).toMatchObject({ owner: x.t.ids.Bala, how_to_fix: 'Check each row', rows_when_raised: 5 })
   })
 
@@ -119,7 +119,7 @@ describe('the Rules card (#1196)', () => {
     const x = new TicketRules(new Tickets(admin, createUser))
     await x.raised()
     const first = (await openAs(x, 'Colleague')).session
-    await first.assertText('Public Progress')
+    await first.assertText('Updates')
     expect(screen.queryByRole('region', { name: 'Rules' })).toBeNull()
     await x.add()
     await openAs(x, 'Colleague')

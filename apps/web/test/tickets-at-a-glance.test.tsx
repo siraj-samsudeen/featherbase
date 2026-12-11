@@ -10,6 +10,8 @@ const test = base.extend(pinning)
 // jsdom draws nothing, so it has no scrolling; a header action scrolls to the form it opens.
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function () {}
 const header = () => screen.getByRole('banner', { name: 'Ticket' })
+// #1575: the ticket's facts sit in its Properties panel, beside the conversation.
+const properties = () => screen.getByRole('complementary', { name: 'Properties' })
 const actions = () => within(header()).getByRole('group', { name: 'Actions on this ticket' })
 
 async function open(t: Tickets, actor: string, id = t.ticket.row_id) {
@@ -114,8 +116,8 @@ describe('the ticket page reads at a glance (#1233)', () => {
     expect(title.parentElement).toHaveClass('ticket-title-row')
     expect(within(title.parentElement!).getByText(x.t.ticket.ticket_state)).toBeInTheDocument()
     // #1252: "Rows" told a store user nothing; these are the records the ticket says are wrong.
-    expect(within(header()).getByText('Records To Fix').tagName).toBe('DT')
-    const records = within(header()).getByRole('button', { name: '3 · 1 fixed' })
+    expect(within(properties()).getByText('Records To Fix').tagName).toBe('DT')
+    const records = within(properties()).getByRole('button', { name: '3 · 1 fixed' })
     fireEvent.click(records)
     expect(screen.getByRole('tab', { name: 'Request' })).toHaveAttribute('aria-selected', 'true')
     expect(document.getElementById('covered-rows')).not.toBeNull()
@@ -140,7 +142,7 @@ describe('the ticket page reads at a glance (#1233)', () => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await open(t, 'Support')
-    expect(within(header()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Raised By', 'Assigned To', 'Updated'])
+    expect(within(properties()).getAllByRole('term').map(dt => dt.textContent)).toEqual(['Status', 'Raised By', 'Assigned To', 'Raised', 'Updated', 'Priority', 'In This State', 'Waiting On', 'First Reply', 'Resolve By'])
     expect(screen.getByRole('heading', { name: 'Original Message' })).toBeInTheDocument()
     expect(screen.getByText(/^(Shown to everyone who can see the ticket|Private · requester and support)$/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
@@ -148,18 +150,25 @@ describe('the ticket page reads at a glance (#1233)', () => {
   })
 })
 
-describe('an empty history says so plainly (#1252)', () => {
-  test('each empty history reads "No activity yet.", its heading saying whose it is', async ({ admin, createUser }) => {
+describe('how long a ticket has waited reads at a glance (#1535)', () => {
+  test('Raised and Updated are elapsed time, with the exact time on hover', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await open(t, 'Support')
-    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
-    const empty = await waitFor(() => {
-      const found = screen.getAllByText(/activity yet/)
-      expect(found.length).toBeGreaterThan(0)
-      return found
-    })
-    expect(empty.map(p => p.textContent)).toEqual(empty.map(() => 'No activity yet.'))
+    for (const name of ['Raised', 'Updated']) {
+      const fact = within(properties()).getAllByRole('term').find(dt => dt.textContent === name)!.nextElementSibling!
+      expect(fact.textContent, name).toMatch(/^(just now|\d+m ago)$/)
+      expect(fact.getAttribute('title'), `${name} on hover`).toMatch(/\d{4}/)
+    }
+  })
+
+  test('the Add note action opens the box under the thread on an internal note', async ({ admin, createUser }) => {
+    const t = new Tickets(admin, createUser)
+    await t.complaint()
+    await open(t, 'Support')
+    fireEvent.click(screen.getByRole('tab', { name: 'Workflow' }))
+    fireEvent.click(within(actions()).getByRole('button', { name: 'Add note' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Internal note' })).toHaveFocus())
   })
 })
 
@@ -169,25 +178,26 @@ describe('the assignee reads as a name (#1233)', () => {
     await t.complaint()
     await t.action('edit', { assigned_to: t.ids.Bala }, 'Support')
     await open(t, 'Support')
-    expect(within(header()).queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
+    expect(within(properties()).queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
     // Names arrive with the ticket's read; wait for it rather than racing it.
-    await waitFor(() => expect(within(header()).getByText('Bala')).toBeInTheDocument())
-    fireEvent.click(within(header()).getByRole('button', { name: 'Change the assignee' }))
-    expect(within(header()).getByRole('combobox', { name: 'Assigned To' })).toBeInTheDocument()
-    fireEvent.click(within(header()).getByRole('button', { name: 'Cancel' }))
-    expect(within(header()).queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
+    await waitFor(() => expect(within(properties()).getByText('Bala')).toBeInTheDocument())
+    fireEvent.click(within(properties()).getByRole('button', { name: 'Change the assignee' }))
+    expect(within(properties()).getByRole('combobox', { name: 'Assigned To' })).toBeInTheDocument()
+    fireEvent.click(within(properties()).getByRole('button', { name: 'Cancel' }))
+    expect(within(properties()).queryByRole('combobox', { name: 'Assigned To' })).toBeNull()
   })
 })
 
 describe('the ticket list reads at a glance (#1233)', () => {
-  test('each line: the summary, then ID · type · assignee, and its state', async ({ admin, createUser }) => {
+  test('each line: the summary, then ID · type, who raised it and who has it, and its state', async ({ admin, createUser }) => {
     const t = new Tickets(admin, createUser)
     await t.complaint()
     await t.action('edit', { assigned_to: t.ids.Bala }, 'Support')
     await open(t, 'Support')
     const line = within(screen.getByLabelText('Tickets')).getAllByRole('button').find(b => b.textContent?.includes('Invoices cleared'))!
     expect(line.querySelector('.ticket-title')?.textContent).toContain('Invoices cleared two days ago')
-    expect(line.querySelector('.ticket-meta')?.textContent).toMatch(/^FT-\d+ · Stale \/ missing data · Bala$/)
+    expect(line.querySelector('.ticket-meta')?.textContent).toMatch(/^FT-\d+ · Stale \/ missing data$/)
+    expect(line.querySelector('.ticket-hands')?.textContent).toMatch(/^Anjali\s*→\s*to\s*Bala$/)
     expect(line.querySelector('.pill')).not.toBeNull()
   })
 
