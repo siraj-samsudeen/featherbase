@@ -2539,6 +2539,12 @@
       "fromVersion": "0.20.7",
       "toVersion": "0.20.8",
       "operations": []
+    },
+    {
+      "id": "record_links_ask_the_platform",
+      "fromVersion": "0.20.8",
+      "toVersion": "0.20.9",
+      "operations": []
     }
   ],
   "tables": [

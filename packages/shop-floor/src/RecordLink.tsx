@@ -1,4 +1,4 @@
-import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { rowHref } from 'shared'
 import { cx } from './cx'
 
@@ -26,6 +26,33 @@ export function useRecordHref(table: string, rowId: string): string {
   return useContext(RecordPages)(table, rowId) ?? rowHref(table, rowId)
 }
 
+// Whether the viewer may open a Table's records (#1542): asked once per page of the platform's own list of the Tables
+// the person may read (/api/navigable_tables), which answers without refusing. Never of a Table's description: for
+// someone who may not read the Table, that leaves a refusal in the Request Log on every page load (#1499).
+let readable: Promise<Set<string>> | null = null
+function readableTables(): Promise<Set<string>> {
+  readable ??= fetch('/api/navigable_tables', { credentials: 'same-origin' })
+    .then(r => (r.ok ? r.json() : { tables: [] }) as Promise<{ tables?: unknown }>)
+    .then(body => new Set(Array.isArray(body.tables) ? body.tables.map(String) : []))
+    .catch(() => { readable = null; return new Set<string>() })
+  return readable
+}
+/** Whether the signed-in person may open a Table's records. Unknown, or a failed answer, counts as no. */
+export const canOpenTable = (table: string): Promise<boolean> => readableTables().then(tables => tables.has(table))
+/** For tests: forget the answer, as a new page would. */
+export const forgetOpens = () => { readable = null }
+/** The same for a screen: false until the platform says yes. `ask={false}` asks nothing. */
+export function useCanOpen(table: string, ask = true): boolean {
+  const [can, setCan] = useState(false)
+  useEffect(() => {
+    if (!ask) return
+    let live = true
+    void canOpenTable(table).then(ok => { if (live) setCan(ok) })
+    return () => { live = false }
+  }, [table, ask])
+  return ask && can
+}
+
 /**
  * One Featherbase record, as a link to it.
  *
@@ -35,7 +62,8 @@ export function useRecordHref(table: string, rowId: string): string {
  *   Leader · Lakeside"). `layout="two-lines"` puts it under the name where
  *   there is room; `inline` (the default) after a middle dot.
  * - `canOpen={false}` (the viewer may not open it) is the one case drawn as
- *   plain text, the same words, with no link.
+ *   plain text, the same words, with no link. `canOpen="ask"` asks the
+ *   platform (an app's screen, which does not know): plain text until it says yes.
  * - `inLink` draws the same words inside a row that is itself the link to
  *   this record (a search result): a link may not hold another.
  * - `href` names the destination outright; otherwise an app's page for the
@@ -44,20 +72,22 @@ export function useRecordHref(table: string, rowId: string): string {
  *   (new tab, new window) stay the browser's.
  */
 export function RecordLink({
-  table, rowId, name, detail, canOpen = true, inLink = false, href, layout = 'inline', onNavigate, className,
+  table, rowId, name, detail, canOpen: given = true, inLink = false, href, layout = 'inline', onNavigate, className,
 }: {
   table: string
   rowId: string
   name?: string | null
   /** Words, or a node of them (PersonLabel marks each part so a narrow space can drop one). */
   detail?: ReactNode
-  canOpen?: boolean
+  canOpen?: boolean | 'ask'
   inLink?: boolean
   href?: string
   layout?: 'inline' | 'two-lines'
   onNavigate?: (href: string) => void
   className?: string
 }) {
+  const asked = useCanOpen(table, given === 'ask')
+  const canOpen = given === 'ask' ? asked : given
   const fallback = useRecordHref(table, rowId)
   const to = href ?? fallback
   const label = name?.trim() || 'Unnamed record'
