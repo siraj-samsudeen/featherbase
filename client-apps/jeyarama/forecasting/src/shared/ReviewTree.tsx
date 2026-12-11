@@ -9,7 +9,7 @@ import { combine, groupsOf, inr, isFolded, storeStepOf, type Group, type HelpTop
 import { headingOf, treeOf, type Level, type TreeNode } from './levels'
 import { MeasureTable, SORTERS, type SortKey, type TableRow } from './MeasureTable'
 import { LinePanel } from './LinePanel'
-import { Hover } from './Hover'
+import { Hint } from '@featherbase/shop-floor'
 import type { Header } from './review'
 import type { ViewChoices } from './ReviewToolbar'
 import { TotalChangeForm, type TotalChange } from './TotalChangeForm'
@@ -140,7 +140,7 @@ export function ReviewTree(p: ReviewTreeProps) {
     if (!groups.length || view.groups === 'off') {
       for (const l of sorted) {
         const g = groupOf(l)
-        rows.push(leafRow(l, depth, [], g && <Hover text={`In group ${g.index + 1}: ${g.members.map(m => m.name).join(', ')}`}><Chip hue="violet" compact>G{g.index + 1}</Chip></Hover>))
+        rows.push(leafRow(l, depth, [], g && <Hint text={`In group ${g.index + 1}: ${g.members.map(m => m.name).join(', ')}`}><Chip hue="violet" compact>G{g.index + 1}</Chip></Hint>))
       }
       return rows
     }

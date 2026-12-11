@@ -61,3 +61,14 @@ export function PeekCard({ label, trigger, children, delay = 250 }: {
     </span>
   )
 }
+
+/** #1577: a hover definition on a heading or a toggle. The words open a moment after the pointer rests on what they
+ *  explain, or when it takes focus (it can be reached by the keyboard). For a sentence, not for rows: those are a
+ *  PeekCard's own children. */
+export function Hint({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <PeekCard label={text} trigger={<span tabIndex={0} className="inline-flex items-center gap-2">{children}</span>}>
+      <span className="text-sm whitespace-normal text-left font-normal">{text}</span>
+    </PeekCard>
+  )
+}
