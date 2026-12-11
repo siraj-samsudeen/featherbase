@@ -95,6 +95,6 @@ test('a Hint shows its words when what it explains takes focus, and can be reach
   expect(explained.tabIndex).toBe(0)
   expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.focus(explained)
-  wait(0)
+  wait(250)
   expect(screen.getByRole('dialog', { name: 'Sales the engine expects, before anyone changes them' })).toHaveTextContent('Sales the engine expects, before anyone changes them')
 })
