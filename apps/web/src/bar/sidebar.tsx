@@ -16,7 +16,7 @@ const DRAWER_WIDTH = 256
 /** Where the shared frame sits on an app's page: the element is its box, in the
  *  column the app gives it; the frame is sticky below the bar, as tall as the
  *  window, and at phone width the drawer. */
-const FRAME_CSS =`
+export const FRAME_CSS =`
       /* #1253: no fill of its own, and nothing clips the menus its top and foot open. */
       :host { display:block; position:static; z-index:auto; box-sizing:border-box; width:${WIDTH}px; min-width:0; height:100%;
         transition:width 200ms linear; background:transparent !important; overflow:visible !important; }
@@ -36,7 +36,9 @@ const FRAME_CSS =`
         padding:4px 8px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 8px color-mix(in srgb, var(--color-scrim) 15%, transparent); }
       @media (prefers-reduced-motion: reduce) { :host { transition:none; } }
       @media ${SIDEBAR_DRAWER_QUERY} {
-        :host { width:0; }
+        /* data-warehouse #5130: the host is a layer of its own, or a report frame later on the page
+           paints over the open drawer (test/sidebar-drawer-layer.test.ts). */
+        :host { width:0; position:relative; z-index:40; }
         .sidebar-frame { position:fixed; z-index:40; top:var(--featherbase-bar-height, 48px); bottom:0; left:0;
           box-sizing:border-box; width:${DRAWER_WIDTH}px; height:auto; background:var(--color-canvas);
           transform:translateX(-100%); transition:transform 150ms ease-out; }
