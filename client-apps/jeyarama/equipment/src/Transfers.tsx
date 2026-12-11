@@ -1,7 +1,7 @@
 import { Button, fmtInstantIST } from '@featherbase/shop-floor'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, listAll, myId, runAction, save } from './api'
+import { listAll, members, myId, runAction, save } from './api'
 import { withinPlace } from './countRules'
 import { nameOf, useAssets, useEntities, usePeople, usePlaces } from './data'
 import { placePath } from './jobRules'
@@ -22,7 +22,7 @@ const LINE_FIELDS = ['row_id', 'updated_at', 'transfer', 'asset', 'line_state', 
 export const useTransfers = () => useQuery({ queryKey: ['assets', 'transfers'], queryFn: () => listAll<Transfer>('equipment.transfer', { fields: TRANSFER_FIELDS, order_by: 'created_at desc' }) })
 export const useTransferLines = () => useQuery({ queryKey: ['assets', 'transfer-lines'], queryFn: () => listAll<TransferLine>('equipment.transfer_line', { fields: LINE_FIELDS }) })
 const useManagers = () => useQuery({ queryKey: ['assets', 'managers'],
-  queryFn: () => api.get<{ data: { row_id: string; full_name: string }[] }>('/api/table_members/equipment.count_expected').then(result => result.data) })
+  queryFn: () => members<{ row_id: string; full_name: string }>('equipment.count_expected') })
 
 const isManager = (roles: string[]) => roles.some(role => role === 'Assets Manager' || role === 'System Manager')
 const message = (err: unknown, fallback: string) => err instanceof Error ? err.message : fallback

@@ -1,7 +1,7 @@
 import { Button, fmtDate, fmtExact, fmtInstantIST } from '@featherbase/shop-floor'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { ApiError, api, save, uploadJobPhoto } from './api'
+import { ApiError, getRow, save, uploadJobPhoto } from './api'
 import { nameOf, useClasses, useEntities, useJobs, usePeople, usePlaces, useRestorations, useTypes, type Asset, type Job } from './data'
 import { JobClock } from './JobClock'
 import { LastVerified } from './Counts'
@@ -26,7 +26,7 @@ export function JobDetails({ job }: { job: Job }) {
 
 export function AssetPage({ id }: { id: string }) {
   const queryClient = useQueryClient()
-  const asset = useQuery({ queryKey: ['assets', 'asset', id], queryFn: () => api.get<Asset>(`/api/table/equipment.asset/${encodeURIComponent(id)}`) })
+  const asset = useQuery({ queryKey: ['assets', 'asset', id], queryFn: () => getRow<Asset>('equipment.asset', id) })
   const places = usePlaces()
   const types = useTypes()
   const entities = useEntities()

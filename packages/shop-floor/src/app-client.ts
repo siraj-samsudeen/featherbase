@@ -29,6 +29,9 @@ export interface AppClient {
    *  instance and, if so, what instance health says the app lacks. Anything unreadable leaves a reader, or a manager
    *  with nothing known to be missing. */
   accessFacts(): Promise<{ manages: boolean; missing?: string[]; fix?: string | null }>
+  /** Who is signed in, as the platform says (row_id, roles, theme and so on): an app's first read (#1561). A lapsed
+   *  sign-in is thrown with its status, which AppStart turns into signing in again. */
+  signedIn<T = { row_id: string; roles: string[] }>(): Promise<T>
   /** One Table's rows, for a screen that reads and writes them itself (#1554). */
   table(name: string): AppTable
 }
@@ -39,9 +42,9 @@ export type RowPeople<Person = unknown> = Record<string, Record<string, Person>>
 
 export interface AppTable {
   /** Every row that matches, among those the person may read: the first page, then the rest by the total it names,
-   *  eight pages at a time. `row_id` is always read; in row order unless `orderBy` says otherwise; retired rows are
-   *  left out unless `withRetired`. */
-  rows<T>(fields: string[], options?: { filters?: RowFilter[]; orderBy?: string; withRetired?: boolean }): Promise<T[]>
+   *  eight pages at a time. `row_id` is always read; in row order unless `orderBy` says otherwise, and in the Table's
+   *  own order when it is null; retired rows are left out unless `withRetired`. */
+  rows<T>(fields: string[], options?: { filters?: RowFilter[]; orderBy?: string | null; withRetired?: boolean }): Promise<T[]>
   /** One row, with its sub-table rows. */
   row<T>(rowId: string): Promise<T>
   /** Creates the row, or saves it when it carries a row_id; the platform runs the Table's whole trigger chain. */
@@ -51,6 +54,10 @@ export interface AppTable {
   /** Who is named on rows (#1498): for each row, each of `columns` (created_by, or a Link to Person) as the platform
    *  labels them. Rows or columns the viewer may not read are left out. */
   people<Person = unknown>(rows: string[], columns: string[]): Promise<RowPeople<Person>>
+  /** The people who may be named on this Table's rows (its members), for a person picker (#1561). */
+  members<Person = unknown>(): Promise<Person[]>
+  /** Uploads a private file for this Table, before or after its row exists; answers where the file is kept (#1561). */
+  uploadPrivate(file: File): Promise<string>
   /** How many rows hold each value of `field`, among the rows the person may read: one call, however many rows. */
   countBy(field: string, filters?: RowFilter[]): Promise<{ label: string; value: number }[]>
 }
@@ -71,11 +78,18 @@ async function platformGet<T>(path: string): Promise<T> {
 }
 
 /** The client for one app, at one version: `app@version` is what the platform checks each call against. */
-export function appClient(app: string, version: string): AppClient {
+export function appClient(app: string, version: string, { storedSignIn = false }: { storedSignIn?: boolean } = {}): AppClient {
   const headers = { 'X-Featherbase-App-Version': `${app}@${version}` } as const
+  /** What every call carries. `storedSignIn` (#1561): the sign-in this browser tab stored (the Admin's own, `fc_token`)
+   *  goes ahead of the cookie, as Tasker, Tickets and Equipment have always sent it, so the page stays one account's
+   *  when the browser holds several. Dash and Forecasting go by the cookie alone. */
+  const sent = (): Record<string, string> => {
+    const token = storedSignIn && typeof localStorage !== 'undefined' ? localStorage.getItem('fc_token') : null
+    return token ? { ...headers, Authorization: `Bearer ${token}` } : headers
+  }
   async function post<T>(kind: 'app_reads' | 'app_actions', name: string, body: Record<string, unknown>, failed: string): Promise<T> {
     const response = await fetch(`/api/${kind}/${app}/${encodeURIComponent(name)}`, {
-      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...sent() }, body: JSON.stringify(body),
     })
     const answer = await response.json().catch(() => ({})) as Refusal & { result?: T }
     reloadIfViewAsEnded(response.status, answer)
@@ -85,7 +99,7 @@ export function appClient(app: string, version: string): AppClient {
   /** A platform route called for one of the app's Tables: the same header, refusals and View as reload. */
   async function platform<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      headers: { 'Content-Type': 'application/json', ...sent() }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const answer = await response.json().catch(() => ({})) as Refusal
     reloadIfViewAsEnded(response.status, answer)
     if (!response.ok) throw new ApiError(answer.error?.message ?? 'Request failed', response.status)
@@ -94,10 +108,10 @@ export function appClient(app: string, version: string): AppClient {
   function table(name: string): AppTable {
     const at = `/api/table/${encodeURIComponent(name)}`
     return {
-      async rows<T>(fields: string[], { filters, orderBy = 'row_id asc', withRetired = false }: { filters?: RowFilter[]; orderBy?: string; withRetired?: boolean } = {}) {
+      async rows<T>(fields: string[], { filters, orderBy = 'row_id asc', withRetired = false }: { filters?: RowFilter[]; orderBy?: string | null; withRetired?: boolean } = {}) {
         const page = (start: number) => platform<{ data: T[]; total?: number }>(`${at}?${new URLSearchParams({
-          fields: JSON.stringify(['row_id', ...fields]), ...(filters ? { filters: JSON.stringify(filters) } : {}), limit_page_length: String(PAGE),
-          limit_start: String(start), order_by: orderBy, ...(withRetired ? { with_retired: 'true' } : {}) })}`)
+          fields: JSON.stringify([...new Set(['row_id', ...fields])]), ...(filters ? { filters: JSON.stringify(filters) } : {}), limit_page_length: String(PAGE),
+          limit_start: String(start), ...(orderBy ? { order_by: orderBy } : {}), ...(withRetired ? { with_retired: 'true' } : {}) })}`)
         const first = await page(0)
         const rows = [...first.data]
         const starts: number[] = []
@@ -116,12 +130,25 @@ export function appClient(app: string, version: string): AppClient {
         for (let i = 0; i < rows.length; i += PAGE) Object.assign(out, await platform<RowPeople<Person>>('/api/row_people', { table: name, rows: rows.slice(i, i + PAGE), columns }))
         return out
       },
+      members: async <Person>() => (await platform<{ data: Person[] }>(`/api/table_members/${encodeURIComponent(name)}`)).data,
+      async uploadPrivate(file) {
+        const form = new FormData()
+        form.set('file', file)
+        form.set('is_private', '1')
+        form.set('ref_table', name)
+        // no Content-Type: the browser writes the form's own, with its boundary
+        const response = await fetch('/api/upload_file', { method: 'POST', credentials: 'same-origin', headers: sent(), body: form })
+        const answer = await response.json().catch(() => ({})) as Refusal & { file_url?: string }
+        if (!response.ok) throw new ApiError(answer.error?.message ?? 'Could not upload the file', response.status)
+        return String(answer.file_url)
+      },
       countBy: async (field, filters = []) => (await platform<{ data: { label: string; value: number }[] }>('/api/dashboard/chart', { table: name, group_by: field, filters })).data,
     }
   }
   return {
     headers,
     table,
+    signedIn: () => platform('/api/whoami'),
     read: (name, payload = {}) => post('app_reads', name, { payload }, 'Request failed'),
     async act(name, payload, { key = crypto.randomUUID() } = {}) {
       // #1222: while a tester views as someone, the page is for looking only.

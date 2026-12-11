@@ -1,7 +1,7 @@
 import { Button, fmtDate, fmtInstantIST } from '@featherbase/shop-floor'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, listAll, myId, runAction, save } from './api'
+import { getRow, listAll, members, myId, runAction, save } from './api'
 import { MISSING_DECISIONS, OUTCOMES, UNLISTED_DECISIONS, reviewLines, withinPlace } from './countRules'
 import { nameOf, useAssets, usePeople, usePlaces, type Place } from './data'
 import { placePath } from './jobRules'
@@ -22,7 +22,7 @@ const SCAN_FIELDS = ['row_id', 'count', 'asset', 'outcome', 'area', 'description
 export const useCounts = () => useQuery({ queryKey: ['assets', 'counts'], queryFn: () => listAll<Count>('equipment.count', { fields: COUNT_FIELDS, order_by: 'created_at desc' }) })
 const useCounters = () => useQuery({ queryKey: ['assets', 'counters'], queryFn: () => listAll<Counter>('equipment.counter', { fields: ['row_id', 'count', 'person'] }) })
 const useManagers = (enabled: boolean) => useQuery({ queryKey: ['assets', 'managers'], enabled,
-  queryFn: () => api.get<{ data: { row_id: string; full_name: string }[] }>('/api/table_members/equipment.count_expected').then(result => result.data) })
+  queryFn: () => members<{ row_id: string; full_name: string }>('equipment.count_expected') })
 const useScans = (count: string) => useQuery({ queryKey: ['assets', 'scans', count], queryFn: () => listAll<Scan>('equipment.scan', { fields: SCAN_FIELDS, filters: [['count', '=', count]], order_by: 'created_at asc' }) })
 const useDecisions = (count: string) => useQuery({ queryKey: ['assets', 'decisions', count],
   queryFn: () => listAll<Decision>('equipment.count_decision', { fields: ['row_id', 'updated_at', 'count', 'asset', 'scan', 'decision'], filters: [['count', '=', count]] }) })
@@ -148,7 +148,7 @@ export function CountsPage({ roles }: { roles: string[] }) {
 /** What a counter sees: their areas and their own numbers, never the expected list. */
 export function CountPage({ id }: { id: string }) {
   const queryClient = useQueryClient()
-  const count = useQuery({ queryKey: ['assets', 'count', id], queryFn: () => api.get<Count>(`/api/table/equipment.count/${encodeURIComponent(id)}`) })
+  const count = useQuery({ queryKey: ['assets', 'count', id], queryFn: () => getRow<Count>('equipment.count', id) })
   const places = usePlaces()
   const assets = useAssets()
   const scans = useScans(id)
@@ -253,7 +253,7 @@ const OUTCOME_ROWS: [string, keyof ReturnType<typeof reviewLines>['counts']][] =
 /** The reviewer's page: every outcome, recount, decisions, close. */
 export function ReviewPage({ id }: { id: string }) {
   const queryClient = useQueryClient()
-  const count = useQuery({ queryKey: ['assets', 'count', id], queryFn: () => api.get<Count>(`/api/table/equipment.count/${encodeURIComponent(id)}`) })
+  const count = useQuery({ queryKey: ['assets', 'count', id], queryFn: () => getRow<Count>('equipment.count', id) })
   const expected = useQuery({ queryKey: ['assets', 'expected', id],
     queryFn: () => listAll<{ asset: string; expected_place: string | null }>('equipment.count_expected', { fields: ['asset', 'expected_place'], filters: [['count', '=', id]] }) })
   const scans = useScans(id)
