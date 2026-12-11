@@ -81,14 +81,18 @@ Slice 1 moves only the mapping. The app's reads still exist, and an app's server
 
 Rejected for this slice: the app imports the mapping from the app SDK package and passes places itself. It would stack this work on a third unmerged line, and a plain import cannot bind the reader's places: the app could pass any.
 
-### D7. Grants: open, the owner decides after slice 3
+### D7. Grants are the feature's own, with one seam: a group the app answers for
 
-Reports are given to a person, a role, a job or through a bundle. Two ways to hold that:
+> Decided in the owner's absence (11-Dec-2026, by the manager session). **The question it leaves for the owner, first on his list: do Business Roles go to the platform or to the Master Data app?** This decision is built so that either answer changes one thing only.
 
-- **A report-grant Table of the feature** (as today). For: it carries who gave it, when, and why a person sees a report. Against: a second permission system beside the platform's.
-- **The platform's row access** (#1459: every Table says who reads which of its rows). For: one system. Against: it has no bundles and no "given by", and it is not merged.
+A grant gives one report, or one bundle, to one receiver: a **person**, a **platform role**, or a **group the app answers for**. The platform does not know what a group is (a job, a business role, a team). The app declares one read that says which groups a person is in, as the scope provider says which places a person covers. The client app's Business Roles stay in the app for now and answer that read; when the owner places Business Roles, only who answers the read changes.
 
-No recommendation yet: it depends on where #1459 lands. Slices 1 to 3 do not need it.
+- **For:** grants do not wait for the Business Roles decision; one rule replaces the app's two (its old rules and its business-roles rules differ only in which groups a person is in); "why does this person see this report" stays answerable (the route is kept).
+- **Against:** a second permission system beside the platform's row access (#1459), until one absorbs the other; a group's meaning is opaque to the platform, so it cannot explain a group beyond its name.
+
+Rejected: wait for #1459 and express a grant as row access. It has no bundles, no "given by" and no route to explain, and it is not merged. Rejected: the platform learns jobs and business roles. That is the Business Roles decision made by the back door.
+
+**As built (slice 3, first part):** the rule itself, `reportsGiven(holder, grants, bundle members, groups that see every report)` in `shared`. It is proven equal to the client app's two rules on every shape of grant row. Not yet built: the declared read for groups, the grant Tables in the manifest, giving and removing, and the switch of the client app's server.
 
 ### D8. The slices are reordered: the engine before the reads, grants before the list
 
@@ -100,6 +104,17 @@ No recommendation yet: it depends on where #1459 lands. Slices 1 to 3 do not nee
 - **Against:** the visible prize (an app with no report reads of its own) comes later.
 
 Rejected: the platform's read asks the app "may this person open this report?" through a hook. It unblocks the reads now, but the hook is exactly what the grants slice deletes.
+
+### D9. A pure platform rule reaches an app's server through the app SDK, not through the read context
+
+> Decided in the owner's absence (11-Dec-2026, by the author). Changes nothing a person sees.
+
+The filters and the engine reach an app through the read's `reports` helper because they are bound to the reader (places, secrets). The grant rule is not: the app works it out for other people too (who has what, why), in reads and in actions, and from pure code. So the app's server imports it, through `@featherbase/app-sdk` (#1538). The client app's own guard refuses any server input outside its `src/`, so until #1538 merges its server keeps its two rules, and a test in the app holds them equal to the platform's.
+
+- **For:** no context threaded through pure code; the app's guard stays strict until the SDK is the allowed door.
+- **Against:** the rule exists twice until #1538 merges. The equality test is what keeps them from drifting.
+
+Rejected: put `given(...)` on the read context. Actions and pure callers have no such context, and the helper would bind nothing.
 
 ## Risks
 
