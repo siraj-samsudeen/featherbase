@@ -1,0 +1,12 @@
+@import '@featherbase/shop-floor/styles.css';
+@source './';
+@source '../../../../packages/shop-floor/src';
+@source not '../../../../packages/shop-floor/src/**/*.stories.tsx';
+
+* { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: hidden; }
+body { margin: 0; background: var(--color-canvas); color: var(--color-ink); font: var(--text-control)/1.45 var(--font-sans); }
+
+/* Featherbase's shared sidebar beside the page, as every app places it (app-navigation spec). */
+.admin-shell { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: calc(100vh - var(--featherbase-bar-height, 48px)); }
+.admin-main { min-width: 0; margin: 0.5rem 0.5rem 0.5rem 0; padding: 1.5rem 2rem; border-radius: var(--radius-card); background: var(--color-surface); display: flex; flex-direction: column; gap: 1.25rem; }
