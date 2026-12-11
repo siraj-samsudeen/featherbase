@@ -10,7 +10,7 @@ import { count, inr } from './model'
 import { OFF_POINTS, dayIsOff, daysOf, directionOf, edgeOf, explanationFor, lineIsOff, type DayExplanation, type DayFigures, type Direction, type SubDays } from './days'
 import { REASONS_FAILED, labelOf, offeredFor, useReasons, useReasonsState } from './reasons'
 import { CommentBox, ReasonTiles, proposedReasonFrom } from './ReasonPicker'
-import { Writes } from './LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 export interface DayMonth { name: string; days: number; year: number; index: number }
 /** A level above the subcategories on a store's or a region's page: the store, or the section (its floor beneath). */

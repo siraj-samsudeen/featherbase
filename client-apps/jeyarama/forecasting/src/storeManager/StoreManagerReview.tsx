@@ -31,7 +31,7 @@ import { useFilters } from '../shared/FilterBar'
 import { chosenWords } from '../shared/filters'
 import '../shared/forecasting.css'
 import './storeManager.css'
-import { Writes } from '../shared/LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 /** One row of views, Help last (the prototype's views()): The Store, Approvals, the Section Board. */
 const SCREENS = ['store', 'approvals', 'board', 'help']

@@ -33,7 +33,7 @@ import { Crumbs, PendingTab, type RbQuestion } from './RbParts'
 import { LineCard, NodeCard, type Kid } from './RbCard'
 import '../shared/forecasting.css'
 import './rb.css'
-import { Writes } from '../shared/LookOnly'
+import { Writes } from '@featherbase/shop-floor'
 
 /** One row of tabs, Help last (the prototype's views()). */
 const SCREENS = ['forecast', 'approvals', 'help']

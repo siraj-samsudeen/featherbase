@@ -46,3 +46,4 @@ export { cellClasses, columnAlignClasses, columnJustifyClasses, deltaClasses, fm
 export { TOP_LAYER_COVER, placeCard, useTopLayer, useTopLayerCover, type TopLayerPlace } from './TopLayer'
 export { PartsBar, partsText, type Part } from './PartsBar'
 export { ChipButton, ChoiceChip } from './ChipButton'
+export { LookOnly, Writes, WRITE_ATTRIBUTE, actAs, forgetViewing, isWriteControl, isWriteField, loadViewing, useViewing, viewingOf, type Viewing } from './LookOnly'

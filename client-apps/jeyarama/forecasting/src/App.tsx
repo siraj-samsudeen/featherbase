@@ -26,7 +26,7 @@ import { ReachAttentionPage } from './reach/ReachAttentionPage'
 import type { Reach } from './reach/live'
 import { ChangesPage } from './changes/ChangesPage'
 import { ReasonsPage } from './reasons/ReasonsPage'
-import { LookOnly } from './shared/LookOnly'
+import { LookOnly } from '@featherbase/shop-floor'
 
 const VIEWS = [
   { key: 'sections', label: 'Sections', group: 'Forecasts', icon: 'building' as SidebarIcon },
