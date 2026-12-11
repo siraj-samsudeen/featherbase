@@ -7,10 +7,8 @@ type Row = Record<string, unknown>
 type Documents = { available(table: string): Promise<boolean>; list(table: string, args: { fields?: string[]; filters?: [string, string, unknown][]; limit_start?: number; limit_page_length?: number }): Promise<Row[]> }
 const DASH_PROVIDER = new URL('../../dash/src/provider.ts', import.meta.url).href
 const { reachOf } = (await import(/* @vite-ignore */ DASH_PROVIDER)) as { reachOf(documents: Documents, person: string, on: string): Promise<{ places: unknown[] }> }
-// The platform's rule, from shared (the same function place-scope.ts runs on every read).
-type Place = { label: string; filters: Record<string, string[]>; basis?: string }
-const SHARED = new URL('../../../../packages/shared/src/person-scope.ts', import.meta.url).href
-const { rowWithinPlaces } = (await import(/* @vite-ignore */ SHARED)) as { rowWithinPlaces(mapping: Record<string, string>, places: Place[], row: Row): boolean }
+// The platform's rule (the same function place-scope.ts runs on every read).
+import { rowWithinPlaces, type ScopePlace as Place } from '@featherbase/app-sdk'
 import manifest from '../featherbase.json'
 import { NO_PLACES, myPlaces } from './scoped'
 

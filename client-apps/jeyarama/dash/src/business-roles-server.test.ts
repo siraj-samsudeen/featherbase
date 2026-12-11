@@ -16,7 +16,7 @@ import { directDocuments, memoryDocuments, personShadow, placesByStore, shadowWo
 import { businessModel } from './business-access'
 import { istToday } from './report'
 // The platform's own check of a preview's shape, which the page applies before drawing it.
-import { actionPreviewSchema } from '../../../../packages/shared/src/record-facts'
+import { actionPreviewSchema } from '@featherbase/app-sdk'
 import { OLD_GRANTS_PAGE, decideAccess, decidedToLose, describeBusinessRoles, giveOldGrantsPreview } from './roles-records-server'
 
 type Row = Record<string, unknown>

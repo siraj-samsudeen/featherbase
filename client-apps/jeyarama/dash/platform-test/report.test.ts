@@ -2,12 +2,12 @@
 // provider, and the platform hands them to the read. Dash copies no figures into Featherbase
 // (#1366): the Dive reads the warehouse itself, and opening it writes the Access Log row.
 // MotherDuck's embed API is played by a stand-in. Made-up stores 9901 and 9902, and people.
-import type { CreateUserFn, TestClient } from 'feather-testing-postgres'
+import type { CreateUserFn, TestClient } from '@featherbase/app-test-kit'
 import { afterEach, describe, expect, vi } from 'vitest'
-import { test as pgTest } from '../pg-test'
-import { invalidateSources } from '../../src/sources/registry'
-import { withNamedVariable } from '../../src/env'
-import { sql } from '../../src/db'
+import { test as pgTest } from '@featherbase/app-test-kit'
+import { invalidateSources } from '@featherbase/app-test-kit'
+import { withNamedVariable } from '@featherbase/app-test-kit'
+import { sql } from '@featherbase/app-test-kit'
 import { ACCESS_ROWS, REPORT_ROWS, createCoreTables, installApp, pinned, saveRow } from './helpers'
 
 const test = pgTest.extend<{ admin: TestClient; createUser: CreateUserFn }>({

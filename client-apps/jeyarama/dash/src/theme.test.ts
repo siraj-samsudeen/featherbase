@@ -1,13 +1,12 @@
 // #950 checklist 11: the page takes the theme the person chose in the shared top bar, which the
 // bar writes on <html> as data-featherbase-theme and announces with featherbase:theme-change.
-// jsdom from this repository's apps/web, as app.test.tsx uses it.
+// jsdom, as app.test.tsx uses it.
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 let teardown: () => void = () => {}
 beforeAll(() => {
-  const require = createRequire(resolve(import.meta.dirname, '../../../../apps/web/package.json'))
+  const require = createRequire(import.meta.url)
   const { JSDOM } = require('jsdom') as { JSDOM: new (html: string) => { window: Window & typeof globalThis } }
   const dom = new JSDOM('<!doctype html><html data-featherbase-theme="dark"><body></body></html>')
   const keys = ['window', 'document', 'CustomEvent'] as const
