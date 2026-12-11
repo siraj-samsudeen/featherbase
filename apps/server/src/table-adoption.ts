@@ -14,6 +14,7 @@ import { PLATFORM_SCHEMA, tableName } from './platform-schema'
 import { AppError } from './errors'
 import { getMeta, invalidateMeta, type TableMeta } from './meta'
 import { createTable, tableDefSchema, updateTable, type TableDef } from './table-engine'
+import { appsReading } from './linked-readers'
 
 export interface Difference { column?: string; property: string; instance: unknown; app: unknown }
 export interface Adoption { table: string; addedColumns: string[]; instanceColumns: string[]; differences: Difference[] }
@@ -104,12 +105,13 @@ export async function existingLast<T>(tables: readonly T[]): Promise<T[]> {
 }
 
 /** What declaring these Tables would take over, before anything changes: the
- *  install's preview. A Table that would be refused says why. */
-export async function adoptionPreview(app: string, tables: readonly Declared[]): Promise<(Adoption | { table: string; refused: string })[]> {
+ *  install's preview, with the installed apps that read each one (#1566). A
+ *  Table that would be refused says why. */
+export async function adoptionPreview(app: string, tables: readonly Declared[]): Promise<((Adoption & { readBy: string[] }) | { table: string; refused: string })[]> {
   const preview = []
   for (const declared of tables.filter((t) => isPlainName(t.name))) {
     const why = await refusal(declared.name, app, String(declared.kind ?? 'table'))
-    if (why === null) preview.push(await compare(declared))
+    if (why === null) preview.push({ ...(await compare(declared)), readBy: await appsReading(declared.name, app) })
     else if (why !== 'absent') preview.push({ table: declared.name, refused: why })
   }
   return preview

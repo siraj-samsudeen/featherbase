@@ -137,7 +137,9 @@ async function withScopeReads<T>(binding: ScopeProviderBinding, fn: (documents: 
   async function refusal(table: string): Promise<string | null> {
     if (!binding.tables.includes(table)) return 'Scope provider read an undeclared Table'
     const meta = await getMeta(table)
-    const allowedUnmarked = binding.unmarkedTables?.includes(table) && !meta.owner_app
+    // #967: only the provider's own Tables must carry the mark. A Table another
+    // app took over (#1566) is still the instance's to name as read unmarked.
+    const allowedUnmarked = binding.unmarkedTables?.includes(table) && meta.owner_app !== binding.app
     if ((!meta.decides_scope && !allowedUnmarked) || meta.system || meta.data_source || meta.kind !== 'table') return 'Scope provider read a Table not marked as deciding scope'
     // A row read loads its Sub-table rows, from a Table never declared or
     // marked; refused, as action documents refuse them.
