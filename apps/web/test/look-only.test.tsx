@@ -47,6 +47,11 @@ describe('acting as the person viewed', () => {
     await expect(actAs('P1')).rejects.toThrow('Not allowed')
     expect(reload).not.toHaveBeenCalled()
   })
+  test('a refusal that says nothing readable still gets words', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Bad Gateway', { status: 502 })))
+    await expect(actAs('P1')).rejects.toThrow('Could not act as them. Try again.')
+    expect(reload).not.toHaveBeenCalled()
+  })
 })
 
 /** A made-up page: one part that changes something, a record's link inside it, and a button that changes nothing. */
@@ -94,6 +99,32 @@ describe('the guard on a page', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  test('viewing: a field in a write part cannot be pressed, tabbed into or pasted into', async () => {
+    render(<><LookOnly viewing={VIEWING} /><Page /></>)
+    const field = screen.getByLabelText('Comment')
+    expect(fireEvent.mouseDown(field)).toBe(false) // the press never lands, so the field takes no focus
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    const blur = vi.spyOn(field, 'blur')
+    field.focus() // focus that arrives another way, as Tab brings it
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await waitFor(() => expect(blur).toHaveBeenCalled()) // moved off once it has landed
+    expect(field).not.toHaveFocus()
+    expect(fireEvent(field, new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: 'pasted' }))).toBe(false)
+  })
+
+  test('the window closes on Escape and on a press outside it', () => {
+    render(<><LookOnly viewing={VIEWING} /><Page /></>)
+    fireEvent.click(screen.getByText('Save'))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Save'))
+    fireEvent.mouseDown(screen.getByRole('dialog')) // a press inside the window keeps it
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByTestId('look-only-window'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   test("viewing: a record's link, plain words and controls outside a write part are left alone", () => {
     const onRefresh = vi.fn()
     render(<><LookOnly viewing={VIEWING} /><Page onRefresh={onRefresh} /></>)
@@ -110,6 +141,15 @@ describe('the guard on a page', () => {
     fireEvent.click(screen.getByTestId('look-only-act-as'))
     fireEvent.click(screen.getByRole('button', { name: 'Act as Selvi' }))
     await waitFor(() => expect(act).toHaveBeenCalledWith('P1'))
+  })
+
+  test('a refused Act as is said in the window, which stays open', async () => {
+    const act = vi.fn(async () => { throw new Error('Not allowed') })
+    render(<><LookOnly viewing={{ ...VIEWING, mayAct: true }} act={act} /><Page /></>)
+    fireEvent.click(screen.getByTestId('look-only-act-as'))
+    fireEvent.click(screen.getByRole('button', { name: 'Act as Selvi' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not allowed')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   test('with nothing passed, the page asks /api/view_as itself', async () => {
